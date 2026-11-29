@@ -19,7 +19,7 @@ Changes on main that are not yet in a versioned Docker image.
 
 - Keep using your templates and backup settings after you archive the bwtidy
   note in another Bitwarden app
-  ([#219](https://github.com/tnek213/bwtidy/pull/219))
+  ([#255](https://github.com/tnek213/bwtidy/pull/255))
 - Restore changes from older backups after using the
   [legacy archive migration](restore.md#migrate-a-backup-made-before-archived-items-were-kept)
   ([#250](https://github.com/tnek213/bwtidy/pull/250))
