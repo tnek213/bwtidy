@@ -31,6 +31,8 @@ export interface AutoCommitStatus extends AutoCommitSettings {
   // While writing: the changes written so far and all of the commit.
   done?: number
   total?: number
+  // Why the last auto-commit could not run, null when none stands.
+  error?: string | null
 }
 
 export const AFTER_SECONDS_RANGE = [1, 3600] as const

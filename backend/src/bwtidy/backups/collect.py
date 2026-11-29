@@ -31,6 +31,8 @@ log = logging.getLogger(__name__)
 BW_TIMEOUT = 300.0
 ## how much of bw's stderr an error carries
 STDERR_LIMIT = 300
+## what bw answers when an account without premium asks for a personal attachment
+PREMIUM_REQUIRED = "Premium status is required to use this feature."
 
 ## the Dockerfile copies docs/restore.md here, every backup holds it as RESTORE.md
 RESTORE_DOC = Path("/app/docs/restore.md")
@@ -144,6 +146,22 @@ def encrypted_size(length: int) -> int:
     dev vault for lengths from 0 to 1000 bytes.
     """
     return 1 + 16 + 32 + (length // 16 + 1) * 16
+
+
+def premium_attachment_message(item: dict[str, Any]) -> str:
+    """The clear error when bw refuses a personal attachment of an account without premium.
+
+    Names the item, never the attachment's file name or contents.
+    """
+    name = item.get("name")
+    who = f'"{name}" (id {item["id"]})' if name else f"id {item['id']}"
+    return (
+        f"bwtidy cannot back up the attachments of your personal items because this account "
+        f"has no premium. Bitwarden lets only accounts with premium download attachments of "
+        f"personal items, and premium is required to back up personal attachments. Renew "
+        f"premium, or move or remove those attachments, to make backups (and with them edits) "
+        f"work again. Item: {who}."
+    )
 
 
 def check_attachments(items: Objects, members: dict[str, bytes]) -> None:
@@ -361,6 +379,8 @@ async def collect(
                     item["id"],
                 )
             except BackupError as error:
+                if PREMIUM_REQUIRED in error.detail and not item.get("organizationId"):
+                    raise BackupError("attachments", premium_attachment_message(item)) from None
                 raise BackupError(
                     "attachments",
                     f"attachment {attachment['id']} of item {item['id']}: {error.detail}",

@@ -318,6 +318,13 @@ class FakeBwServe:
         if method == "GET" and path.startswith("/object/attachment/"):
             attachment_id = path.removeprefix("/object/attachment/")
             item_id = request.url.params.get("itemid", "")
+            ## like bw serve: without premium a personal item's attachment is refused
+            if not self.premium:
+                listed = [
+                    i for i in self.items + self.trashed + self.archived if i.get("id") == item_id
+                ]
+                if listed and not listed[0].get("organizationId"):
+                    return fail("Premium status is required to use this feature.")
             data = self.attachments.get((item_id, attachment_id))
             if data is None:
                 return fail("Attachment `" + attachment_id + "` was not found.")

@@ -103,6 +103,13 @@ nothing of bwtidy.
 The exports go from the CLI into memory and bwtidy builds the zip there. No
 plain copy of your vault touches the disk.
 
+A short limit for an account whose premium ended: every attachment of every
+item must be in a backup, and Bitwarden lets only accounts with premium
+download attachments of personal items. So while a personal item has an
+attachment no backup can be taken, no edit is written, and the message says
+why. Renew premium or move or remove those attachments. What a backup holds
+does not change.
+
 bwtidy keeps the newest 40 backups that are at most 90 days old. It always
 keeps the newest 5 whatever their age.
 [Configuration](../reference/configuration.md#set-in-env) shows how to change

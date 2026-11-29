@@ -18,6 +18,22 @@ if fail and fail in " ".join(args):
     sys.exit(1)
 if os.environ.get("FAKE_BW_HANG") and "export" in args:
     time.sleep(30)
+def _personal_item(item_id):
+    org_items = json.loads(os.environ.get("FAKE_BW_ORG_EXPORT", "{}") or "{}")
+    org_ids = {
+        i["id"]
+        for items in org_items.values()
+        for i in items or []
+        if isinstance(i, dict) and i.get("id")
+    }
+    for i in json.loads(os.environ.get("FAKE_BW_EXPORT", "[]") or "[]"):
+        if isinstance(i, dict) and i.get("id") == item_id:
+            return not i.get("organizationId")
+    for i in json.loads(os.environ.get("FAKE_BW_TRASH", "[]") or "[]"):
+        if isinstance(i, dict) and i.get("id") == item_id:
+            return not i.get("organizationId")
+    return item_id not in org_ids
+
 out = sys.stdout.buffer
 if args[:4] == ["--raw", "export", "--format", "zip"]:
     buf = io.BytesIO()
@@ -32,6 +48,10 @@ elif args[:4] == ["--raw", "export", "--format", "json"]:
     out.write(json.dumps({"encrypted": False, "items": items, "org": org}).encode())
 elif args[:3] == ["--raw", "get", "attachment"]:
     item = args[args.index("--itemid") + 1]
+    premium = os.environ.get("FAKE_BW_PREMIUM", "1") not in ("0", "false", "False", "")
+    if not premium and _personal_item(item):
+        sys.stderr.write("Premium status is required to use this feature.\n")
+        sys.exit(1)
     data = f"bytes of {args[3]} on {item}".encode()
     if os.environ.get("FAKE_BW_SHORT") == args[3]:
         data = data[:-16]

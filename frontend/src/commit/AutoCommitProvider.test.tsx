@@ -482,3 +482,18 @@ test('log out says it saves the unsaved edits while the request runs', async () 
   finish()
   expect(await screen.findByLabelText(/Master password/)).toBeInTheDocument()
 })
+
+test('an auto-commit that cannot run shows its reason in the snackbar', async () => {
+  const pending = [uiEntry(7, usernameEdit)]
+  renderApp({
+    'GET /api/grid': () => jsonResponse(200, grid),
+    'GET /api/queue?status=pending': () => jsonResponse(200, pending),
+    'GET /api/queue?status=failed': () => jsonResponse(200, []),
+    'GET /api/queue/auto-commit': () =>
+      jsonResponse(200, {
+        ...statusOf(pending),
+        error: 'Backup failed at attachments: premium is required to back up personal attachments',
+      }),
+  })
+  expect(await screen.findByText(/premium is required to back up personal attachments/)).toBeInTheDocument()
+})
