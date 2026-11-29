@@ -206,6 +206,45 @@ def not_trashed(items: Objects) -> Objects:
     return [i for i in items if not i.get("deletedDate")]
 
 
+## bw's CLI keeps every cipher in <appdata>/data.json, encrypted, under a key ending _ciphers
+CLI_STATE = "data.json"
+CLI_CIPHERS_SUFFIX = "_ciphers"
+CLI_APPDATA = "BITWARDENCLI_APPDATA_DIR"
+
+
+def cli_archived_trash_ids() -> set[str]:
+    """The ids of the archived items in the trash in bw's CLI state, nothing else read.
+
+    bw offers no listing of an archived item in the trash of an account without premium
+    (matchesStateOptions keeps only items with `archived === c.isArchived`, and `archived` is
+    forced false without premium), and `bw export` leaves out the trash. But bw's CLI syncs
+    every cipher, trash and archive included, into its state file by id. Only `id`,
+    `deletedDate` and `archivedDate` are read; those are not secrets, the cipher stays
+    encrypted in the file.
+    """
+    appdata = os.environ.get(CLI_APPDATA)
+    ## without appdata bw itself keeps no CLI state, and an account with premium lists
+    ## its archived items in the trash, which the listings already have
+    if not appdata:
+        return set()
+    try:
+        state = json.loads((Path(appdata) / CLI_STATE).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise BackupError("trash listing", f"cannot read bw's CLI state: {error}") from None
+    if not isinstance(state, dict):
+        raise BackupError("trash listing", "bw's CLI state is not a JSON object")
+    found: set[str] = set()
+    for key, value in state.items():
+        if not key.endswith(CLI_CIPHERS_SUFFIX) or not isinstance(value, dict):
+            continue
+        for cipher_id, cipher in value.items():
+            if not isinstance(cipher, dict):
+                continue
+            if cipher.get("deletedDate") and cipher.get("archivedDate"):
+                found.add(str(cipher.get("id") or cipher_id))
+    return found
+
+
 def exported_ids(personal: bytes, orgs: list[Any]) -> set[str]:
     """The ids of the items the personal export's data.json and the organization exports hold."""
     try:
@@ -221,11 +260,12 @@ def exported_ids(personal: bytes, orgs: list[Any]) -> set[str]:
 
 
 async def get_unlisted(client: BwClient, unlisted: set[str]) -> Objects:
-    """Every item an export holds and no listing has, from GET /object/item/<id>.
+    """Every named item no listing has, from GET /object/item/<id>.
 
-    bw lists archived items only for an account with premium, while the exports and a get
-    by id hold them all. So these are the archived items of an account without premium.
-    Anything else is a BackupError: the backup would miss its attachments.
+    The ids come from an export or from bw's CLI state. bw lists archived items only for
+    an account with premium, while a get by id holds them all. So these are the archived
+    items of an account without premium. Anything else is a BackupError: the backup would
+    miss its attachments.
     """
     found = []
     for item_id in sorted(unlisted):
@@ -235,7 +275,8 @@ async def get_unlisted(client: BwClient, unlisted: set[str]) -> Objects:
             raise BackupError("archived items", f"item {item_id}: {error}") from None
         if item.get("id") != item_id or not item.get("archivedDate"):
             raise BackupError(
-                "archived items", f"item {item_id} is in an export but in no listing of bw serve"
+                "archived items",
+                f"item {item_id} is named but bw serve answers no archived item for it",
             )
         found.append(item)
     return found
@@ -358,7 +399,7 @@ async def collect(
     timings.lap("trash listing")
 
     listed = ids([*vault.items, *trashed, *vault.archived])
-    unlisted = exported_ids(personal, org_exports) - listed
+    unlisted = (exported_ids(personal, org_exports) | cli_archived_trash_ids()) - listed
     if unlisted:
         check("archived items")
     archived = [*vault.archived, *await get_unlisted(client, unlisted)]

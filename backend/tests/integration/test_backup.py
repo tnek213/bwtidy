@@ -16,6 +16,7 @@ from support.app import App, Elsewhere
 from support.cli import PASSWORD, BwCli
 
 from bwtidy.backups.collect import (
+    cli_archived_trash_ids,
     encrypted_size,
     exported_ids,
     get_unlisted,
@@ -274,6 +275,57 @@ def test_an_archived_item_of_an_account_without_premium_is_found_through_the_exp
         [found] = portal.call(get_unlisted, client, unlisted)
         assert found["archivedDate"] and not found.get("deletedDate")
         assert [a["fileName"] for a in found["attachments"]] == ["unpaid.txt"]
+    finally:
+        set_premium(True)
+        bw_cli.run("sync", "--force", session=elsewhere.key)
+        elsewhere.clean_up()
+
+
+def test_an_archived_item_in_the_trash_of_an_account_without_premium_is_found(
+    app: App, bw_cli: BwCli, tmp_path: Path, created: dict
+):
+    """bw lists no archived item without premium, and no export holds a trashed one, but
+    bw's CLI state names its id and bw serve answers it by id. A whole backup without
+    premium can still fail on personal attachments, so this checks the steps that find
+    the item."""
+    elsewhere = Elsewhere(app, bw_cli, tmp_path)
+    assert app.client.portal is not None
+    portal, client = app.client.portal, app.session.client
+    try:
+        shelved = elsewhere.note_with_attachment("Shelved unpaid", "unpaid.txt", b"no premium\n")
+        elsewhere.archive(shelved)
+        elsewhere.trash(shelved)
+        bw_cli.run("sync", session=elsewhere.key)
+        set_premium(False)
+        portal.call(client.sync)
+        vault = portal.call(list_vault, client)
+        assert vault.archived == [], "bw still lists archived items"
+        assert shelved not in ids(vault.items)
+        assert shelved not in ids(portal.call(client.list_trash))
+        trash = portal.call(
+            run_bw, "bw", ["list", "items", "--trash"], elsewhere.key, "trash listing"
+        )
+        assert shelved not in ids(json.loads(trash)), "bw lists it in the trash without premium"
+        trash_archived = portal.call(
+            run_bw,
+            "bw",
+            ["list", "items", "--trash", "--archived"],
+            elsewhere.key,
+            "trash listing",
+        )
+        assert shelved not in ids(json.loads(trash_archived))
+        assert shelved not in ids(portal.call(lambda: client.list_archived(trash=True)))
+        ## GET /object/item/<id> answers it anyway
+        found = portal.call(client.get_item, shelved)
+        assert found["id"] == shelved
+        assert found["archivedDate"] and found["deletedDate"]
+        ## bw's CLI state names every cipher, the id source without premium
+        assert shelved in portal.call(cli_archived_trash_ids)
+        ## the step collect takes: unlisted ids are fetched by id into raw/archived.json
+        [unlisted] = portal.call(get_unlisted, client, {shelved})
+        assert unlisted["id"] == shelved
+        assert unlisted["archivedDate"] and unlisted["deletedDate"]
+        assert [a["fileName"] for a in unlisted["attachments"]] == ["unpaid.txt"]
     finally:
         set_premium(True)
         bw_cli.run("sync", "--force", session=elsewhere.key)
