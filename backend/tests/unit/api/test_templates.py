@@ -142,6 +142,29 @@ def test_rename_it_back_goes_through_the_write_path(env: AppEnv):
     assert env.client.get("/api/templates").json()["toolNoteName"] == "bwtidy"
 
 
+def test_rename_it_back_keeps_the_tool_note_archived(env: AppEnv):
+    note = rename_in_bitwarden(env, "bwtidyK")
+    item_id = note["id"]
+    archived_date = "2026-10-28T10:01:00.000Z"
+    note["archivedDate"] = archived_date
+    env.bw.items.remove(note)
+    env.bw.archived.append(note)
+    env.reload()
+    created = len(env.bw.created)
+
+    response = env.client.post(
+        "/api/tool-note/rename-back", json={"revisionDate": note["revisionDate"]}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["toolNoteName"] == TOOL_NOTE_NAME
+    [saved] = env.bw.archived
+    assert saved["id"] == item_id
+    assert saved["name"] == TOOL_NOTE_NAME
+    assert saved["archivedDate"] == archived_date
+    assert len(env.bw.created) == created
+    assert all(item["id"] != item_id for item in env.bw.items)
+
+
 def test_keep_this_name_saves_the_expected_name_through_the_write_path(env: AppEnv):
     assert save(env, COMPUTER).status_code == 202
     note = rename_in_bitwarden(env, "Pass")

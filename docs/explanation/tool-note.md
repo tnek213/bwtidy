@@ -36,6 +36,10 @@ password fields when your master password changed or a field is no longer
 hidden. These writes go straight to `bw serve` without the queue or a backup,
 because they run before the session starts.
 
+If you archive the note in another Bitwarden app, bwtidy still finds it at
+the next unlock. Your templates and other settings stay. Saves and password
+updates leave the note archived.
+
 Every other change saves one section through the queue like any edit, with a
 backup first. The section is applied to the note as the note is at that
 moment, so two saves from two tabs both land. When an item is converted to a
@@ -83,18 +87,19 @@ bwtidy's note is named "NAME" now and offers two buttons:
 Either button writes the note at once with a backup first, like every write.
 
 A note that kept a new name is also found by a bwtidy that does not know its
-id yet (after a reinstall, say). Its `note` section names it. Each time
-bwtidy looks for its note it tries these ways in turn. Only an unlock
-creates a note when none of them finds one.
+id yet (after a reinstall, say). Its `note` section names it. bwtidy tries
+each lookup among active notes first. If none matches then it repeats the
+lookups among archived notes outside the trash. An unlock creates a note only
+when none of these lookups finds one in either group.
 
-```graphviz alt="bwtidy looks for its note among your personal secure notes. It first tries the id it remembers, whatever the note is named now. Then it tries the name bwtidy and then a note whose note section holds its own name. The first match is the bwtidy note. When nothing matches an unlock creates a new note named bwtidy. bwtidy remembers the id of the note it settles on."
+```graphviz alt="bwtidy searches active personal secure notes first and then archived notes outside the trash. In each group it tries the remembered id followed by the name bwtidy and then a note whose note section holds its own name. The first match is the bwtidy note. When no lookup in either group matches an unlock creates a new note named bwtidy. bwtidy remembers the id of the note it settles on."
 digraph {
   nodesep=0.4
   ranksep=0.3
   fontname="sans-serif"
   node [fontname="sans-serif" fontsize=13 shape=box style="rounded,filled" fillcolor="#ffffff" color="#5c6bc0" margin="0.12,0.06"]
   edge [fontname="sans-serif" fontsize=12 color="#455a64"]
-  start [label="Look among your\npersonal secure notes" fillcolor="#e8eaf6"]
+  start [label="Active notes first, then\narchived notes outside trash" fillcolor="#e8eaf6"]
   id [label="A note with the remembered id?"]
   name [label="A note named bwtidy?"]
   own [label="A note whose note section names it?"]

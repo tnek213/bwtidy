@@ -93,11 +93,12 @@ class VaultCache:
         return [*self.trashed, *self.archived, *self.archived_trash]
 
     def replace_item(self, item_id: str, item: dict[str, Any]) -> None:
-        """Put bw serve's answer to an own PUT in place of the cached item, until the next
-        load. An answer of another id changes nothing."""
+        """Put bw serve's answer to an own PUT in place of the active or archived item until
+        the next load. An answer of another id changes nothing."""
         if item.get("id") != item_id:
             return
         self.items = [item if i.get("id") == item_id else i for i in self.items]
+        self.archived = [item if i.get("id") == item_id else i for i in self.archived]
 
     async def load(self) -> None:
         self.items = await list_items_settled(self._client)

@@ -1853,7 +1853,8 @@ it.
   1}`, and the backup of that write holds the old notes.
 - bwtidy finds the note by its id. It remembers the id in the `settings`
   table (key `tool_note_id`) whenever it finds or creates the note. The lookup
-  tries these in turn:
+  tries these in turn for active items first and then for archived items
+  outside the trash if no active item matches:
     - the remembered id, as long as it is a personal secure note whatever its
       name is now
     - the name `bwtidy`
@@ -1861,9 +1862,10 @@ it.
       after a reinstall or by another bwtidy
 
   Every user of the note goes through that one lookup. A login creates a note
-  only when none of them finds one. A rename in another app would otherwise
-  make the templates vanish, and the next login would create a second empty
-  note.
+  only when none of them finds one in either group. Renaming or archiving the
+  note in another app would otherwise make the templates vanish. The next
+  login would create a second empty note. bwtidy keeps using an archived note
+  and its writes keep the note archived.
 - The write path refuses every operation that touches the note, at `POST
   /api/queue` too. The answer is 422 `the bwtidy note is managed by bwtidy,
   edit the templates on the Types page`. The only exceptions are bwtidy's own

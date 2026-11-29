@@ -311,10 +311,9 @@ def diff(
         now = [op.fileName if a is renamed else a.get("fileName") or "" for a in listed]
         rows.append(row(before, "attachments", was, now))
     elif isinstance(op, SetToolNoteSection):
-        note = find_tool_note(cache, remembered)
-        if note is None or not note.get("id"):
+        before = find_tool_note(cache, remembered)
+        if before is None or not before.get("id"):
             raise ValueError("the bwtidy note is missing")
-        before = item(note["id"])
         notes = before.get("notes")
         section = op.section
         if earlier:
