@@ -12,11 +12,11 @@ Every item comes back as a new item with a new id (see
 > When only a bwtidy change went wrong and the vault is otherwise fine, use
 > Restore on that change's row in bwtidy's Change log instead.
 
-Every step is on this page and none of them needs bwtidy. You need `age` (or
-`rage`) from any distribution and Python 3.8 or later with nothing but its
-standard library. You also need the official Bitwarden CLI and Bash or
-PowerShell to run the commands. Every backup holds this page as `RESTORE.md`.
-The repository has it as `docs/restore.md`.
+To restore a current-format backup you need `age` (or `rage`) from any
+distribution and Python 3.8 or later with its standard library. You also
+need the official Bitwarden CLI and Bash or PowerShell to run the commands.
+Every backup holds this page as `RESTORE.md`. The repository has it as
+`docs/restore.md`.
 
 ## What you need on your system
 
@@ -163,6 +163,38 @@ if ($LASTEXITCODE -eq 0) {
 }
 $D
 ```
+
+### Migrate a backup made before archived items were kept
+
+If your backup predates archived item support, decrypt it as above. Before
+running `unpack.py`, use `scripts/migrate-backup` from a bwtidy source checkout.
+Run it with the Python interpreter from an already installed bwtidy backend
+environment. The command works offline and takes two local paths.
+
+```text
+python scripts/migrate-backup /path/to/backup.zip /path/to/migrated.zip
+```
+
+The destination must be a new file on a filesystem that supports hard links.
+The command keeps the source ZIP and adds an empty archived-items listing
+to the copy. Any archived items missing from the original backup are still
+missing from the copy.
+
+For the vault restore below, use the migrated file as `backup.zip` in the
+restore directory. Keep the source ZIP at a different path because
+`unpack.py` deletes the ZIP it unpacks. Both ZIPs contain plaintext vault data.
+
+To restore from bwtidy's change history, encrypt the migrated ZIP with your
+current vault password.
+
+```text
+age -p -o migrated.zip.age migrated.zip
+```
+
+Keep the original encrypted backup outside the active backup directory. Put
+the new encrypted file there under the backup name recorded in change history.
+
+### Unpack the backup
 
 The program `unpack.py` unpacks the backup and prints how many items it
 holds. It also prints the id and name of each organization. Then it prints
