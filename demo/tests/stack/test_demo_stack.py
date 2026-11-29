@@ -193,8 +193,19 @@ def users(*emails: str) -> dict[str, bool]:
 
 
 def account_dirs() -> list[str]:
-    """Every directory two levels below the accounts root, as HOST/EMAIL."""
-    listing = in_container("demo", "find", ACCOUNTS, "-mindepth", "2", "-maxdepth", "2").stdout
+    """Entries at HOST/EMAIL depth, excluding the gateway's worker socket tree."""
+    listing = in_container(
+        "demo",
+        "find",
+        ACCOUNTS,
+        "-mindepth",
+        "2",
+        "-maxdepth",
+        "2",
+        "!",
+        "-path",
+        f"{ACCOUNTS}/.run/*",
+    ).stdout
     return sorted(line.removeprefix(ACCOUNTS + "/") for line in listing.splitlines())
 
 
@@ -222,8 +233,8 @@ class Visitor:
         return self.client.post("/demo/end")
 
 
-## the visitors with a demo running. A session ends two minutes after its tab's last heartbeat,
-## so every test starts with one from each, as their open tabs would send.
+## the module fixture visitors with a demo running. A session ends two minutes after its tab's
+## last heartbeat, so every test starts with one from each, as their open tabs would send.
 LIVE: list[Visitor] = []
 
 
@@ -238,15 +249,14 @@ def start(client: httpx.Client) -> Visitor:
     response = client.post("/demo/start")
     assert response.status_code == 303, response.text
     assert response.headers["location"] == "/"
-    visitor = Visitor(client, client.get("/api/session").json()["bwLogin"]["email"])
-    LIVE.append(visitor)
-    return visitor
+    return Visitor(client, client.get("/api/session").json()["bwLogin"]["email"])
 
 
 @pytest.fixture(scope="module")
 def first() -> Iterator[Visitor]:
     with browser() as client:
         visitor = start(client)
+        LIVE.append(visitor)
         yield visitor
         visitor.end()
 
@@ -255,6 +265,7 @@ def first() -> Iterator[Visitor]:
 def second(first: Visitor) -> Iterator[Visitor]:
     with browser() as client:
         visitor = start(client)
+        LIVE.append(visitor)
         yield visitor
         visitor.end()
 
