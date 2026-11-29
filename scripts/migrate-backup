@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Make a current-format copy of a decrypted legacy bwtidy backup ZIP."""
+
+import argparse
+import io
+import json
+import os
+import shutil
+import stat
+import tempfile
+import zipfile
+import zlib
+from pathlib import Path
+from typing import Any
+
+from bwtidy.backups.collect import attachment_members, check_attachments
+from bwtidy.backups.files import BackupError
+
+ARCHIVED = "raw/archived.json"
+LISTINGS = ("items", "trash", "folders", "collections", "organizations")
+
+
+def records(data: Any) -> list[dict[str, Any]]:
+    if not isinstance(data, list) or any(not isinstance(record, dict) for record in data):
+        raise ValueError("invalid record listing")
+    return data
+
+
+def check_ids(listing: list[dict[str, Any]], *, allow_null: bool = False) -> None:
+    ids = [
+        record.get("id", "")
+        for record in listing
+        if not (allow_null and record.get("id", "") is None)
+    ]
+    if any(not isinstance(id_, str) or not id_ for id_ in ids) or len(set(ids)) != len(ids):
+        raise ValueError("invalid record IDs")
+
+
+def validate_export(data: bytes) -> None:
+    export = json.loads(data)
+    if not isinstance(export, dict) or export.get("encrypted", False) is not False:
+        raise ValueError("invalid export")
+    records(export.get("items"))
+
+
+def checked_names(archive: zipfile.ZipFile) -> set[str]:
+    names: set[str] = set()
+    for member in archive.infolist():
+        name = member.filename
+        parts = name.removesuffix("/").split("/")
+        if (
+            name != member.orig_filename
+            or name in names
+            or set(parts) & {"", ".", ".."}
+            or "\\" in name
+            or ":" in parts[0]
+            or stat.S_ISLNK(member.external_attr >> 16)
+        ):
+            raise ValueError("invalid ZIP members")
+        names.add(name)
+    if archive.testzip() is not None:
+        raise ValueError("damaged ZIP member")
+    return names
+
+
+def validate_legacy(archive: zipfile.ZipFile) -> None:
+    names = checked_names(archive)
+    if any(name == ARCHIVED or name.startswith(f"{ARCHIVED}/") for name in names):
+        raise ValueError("the backup already has an archived-items listing")
+
+    listings = {key: records(json.loads(archive.read(f"raw/{key}.json"))) for key in LISTINGS}
+    ## Bitwarden lists No Folder with a null ID.
+    for key, listing in listings.items():
+        check_ids(listing, allow_null=key == "folders")
+    items = [*listings["items"], *listings["trash"]]
+    if not listings["items"] or len({item["id"] for item in items}) != len(items):
+        raise ValueError("invalid item listings")
+
+    with zipfile.ZipFile(io.BytesIO(archive.read("personal-export.zip"))) as personal:
+        checked_names(personal)
+        validate_export(personal.read("data.json"))
+
+    org_exports = {f"org-{org['id']}-export.json" for org in listings["organizations"]}
+    org_exports.update(
+        name for name in names if name.startswith("org-") and name.endswith("-export.json")
+    )
+    for name in org_exports:
+        validate_export(archive.read(name))
+
+    for item in items:
+        listed = item.get("attachments")
+        if listed is not None:
+            attachments = records(listed)
+            check_ids(attachments)
+            for attachment in attachments:
+                if not isinstance(attachment.get("fileName"), str) or not attachment["fileName"]:
+                    raise ValueError("invalid attachment name")
+        members = {name: archive.read(name) for _, name in attachment_members(item)}
+        check_attachments([item], members)
+
+
+def migrate(source: Path, destination: Path) -> None:
+    with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".migrate-backup-") as tmp:
+        with (
+            source.open("rb") as original,
+            tempfile.NamedTemporaryFile(dir=tmp, delete=False) as copy,
+        ):
+            shutil.copyfileobj(original, copy)
+            staged = Path(copy.name)
+        with zipfile.ZipFile(staged) as archive:
+            validate_legacy(archive)
+        with zipfile.ZipFile(staged, "a", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(ARCHIVED, b"[]")
+        os.link(staged, destination)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path, help="decrypted legacy backup ZIP")
+    parser.add_argument("destination", type=Path, help="path for the new backup ZIP")
+    args = parser.parse_args(argv)
+    try:
+        migrate(args.source, args.destination)
+    except FileExistsError:
+        parser.exit(1, "migrate-backup: the destination already exists\n")
+    except OSError:
+        parser.exit(1, "migrate-backup: could not read the source or write the destination\n")
+    except (
+        BackupError,
+        EOFError,
+        KeyError,
+        RuntimeError,
+        ValueError,
+        zipfile.BadZipFile,
+        zlib.error,
+    ):
+        parser.exit(1, "migrate-backup: expected a valid legacy bwtidy backup ZIP\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx2 as httpx
 import pytest
+from devlib import load_script
 
 import bwtidy.backups.reader as reader
 from tests.support.app_env import AppEnv, zip_backup
@@ -51,6 +52,39 @@ def test_a_restore_after_an_earlier_write_of_the_batch_puts_the_item_back(renv: 
     login = renv.item("login-1")
     restored = (LOGIN["name"], LOGIN["login"]["username"])
     assert (login["name"], login["login"]["username"]) == restored
+
+
+def test_restore_puts_back_a_record_from_a_migrated_backup(renv: AppEnv):
+    original = copy.deepcopy(renv.item("login-1"))
+    response = renv.post(renv.set_leaf("login-1", "login.username", "changed@example.test"))
+    assert response.status_code == 200
+    [row] = renv.change_log()
+    backup = renv.settings.backup_dir / row["backup"]
+    source = renv.data_dir / "legacy.zip"
+    attachment = "item-attachments/login-1/codes.txt"
+    source.write_bytes(
+        without_members(backup.read_bytes(), lambda name: name in {"raw/archived.json", attachment})
+    )
+    ## The restore fixture omits organization exports and uses a shorter attachment.
+    with zipfile.ZipFile(source, "a") as archive:
+        archive.writestr("org-o1-export.json", b'{"items": []}')
+        archive.writestr(attachment, b"dummy attachment")
+    legacy = source.read_bytes()
+    backup.write_bytes(legacy)
+
+    plan = renv.plan(row["id"])
+    assert plan.status_code == 422
+    assert "is damaged" in plan.json()["detail"]
+
+    backup.unlink()
+    migration = load_script("migrate-backup")
+    assert migration.main([str(source), str(backup)]) == 0
+    plan = renv.plan(row["id"])
+    assert plan.status_code == 200, plan.text
+    response = renv.post(plan.json()["operation"])
+    assert response.status_code == 200, response.text
+    assert renv.item("login-1")["login"] == original["login"]
+    assert source.read_bytes() == legacy
 
 
 def test_restore_puts_an_item_back_as_the_backup_holds_it(renv: AppEnv):

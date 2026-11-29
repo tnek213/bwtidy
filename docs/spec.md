@@ -2273,10 +2273,15 @@ flowchart TD
 - There are two restore paths. The rollback per item is `restoreItems` below.
   The disaster restore imports the exports into an empty account by hand with
   the steps of [restore.md](restore.md).
+- Both restore paths require the current format with `raw/archived.json`.
+  The [offline migration](restore.md#migrate-a-backup-made-before-archived-items-were-kept)
+  accepts a decrypted backup from before that listing was written. It
+  validates the legacy ZIP and adds an empty listing to a new ZIP. It
+  preserves every original member and leaves the source file intact.
 - The disaster restore needs only age and the official Bitwarden CLI, along
-  with a stock `python3` (3.8 or later with the standard library alone). It
-  needs nothing of bwtidy. Whoever restores a lost vault has a plain machine,
-  and Python reads more easily than a jq program.
+  with a stock `python3` (3.8 or later with the standard library alone) once
+  the backup is in the current format. Whoever restores a lost vault has a
+  plain machine and Python reads more easily than a jq program.
 - The import gives every item a new id. So the restore's program pairs each
   backup item with its new item by content. It uploads the attachments from
   `item-attachments` and skips one that the new item already has, so a second

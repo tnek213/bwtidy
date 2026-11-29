@@ -15,6 +15,12 @@ Changes on main that are not yet in a versioned Docker image.
   `latest`, and the tag `main` and the commit tags are removed
   ([#246](https://github.com/tnek213/bwtidy/pull/246))
 
+### Other changes
+
+- Restore changes from older backups after using the
+  [legacy archive migration](restore.md#migrate-a-backup-made-before-archived-items-were-kept)
+  ([#250](https://github.com/tnek213/bwtidy/pull/250))
+
 ## 1.0.0-beta.3
 
 2026-11-28 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.3)
