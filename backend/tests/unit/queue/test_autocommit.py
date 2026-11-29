@@ -11,6 +11,7 @@ import pytest
 
 import bwtidy.queue.autocommit as autocommit
 from bwtidy import main
+from bwtidy.backups import BackupError
 from bwtidy.protocol import DB_FILE
 from tests.support.app_env import AppEnv
 from tests.support.queue_helpers import (
@@ -65,6 +66,7 @@ def test_auto_commit_by_count_with_the_settings(env: AppEnv, tmp_path: Path):
         "nextCommitAt": None,
         "commitCount": 0,
         "phase": None,
+        "error": None,
     }
     response = env.client.put("/api/queue/auto-commit", json={"afterSeconds": 60, "maxEntries": 3})
     assert response.status_code == 200, response.text
@@ -310,3 +312,33 @@ def test_a_failing_auto_commit_waits_before_it_tries_again(env: AppEnv):
     assert outcome is not None
     assert outcome["applied"] == [a]
     assert status(env)["commitCount"] == 1
+
+
+def test_auto_commit_error_reaches_the_web_ui(env: AppEnv, monkeypatch: pytest.MonkeyPatch):
+    """A commit whose backup cannot run writes nothing, leaves entries pending, and the reason
+    reaches the web UI (GET /api/queue/auto-commit error), not only the log. A later commit
+    that runs clears it."""
+    [entry_id] = enqueue_ui(env, env.set_leaf("login-1", "name", "Mail")).json()["ids"]
+    env.clock.advance(10)
+    ac = auto_commit(env)
+    original_approve = ac.queue.approve
+    reason = "Backup failed at attachments: premium is required to back up personal attachments"
+
+    async def failing_approve(ids):
+        raise BackupError("attachments", "premium is required to back up personal attachments")
+
+    monkeypatch.setattr(ac.queue, "approve", failing_approve)
+    assert commit_if_due(env) is None
+    assert statuses(env, entry_id) == ["pending"]
+    assert env.item("login-1")["name"] != "Mail"
+    s = status(env)
+    assert s["error"] == reason
+    assert s["pending"] == 1
+    response = env.client.get("/api/queue/auto-commit")
+    assert response.status_code == 200
+    assert response.json()["error"] == reason
+
+    monkeypatch.setattr(ac.queue, "approve", original_approve)
+    env.clock.advance(autocommit.RETRY_DELAY + 1)
+    assert commit_if_due(env) is not None
+    assert status(env)["error"] is None

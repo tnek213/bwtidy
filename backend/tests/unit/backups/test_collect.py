@@ -8,6 +8,7 @@ lines held.
 import asyncio
 import io
 import json
+import os
 import re
 import signal
 import stat
@@ -134,6 +135,9 @@ class BackupRun:
         self.password = PASSWORD
         assert self.session_key
         self.monkeypatch.setenv("FAKE_BW_KEY", self.session_key)
+        ## unless a test set it, `get attachment` follows FakeBwServe.premium
+        if "FAKE_BW_PREMIUM" not in os.environ:
+            self.monkeypatch.setenv("FAKE_BW_PREMIUM", "1" if self.bw.premium else "0")
 
     def backup(self, timeout: float = 5, store: Database | None = None, now: datetime = NOW):
         async def go():
@@ -278,6 +282,9 @@ def without_premium(env: BackupRun, personal: list[dict], orgs: dict | None = No
     """bw lists no archived item: archived=true answers what is not archived, as the real bw
     does for an account without premium. The exports hold the given items."""
     env.bw.premium = False
+    ## no premium on the serve side only; this checks which items are found, the real bw
+    ## refuses a personal `get attachment` without premium, but these keep downloads working
+    env.monkeypatch.setenv("FAKE_BW_PREMIUM", "1")
     env.monkeypatch.setenv("FAKE_BW_EXPORT", json.dumps(personal))
     env.monkeypatch.setenv("FAKE_BW_ORG_EXPORT", json.dumps(orgs or {}))
 
@@ -738,3 +745,34 @@ def test_a_backup_without_a_store_still_works(env: BackupRun):
     info = env.backup()
     assert info.fingerprint
     assert env.files() == [info.name]
+
+
+def test_a_personal_attachment_without_premium_fails_the_backup(env: BackupRun):
+    """An account without premium cannot back up personal attachments: bw refuses, the backup
+    stops at the first one with a clear message naming the item, nothing is written."""
+    env.bw.premium = False
+    with pytest.raises(BackupError) as caught:
+        env.backup()
+    error = caught.value
+    assert error.step == "attachments"
+    message = str(error)
+    assert "premium is required to back up personal attachments" in message
+    assert "only accounts with premium" in message
+    assert str(PERSONAL_ITEM["name"]) in message
+    assert str(PERSONAL_ITEM["id"]) in message
+    assert "Renew premium" in message
+    assert env.files() == []
+
+
+def test_an_organization_attachment_without_premium_still_backs_up(env: BackupRun):
+    """An account without premium is not refused an organization item's attachment."""
+    env.bw.premium = False
+    env.bw.items = [ORG_ITEM]
+    env.bw.organizations = [ORG]
+    env.bw.archived = []
+    env.monkeypatch.setenv("FAKE_BW_TRASH", "[]")
+    env.monkeypatch.setenv("FAKE_BW_ORG_EXPORT", json.dumps({"org1": [ORG_ITEM]}))
+    info = env.backup()
+    assert info.name
+    with open_backup(env, info.name) as archive:
+        assert "item-attachments/item-org/recovery.txt" in archive.namelist()

@@ -137,9 +137,15 @@ export default function AutoCommitProvider({ children }: { children: ReactNode }
     const ids = new Set(pending.data?.map((entry) => entry.id))
     return [...held.values()].filter((entry) => !ids.has(entry.id)).map((entry) => ({ ...entry, status: 'approved' as const }))
   }, [held, pending.data])
+  const autoCommitError = status.data?.error ?? null
   const failure = useMemo(
-    () => (commitError !== null ? { message: commitError, lines: [], errorCells: new Map() } : failureOf(failed)),
-    [commitError, failed],
+    () =>
+      commitError !== null
+        ? { message: commitError, lines: [], errorCells: new Map() }
+        : autoCommitError !== null
+          ? { message: autoCommitError, lines: [], errorCells: new Map() }
+          : failureOf(failed),
+    [commitError, autoCommitError, failed],
   )
   const conflicts = useMemo(() => conflictsOf(conflicted), [conflicted])
   const forgetFailed = useCallback((ids: readonly number[]) => {

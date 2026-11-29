@@ -67,6 +67,8 @@ class AutoCommit:
         self.background: set[asyncio.Task[Any]] = set()
         ## set when a stop gave up on the commits, so the session's end after it commits nothing
         self._gave_up = False
+        ## why the last commit that could not run failed, shown in status() until one runs
+        self._error: str | None = None
 
     def note_queued(self, entry_id: int) -> None:
         self._queued_at[entry_id] = self._clock()
@@ -124,6 +126,8 @@ class AutoCommit:
             "nextCommitAt": next_at,
             "commitCount": self.queue.commits,
             "phase": None if progress is None else progress.phase,
+            ## why the last auto-commit could not run, null when none stands
+            "error": self._error,
         }
         if progress is not None and progress.phase == WRITING:
             answer["done"] = progress.done
@@ -206,8 +210,13 @@ class AutoCommit:
             self.committing = True
             try:
                 outcome = await self.queue.approve(ids)
+            except (BackupError, BwError) as error:
+                ## nothing is written without a backup, the entries stay pending
+                self._error = str(error)
+                raise
             finally:
                 self.committing = False
+            self._error = None
             for entry_id in ids:
                 if entry_id not in outcome["pending"]:
                     self._queued_at.pop(entry_id, None)

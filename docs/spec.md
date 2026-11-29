@@ -2223,6 +2223,21 @@ flowchart TD
   line. It runs with `--nointeraction`, its stdin closed and a timeout.
   `--raw` writes the export to stdout, so no plain export ever touches the
   disk.
+- A limit of an account whose premium ended: bw refuses `bw get attachment`
+  for a personal item (one with no `organizationId`) when the account has no
+  premium from any source, with `Premium status is required to use this
+  feature.`. bwtidy does not work around it and does not fall back to
+  `bw export --format zip`. The backup stops at the first personal attachment
+  bw refuses with `BackupError("attachments", ...)`. The message says the
+  account has no premium, that Bitwarden lets only accounts with premium
+  download attachments of personal items, that premium is required to back up
+  personal attachments, and what it takes: renew premium or move or remove
+  those attachments to make backups and edits work again. It names the item
+  and never the attachment's file name or contents. No `.zip.age` is written
+  and nothing else changes. Organization attachments are not affected, nor is
+  a backup of an account with premium, nor an account without premium that
+  has no personal attachment. What a backup holds does not change, so
+  `docs/restore.md` does not.
 - The zip is built in RAM. The encrypted file is written to a temporary name
   in the same directory, fsynced and renamed. A failed step leaves no
   `.zip.age` behind, and the error names the step.
@@ -3568,7 +3583,8 @@ digraph {
   gets status `failed` and the result that an approval gives. That is
   `conflicts` or `mergeConflicts`, or else `invalid` or `writeFailed`.
 - `GET /api/queue/auto-commit` answers `{"afterSeconds", "maxEntries",
-  "pending", "committing", "nextCommitAt", "commitCount", "phase"}`:
+  "pending", "committing", "nextCommitAt", "commitCount", "phase",
+  "error"}`:
     - `pending` counts the pending `ui` entries.
     - `committing` is true for the whole commit (the reload included) and also
       for an approval.
@@ -3580,6 +3596,11 @@ digraph {
       `backingUp` as well as `writing` (with `done` and `total`) and
       `reloading`. It is null while no write path runs. A commit can take a
       while and the user sees where it is.
+    - `error` is why the last auto-commit could not run, for example a backup
+      that failed, or null when none stands. It is a string, shown in the
+      web UI, not only in the log. A commit that cannot run writes nothing,
+      leaves its entries pending and is tried again 30 seconds later. A
+      commit that runs clears it.
 - `PUT /api/queue/auto-commit` with `{"afterSeconds", "maxEntries"}` saves
   them in the `settings` table. `afterSeconds` takes 1 to 3600 and
   `maxEntries` 1 to 1000, and other values get 422.

@@ -20,6 +20,12 @@ Changes on main that are not yet in a versioned Docker image.
 - Restore changes from older backups after using the
   [legacy archive migration](restore.md#migrate-a-backup-made-before-archived-items-were-kept)
   ([#250](https://github.com/tnek213/bwtidy/pull/250))
+- Say clearly when a backup cannot download attachments of personal items
+  because the account has no premium. Bitwarden lets only accounts with
+  premium download them. Nothing is written, edits stay pending, and the
+  reason is shown in the app also when the auto-commit hit it. Renew
+  premium or move or remove those attachments
+  ([#221](https://github.com/tnek213/bwtidy/pull/221))
 
 ## 1.0.0-beta.3
 

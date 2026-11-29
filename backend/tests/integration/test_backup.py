@@ -436,3 +436,25 @@ def test_a_backup_right_after_a_change_elsewhere_holds_every_item(app: App, bw_c
 def test_backup_needs_an_unlocked_vault(app: App):
     assert app.client.delete("/api/session").status_code == 204
     assert app.client.post("/api/backups").status_code == 401
+
+
+def test_a_personal_attachment_without_premium_fails_the_backup(app: App):
+    """An account without premium cannot back up personal attachments: bw refuses to download
+    them, the backup stops with a clear message naming the item, no backup is written."""
+    assert app.login().status_code == 200
+    app.settle()
+    backups = app.data_dir / "backups"
+    before = len(list(backups.glob("*.zip.age")))
+    set_premium(False)
+    try:
+        response = app.client.post("/api/backups")
+        assert response.status_code == 500, response.text
+        detail = response.json()["detail"]
+        assert "Backup failed at attachments" in detail
+        assert "premium is required to back up personal attachments" in detail
+        assert "only accounts with premium" in detail
+        ## a seeded personal item with an attachment, named, never its contents
+        assert "ThinkPad X1" in detail or "Internal CA" in detail
+        assert len(list(backups.glob("*.zip.age"))) == before
+    finally:
+        set_premium(True)

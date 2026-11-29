@@ -40,6 +40,14 @@ changed since the newest backup, bwtidy reuses that one. Without a backup
 nothing is written and the edits stay in the queue. The backup can take a
 while, so the write syncs and checks once more after it.
 
+A short limit for an account whose premium ended: bwtidy cannot take a
+backup while a personal item has an attachment. Bitwarden lets only accounts
+with premium download attachments of personal items, and a backup needs
+every attachment. The write is refused with a message that names the item
+and says why. Nothing is written and the edits stay in the queue until you
+renew premium or move or remove those attachments. The reason is shown in
+the app, not only in the log. Organization attachments are not affected.
+
 Then the write takes one item at a time. It fetches the item whole and
 changes only the values that the edit touches before it puts the item back.
 Everything else on the item stays as it was. That includes its passkeys and
