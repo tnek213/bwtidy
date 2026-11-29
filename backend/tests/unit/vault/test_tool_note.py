@@ -114,6 +114,69 @@ def test_a_remembered_id_that_is_gone_falls_back_to_the_name():
 KEPT_NOTES = json.dumps({"version": 1, "templates": [], "note": {"name": "Pass"}})
 
 
+@pytest.mark.parametrize(
+    ("name", "notes", "last_found"),
+    [
+        ("Renamed", None, "tool"),
+        ("bwtidy", None, None),
+        ("Pass", KEPT_NOTES, None),
+    ],
+    ids=["remembered-id", "exact-name", "self-name"],
+)
+def test_reuses_an_archived_tool_note(name: str, notes: str | None, last_found: str | None):
+    bw = FakeBwServe()
+    bw.archived = [
+        {
+            "id": "tool",
+            "type": 2,
+            "name": name,
+            "notes": notes,
+            "archivedDate": "2026-10-26T15:00:00.000Z",
+        }
+    ]
+    remembered = ToolNoteId()
+    remembered.last_found = last_found
+    note, cache = bootstrap(bw, remembered)
+    assert note is cache.archived[0]
+    assert remembered.last_found == "tool"
+    assert cache.items == []
+    assert bw.calls("POST", "/object/item") == 0
+
+
+@pytest.mark.parametrize(("name", "notes"), [("bwtidy", None), ("Pass", KEPT_NOTES)])
+def test_an_active_match_wins_over_the_remembered_archived_note(name: str, notes: str | None):
+    bw = FakeBwServe([{"id": "active", "type": 2, "name": name, "notes": notes}])
+    bw.archived = [
+        {"id": "tool", "type": 2, "name": "bwtidy", "archivedDate": "2026-10-26T15:00:00.000Z"}
+    ]
+    remembered = ToolNoteId()
+    remembered.last_found = "tool"
+    note, cache = bootstrap(bw, remembered)
+    assert note is cache.items[0]
+    assert remembered.last_found == "active"
+    assert bw.calls("POST", "/object/item") == 0
+
+
+def test_an_archived_note_in_the_trash_is_ignored():
+    bw = FakeBwServe()
+    bw.archived = [
+        {
+            "id": "tool",
+            "type": 2,
+            "name": "bwtidy",
+            "archivedDate": "2026-10-26T15:00:00.000Z",
+            "deletedDate": "2026-10-27T15:00:00.000Z",
+        }
+    ]
+    remembered = ToolNoteId()
+    remembered.last_found = "tool"
+    note, cache = bootstrap(bw, remembered)
+    assert [item["id"] for item in cache.archived_trash] == ["tool"]
+    assert cache.archived == []
+    assert note["id"] != "tool"
+    assert bw.calls("POST", "/object/item") == 1
+
+
 def test_a_note_that_kept_its_new_name_is_found_without_its_id():
     """After a reinstall bwtidy knows no id: a note whose note section holds its own name is
     the tool note, one whose section holds another name is not."""

@@ -503,6 +503,60 @@ def test_an_equal_password_triggers_nothing(unchanged: AppEnv):
 
 
 @pytest.mark.real_scrypt
+def test_an_equal_password_reuses_the_archived_tool_note(tmp_path: Path):
+    template = {"name": "Computer", "type": 2, "coordinates": []}
+    note = tool_note(PASSWORD)
+    note["notes"] = json.dumps({"version": 1, "templates": [template]})
+    note["archivedDate"] = "2026-10-26T15:00:00.000Z"
+    bw = FakeBwServe()
+    bw.archived = [note]
+    with AppEnv(tmp_path, bw=bw, fake_backups=False) as env:
+        response = env.login()
+        assert response.status_code == 200
+        assert response.json() == UNLOCKED
+        templates = env.client.get("/api/templates")
+        assert templates.status_code == 200
+        assert templates.json()["toolNoteId"] == "tool"
+        assert templates.json()["templates"] == [template]
+        assert bw.calls("POST", "/object/item") == 0
+        assert len(bw.put) == 0
+        assert [item["id"] for item in env.session.cache.items] == []
+        assert [item["id"] for item in env.session.cache.archived] == ["tool"]
+
+
+@pytest.mark.real_scrypt
+def test_a_changed_password_reencrypts_backups_using_the_archived_tool_note(tmp_path: Path):
+    note = tool_note(OLD)
+    archived_date = "2026-10-26T15:00:00.000Z"
+    note["archivedDate"] = archived_date
+    bw = FakeBwServe()
+    bw.archived = [note]
+    backups = tmp_path / "backups"
+    write_backups(backups)
+    with AppEnv(tmp_path, bw=bw, fake_backups=False, backup_dir=backups) as env:
+        response = env.login()
+        assert response.status_code == 200
+        assert response.json() == {**UNLOCKED, "backupReencryption": {"done": 2, "failed": []}}
+        for name in NAMES:
+            assert opens_with(env, name, PASSWORD)
+            assert not opens_with(env, name, OLD)
+        assert bw.calls("POST", "/object/item") == 0
+        assert [item_id for item_id, _ in bw.put] == ["tool", "tool"]
+        assert [item["id"] for item in bw.archived] == ["tool"]
+        assert bw.archived[0]["archivedDate"] == archived_date
+        assert [item["id"] for item in env.session.cache.items] == []
+        assert [item["id"] for item in env.session.cache.archived] == ["tool"]
+        cached = env.session.cache.archived[0]
+        assert cached["archivedDate"] == archived_date
+        assert cached["revisionDate"] != note["revisionDate"]
+        assert cached["revisionDate"] == bw.archived[0]["revisionDate"]
+        stored_password_updated = backup_passwords(bw.archived[0]) == [PASSWORD]
+        cached_password_updated = backup_passwords(cached) == [PASSWORD]
+        assert stored_password_updated
+        assert cached_password_updated
+
+
+@pytest.mark.real_scrypt
 def test_an_equal_password_in_a_text_field_writes_the_fields_hidden(tmp_path: Path):
     note = tool_note(PASSWORD)
     note["fields"][1]["type"] = 0

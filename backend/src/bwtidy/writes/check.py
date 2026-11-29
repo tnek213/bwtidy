@@ -451,8 +451,11 @@ def validate(
     if not edits_tool_note:
         check_tool_note(ops, note_id, tool_note_ops)
     items = cache.items_by_id()
-    ## a restore puts an archived item back too (plan_restore), no other operation sees one
-    restorable = {**cache.archived_by_id(), **items}
+    archived = cache.archived_by_id()
+    if edits_tool_note and note_id is not None and note_id in archived:
+        items.setdefault(note_id, archived[note_id])
+    ## a restore puts archived items back too (plan_restore)
+    restorable = {**archived, **items}
     conflicts: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
     for op in ops:

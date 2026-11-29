@@ -5,10 +5,11 @@ import contextlib
 
 from bwtidy.items.coordinates import MASKED
 from bwtidy.operations import InvalidOperation, Operation, parse_operations
-from bwtidy.queue.view import diff, summarize
+from bwtidy.queue.view import diff, safe_diff, summarize
 from tests.support.app_env import AppEnv
 from tests.support.normalize_data import ALL_SECRETS, merge, rename
 from tests.support.queue_helpers import (
+    COMPUTER,
     MINIMAL_OPERATIONS,
     commit_now,
     enqueue_dict,
@@ -61,6 +62,27 @@ def test_summaries_and_diffs_handle_every_kind_of_operation(env: AppEnv):
         ## an operation that does not fit the vault raises ValueError, never AssertionError
         with contextlib.suppress(ValueError, InvalidOperation):
             diff(op, cache, session.tool_note_id)
+
+
+def test_diff_of_a_section_save_to_the_archived_tool_note(env: AppEnv):
+    note_id = env.tool_note_id
+    note = env.cache.items_by_id()[note_id]
+    env.cache.items.remove(note)
+    env.cache.archived.append({**note, "archivedDate": "2026-01-01T00:00:00.000Z"})
+    [op] = parse_operations(
+        [
+            {
+                "kind": "setToolNoteSection",
+                "section": "templates",
+                **changes(add_template(COMPUTER)),
+            }
+        ]
+    )
+
+    preview = safe_diff(op, env.cache, env.session.tool_note_id)
+
+    assert preview["error"] is None
+    assert [(row["itemId"], row["column"]) for row in preview["diff"]] == [(note_id, "notes")]
 
 
 def test_diff_of_organizational_ops_and_trash(env: AppEnv):

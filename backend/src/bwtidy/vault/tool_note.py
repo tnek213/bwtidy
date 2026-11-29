@@ -76,27 +76,29 @@ class ToolNoteId:
 
 
 def find_tool_note(cache: VaultCache, remembered: ToolNoteId) -> dict[str, Any] | None:
-    """The tool note among the cached items, None when there is none.
+    """The tool note in the active cache first, then the archived cache.
 
-    The remembered id comes first, whatever the note is named now, then the name bwtidy, then
-    a note that names itself (see claims_own_name). The id of the note found is remembered
-    (last_found, and across sessions in the settings table), so a later rename (in Bitwarden or
-    elsewhere) cannot lose it.
+    In each list the remembered id comes first, whatever the note is named now, then the name
+    bwtidy, then a note that names itself (see claims_own_name). Remember the id of the first
+    match so a later rename cannot lose it. Return None when neither list has a match.
     """
-    note = None
     last = remembered.last_found
-    if last:
-        note = next((i for i in cache.items if i.get("id") == last and _personal_note(i)), None)
-    if note is None:
-        note = next(
-            (i for i in cache.items if i.get("name") == TOOL_NOTE_NAME and _personal_note(i)),
-            None,
-        )
-    if note is None:
-        note = next((i for i in cache.items if _personal_note(i) and claims_own_name(i)), None)
-    if note is not None and note.get("id"):
-        remembered.last_found = note["id"]
-    return note
+    for items in (cache.items, cache.archived):
+        note = None
+        if last:
+            note = next((i for i in items if i.get("id") == last and _personal_note(i)), None)
+        if note is None:
+            note = next(
+                (i for i in items if i.get("name") == TOOL_NOTE_NAME and _personal_note(i)),
+                None,
+            )
+        if note is None:
+            note = next((i for i in items if _personal_note(i) and claims_own_name(i)), None)
+        if note is not None:
+            if note.get("id"):
+                remembered.last_found = note["id"]
+            return note
+    return None
 
 
 def claims_own_name(item: dict[str, Any]) -> bool:
@@ -132,7 +134,7 @@ async def ensure_tool_note(
 ) -> dict[str, Any]:
     """Return the tool note from the loaded cache, creating it in bw serve when missing.
 
-    A note is created only when neither the remembered id nor the name finds one. The id of
+    Create a note only when neither the active nor the archived lookup finds one. The id of
     the note is remembered either way.
     """
     remembered.keep(cache)

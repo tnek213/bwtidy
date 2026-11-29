@@ -1,12 +1,20 @@
 """Unlock and the login session against a real bw serve in the dev stack (app fixture)."""
 
 import secrets
+from pathlib import Path
 
 import pytest
-from support.app import App, tool_notes
+from support.app import App, Elsewhere, tool_notes
 from support.cli import EMAIL, PASSWORD, SERVER, BwCli
 
-from bwtidy.vault.tool_note import BACKUP_PASSWORD_FIELD, HIDDEN_FIELD
+from bwtidy.vault.tool_note import (
+    BACKUP_PASSWORD_FIELD,
+    HIDDEN_FIELD,
+    TOOL_NOTE_NAME,
+    backup_password,
+    find_tool_note,
+)
+from tests.support.section_changes import add_template, changes
 
 pytestmark = pytest.mark.integration
 
@@ -79,3 +87,81 @@ def test_a_wrong_password_while_a_session_runs_keeps_it(app: App, bw_cli: BwCli)
     replaced = app.session.session_key != key
     assert replaced
     assert app.client.delete("/api/session").status_code == 204
+
+
+def test_second_login_reuses_the_archived_tool_note(app: App, bw_cli: BwCli, tmp_path: Path):
+    assert app.login().status_code == 200
+    app.settle()
+    client = app.client
+    stored = client.get("/api/templates").json()
+    note_id = stored["toolNoteId"]
+    assert note_id
+    template = {
+        "name": "Archive regression",
+        "type": 2,
+        "coordinates": [{"kind": "field", "name": "Shelf label", "fieldType": 0}],
+    }
+    body = {**changes(add_template(template)), "revisionDate": stored["revisionDate"]}
+    assert client.put("/api/templates", json=body).status_code == 202
+    committed = client.post("/api/queue/commit")
+    assert committed.status_code == 200
+    assert committed.json()["failed"] == []
+    assert client.get("/api/templates").json()["templates"] == [template]
+    app.settle()
+
+    Elsewhere(app, bw_cli, tmp_path).archive(note_id)
+    try:
+        assert app.login().status_code == 200
+        app.settle()
+        key = app.session.session_key
+        assert key
+        active_ids = [note["id"] for note in tool_notes(bw_cli, key)]
+        archived = bw_cli.json("list", "items", "--archived", session=key)
+        archived_ids = [
+            note["id"]
+            for note in archived
+            if note["type"] == 2
+            and note["name"] == TOOL_NOTE_NAME
+            and note.get("organizationId") is None
+        ]
+        assert active_ids == []
+        assert archived_ids == [note_id]
+
+        saved = client.get("/api/templates").json()
+        assert saved["toolNoteId"] == note_id
+        assert saved["templates"] == [template]
+        found = find_tool_note(app.session.cache, app.session.tool_note_id)
+        assert found is not None
+        assert found["id"] == note_id
+        password = backup_password(found)
+        same = password is not None and secrets.compare_digest(password.encode(), PASSWORD.encode())
+        assert same, "backup-password is not the master password"
+
+        second = {
+            "name": "Archive follow-up",
+            "type": 2,
+            "coordinates": [{"kind": "field", "name": "Shelf location", "fieldType": 0}],
+        }
+        body = {**changes(add_template(second)), "revisionDate": saved["revisionDate"]}
+        assert client.put("/api/templates", json=body).status_code == 202
+        committed = client.post("/api/queue/commit")
+        assert committed.status_code == 200
+        assert committed.json()["failed"] == []
+        updated = client.get("/api/templates").json()
+        assert updated["toolNoteId"] == note_id
+        assert updated["templates"] == [template, second]
+        assert updated["revisionDate"] != saved["revisionDate"]
+
+        bw_cli.run("sync", session=key)
+        archived = bw_cli.json("list", "items", "--archived", session=key)
+        revisions = [
+            note["revisionDate"]
+            for note in archived
+            if note["id"] == note_id and note.get("archivedDate")
+        ]
+        assert revisions == [updated["revisionDate"]]
+        assert len(tool_notes(bw_cli, key)) == 0
+    finally:
+        key = app.session.session_key
+        assert key
+        bw_cli.run("restore", "item", note_id, session=key)
