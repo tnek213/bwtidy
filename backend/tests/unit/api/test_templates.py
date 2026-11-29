@@ -180,10 +180,13 @@ def test_keep_this_name_saves_the_expected_name_through_the_write_path(env: AppE
     assert len(env.backups) == backups
     response = env.client.post("/api/tool-note/keep-name", json={"name": "Pass"})
     assert response.status_code == 200, response.text
+    env.settle()
     body = response.json()
     assert (body["toolNoteName"], body["toolNoteExpectedName"]) == ("Pass", "Pass")
-    assert len(env.backups) == backups + 1
-    assert body["backup"] == env.backups[-1]
+    ## the external rename makes the write take a fresh backup, and the saved note then makes
+    ## the background backup run too
+    assert len(env.backups) == backups + 2
+    assert body["backup"] == env.backups[backups]
     saved = named(env, "Pass")
     assert saved["id"] == note["id"]
     assert body["revisionDate"] == saved["revisionDate"]
