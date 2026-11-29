@@ -2156,7 +2156,8 @@ flowchart TD
   ├── items.json                         GET /list/object/items, the exact objects the app PUTs
   ├── trash.json                         bw list items --trash
   ├── archived.json                      GET /list/object/items?archived=true, then with trash=true,
-  │                                      then GET /object/item/<id> for each exported item not listed
+  │                                      then GET /object/item/<id> for each item not listed, by id
+  │                                      from the exports and from bw's CLI state
   ├── folders.json
   ├── collections.json
   └── organizations.json
@@ -2181,7 +2182,8 @@ flowchart TD
   `BwClient.list_archived` keeps only the items with an `archivedDate`. The
   exports still hold the archived items and `GET /object/item/<id>` answers
   them. So a backup takes the item ids of the personal export's `data.json`
-  and of the organization exports. It gets each one that no listing has into
+  and of the organization exports, and of bw's CLI state. It gets each one
+  that no listing has into
   `raw/archived.json`, and its attachments are downloaded and checked like the
   others. Such an item without an `archivedDate` (or one bw serve does not
   find) fails the backup at the step "archived items", as the backup would
@@ -2190,8 +2192,10 @@ flowchart TD
   cache's listing lacks them too and a backup would never match it. Without
   premium a client unarchives an item it edits, so they change only by
   leaving the archive, which the listings see.
-- Without premium the archived items in the trash are in no listing and no
-  export, so a backup lacks them.
+- Without premium bw lists no archived item at all, and `bw export` leaves
+  out the trash, so an archived item in the trash is in no listing and no
+  export. Its id is then taken from bw's CLI state file, which bw syncs and
+  keeps every cipher in by id, and the item is fetched by id as above.
 - A second attachment with the same file name on one item is stored as
   `<attachmentId>-<fileName>`. The id is put in front again while that name is
   taken.

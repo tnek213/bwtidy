@@ -301,6 +301,44 @@ def test_an_archived_item_of_an_account_without_premium_is_backed_up(env: Backup
     assert info.fingerprint == fingerprint(ITEMS, env.bw.folders, [], [ORG], archived=[])
 
 
+def test_an_archived_item_in_the_trash_of_an_account_without_premium_is_backed_up(
+    env: BackupRun, tmp_path: Path
+):
+    """No listing has it without premium, and no export either, but bw's CLI state names its
+    id, and GET /object/item/<id> answers it. Its attachment is downloaded and checked."""
+    without_premium(env, [PERSONAL_ITEM, TWIN_ITEM])
+    env.bw.premium = False
+    env.bw.archived = [ARCHIVED_TRASHED_ITEM]
+    ## bw syncs every cipher, trash and archive included, into its CLI state by id
+    appdata = tmp_path / "appdata"
+    appdata.mkdir(exist_ok=True)
+    (appdata / "data.json").write_text(
+        json.dumps(
+            {
+                "user-x_ciphers_ciphers": {
+                    ARCHIVED_TRASHED_ITEM["id"]: {
+                        "id": ARCHIVED_TRASHED_ITEM["id"],
+                        "name": "encrypted",
+                        "archivedDate": ARCHIVED_TRASHED_ITEM["archivedDate"],
+                        "deletedDate": ARCHIVED_TRASHED_ITEM["deletedDate"],
+                    }
+                }
+            }
+        )
+    )
+    env.monkeypatch.setenv("BITWARDENCLI_APPDATA_DIR", str(appdata))
+    info = env.backup()
+    assert env.bw.calls("GET", "/object/item/item-archived-trashed") == 1
+    with open_backup(env, info.name) as archive:
+        assert json.loads(archive.read("raw/archived.json")) == [ARCHIVED_TRASHED_ITEM]
+        assert archive.read("item-attachments/item-archived-trashed/phone.txt") == fake_bytes(
+            "att7", "item-archived-trashed"
+        )
+        ## the active items and the trash stay as the other listings answer them
+        assert json.loads(archive.read("raw/items.json")) == ITEMS
+        assert json.loads(archive.read("raw/trash.json")) == [TRASHED_ITEM]
+
+
 def test_an_archived_org_item_of_an_account_without_premium_is_backed_up(env: BackupRun):
     archived = {**ARCHIVED_ITEM, "id": "item-org-archived", "organizationId": "org1"}
     archived["attachments"] = [attachment("att8", "item-org-archived", "router.txt")]
@@ -323,7 +361,9 @@ def test_an_exported_item_that_is_neither_listed_nor_archived_fails_the_backup(e
     with pytest.raises(BackupError) as error:
         env.backup()
     assert error.value.step == "archived items"
-    assert "item item-lost is in an export but in no listing" in str(error.value)
+    assert "item item-lost is named but bw serve answers no archived item for it" in (
+        str(error.value)
+    )
     assert env.files() == []
 
 

@@ -103,8 +103,9 @@ they lose the files of items with the same name. Take attachments from
 name, the second one is stored as `<attachmentId>-<fileName>`.
 
 `raw/archived.json` also holds the archived items of an account without
-premium, such as one whose premium ended. Its archived items in the trash are
-missing, as bw lists them nowhere without premium.
+premium, such as one whose premium ended. bw lists no archived item without
+premium and no export holds a trashed one, so the ids come from bw's CLI
+state and each item is fetched by id, its attachments like the others.
 
 ## 1. Decrypt the backup
 
