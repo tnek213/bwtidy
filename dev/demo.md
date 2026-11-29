@@ -782,7 +782,9 @@ controller's counts, a turned away visitor counts, `stats.json` holds no
 vault id or password and the database is read at most once a minute, a
 failing read fails no visitor, the start page renders its numbers and tables
 in the HTML, the static files are served and nothing else, and the vendored
-uPlot files match the sums in `VENDORED.md`.
+uPlot files match the sums in `VENDORED.md`. The start page test fixes the
+clock at midday and just after midnight UTC. Its operations stay on the
+current UTC day while the hourly samples can span two days.
 
 `bwtidy_demo.vaultwarden` registers and deletes the users. Its module
 docstring says where in Vaultwarden's and the Bitwarden clients' source each

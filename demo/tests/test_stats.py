@@ -38,6 +38,7 @@ __all__ = ["quick", "tmp_path"]
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = ROOT / "demo" / "src" / "bwtidy_demo" / "static"
 VAULT_ID = "amber-paper-cloud-river"
+MIDNIGHT = datetime(2026, 11, 28, tzinfo=UTC)
 STATUS = {"ready": 1, "taken": 1, "building": 1, "failed": 0, "max": 6}
 
 
@@ -158,6 +159,7 @@ def test_stats_off_records_nothing_and_shows_nothing(tmp_path: Path):
 
 
 def test_stats_json_holds_no_vault_id_or_password(env: Env):
+    env.gateway.recorder._now = env.demo.usage._now = lambda: MIDNIGHT
     cookies = env.start()
     env.request("GET", "/api/grid", cookies)
     flush(env)
@@ -213,11 +215,11 @@ def test_a_stats_failure_fails_no_visitor(env: Env, monkeypatch: pytest.MonkeyPa
 ## --- the start page
 
 
-def seed(env: Env) -> None:
+def seed(env: Env, now: datetime) -> None:
     """A few fake sessions: two UI operations, one failed, three MCP calls, an error, and
     samples of three hours, one with a visitor turned away."""
-    now = datetime.now(UTC)
-    at = db.stamp(now - timedelta(minutes=5))
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    at = db.stamp(max(now - timedelta(minutes=5), midnight))
     events = [
         db.Event(at, "a", "ui", "GET /api/grid", True, 200, 30, "test"),
         db.Event(at, "a", "ui", "PUT /api/items/{item_id}", False, 500, 40, "test"),
@@ -268,8 +270,18 @@ def cells(html: str, caption: str) -> list[list[str]]:
     ]
 
 
-def test_the_start_page_renders_the_numbers_and_tables_without_javascript(env: Env):
-    seed(env)
+@pytest.mark.parametrize(
+    ("now", "vaults_today"),
+    [
+        pytest.param(MIDNIGHT + timedelta(hours=12), "3 today", id="midday"),
+        pytest.param(MIDNIGHT + timedelta(minutes=2), "0 today", id="just-after-midnight"),
+    ],
+)
+def test_the_start_page_renders_the_numbers_and_tables_without_javascript(
+    env: Env, now: datetime, vaults_today: str
+):
+    env.demo.usage._now = lambda: now
+    seed(env, now)
     page = env.request("GET", "/demo").text
     usage = section(page)
     ## everything but the chart is in the HTML: strip the scripts and the numbers stay
@@ -286,8 +298,7 @@ def test_the_start_page_renders_the_numbers_and_tables_without_javascript(env: E
     assert values["MCP calls"] == ("3", "3 today")
     assert values["succeeded"] == ("80%", "80% today")
     ## the samples of the last hours may lie before midnight UTC
-    assert values["demo vaults used"][0] == "3"
-    assert re.fullmatch(r"[0-3] today", values["demo vaults used"][1])
+    assert values["demo vaults used"] == ("3", vaults_today)
     assert "Turned away because the demo was full: 3" in usage
     assert "14 s on average and 18 s at most" in usage
     assert cells(usage, "Operations by channel") == [
@@ -364,7 +375,8 @@ def test_the_wrapper_serves_its_static_files_and_nothing_else(env: Env):
 
 
 def test_the_page_loads_nothing_from_another_host(env: Env):
-    seed(env)
+    env.demo.usage._now = lambda: MIDNIGHT
+    seed(env, MIDNIGHT)
     page = env.request("GET", "/demo").text
     assert re.findall(r'(?<![\w-])(?:src|href)="([^"]+)"', page) == [
         "/demo/static/uplot/uPlot.min.css",
