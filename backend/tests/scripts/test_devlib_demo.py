@@ -14,6 +14,7 @@ def test_the_project_and_the_images_are_the_worktrees_own():
     assert demo.project_name(ROOT) == PROJECT
     assert demo.base_image(ROOT) == f"{PROJECT}-base:local"
     assert demo.demo_image(ROOT) == f"{PROJECT}:local"
+    assert demo.edge_image(ROOT) == f"{PROJECT}-edge:local"
     assert demo.project_name(Path("/work/---")) == "bwtidy-demo-root"
     assert demo.project_name(Path("/a/tree")) != demo.project_name(Path("/b/other"))
 
@@ -41,6 +42,7 @@ def test_the_environment_sets_the_stacks_own_values_and_passes_the_settings_on()
         "DEMO_START_RATE": "1r/s",
         "BWTIDY_IMAGE": "docker.io/someone/else:1.0.0",
         "DEMO_IMAGE": "other:tag",
+        "DEMO_EDGE_IMAGE": "nginx:latest",
         "DEMO_BIND": "0.0.0.0",
         "DEMO_PORT": "80",
         "DEMO_BUILD_CONTEXT": "https://example.test/repo.git",
@@ -53,6 +55,7 @@ def test_the_environment_sets_the_stacks_own_values_and_passes_the_settings_on()
         "DEMO_START_RATE": "1r/s",
         "BWTIDY_IMAGE": f"{PROJECT}-base:local",
         "DEMO_IMAGE": f"{PROJECT}:local",
+        "DEMO_EDGE_IMAGE": f"{PROJECT}-edge:local",
         "DEMO_BIND": "127.0.0.1",
         "DEMO_PORT": "4321",
         "DEMO_PUBLIC_BRIDGE": demo.public_bridge(ROOT),
@@ -84,7 +87,7 @@ def test_a_second_up_keeps_the_running_port(monkeypatch):
 
 
 def test_the_demo_image_is_built_on_the_normal_image_of_the_worktree():
-    base, on_top = demo.build_commands(ROOT, "261126 abc1234")
+    base, on_top, edge = demo.build_commands(ROOT, "261126 abc1234")
     assert base == [
         "docker",
         "build",
@@ -107,6 +110,16 @@ def test_the_demo_image_is_built_on_the_normal_image_of_the_worktree():
         f"{PROJECT}:local",
         str(ROOT),
     ]
+    ## the edge's files come from the worktree into an image of its own, never mounted
+    assert edge == [
+        "docker",
+        "build",
+        "--file",
+        str(ROOT / "demo/edge/Dockerfile"),
+        "--tag",
+        f"{PROJECT}-edge:local",
+        str(ROOT),
+    ]
 
 
 @pytest.fixture
@@ -124,12 +137,12 @@ def ran(monkeypatch):
     return calls
 
 
-def test_up_builds_both_images_then_starts_the_stack_and_waits(ran):
+def test_up_builds_the_three_images_then_starts_the_stack_and_waits(ran):
     assert demo.up(ROOT) == 7777
     commands = [command for command, _ in ran]
-    assert commands[:2] == demo.build_commands(ROOT, "261126 abc1234")
-    assert commands[2] == demo.compose(ROOT, "up", "--detach", "--wait", "--no-build")
-    assert len(commands) == 3
+    assert commands[:3] == demo.build_commands(ROOT, "261126 abc1234")
+    assert commands[3] == demo.compose(ROOT, "up", "--detach", "--wait", "--no-build")
+    assert len(commands) == 4
     for _, env in ran:
         assert env["DEMO_PORT"] == "7777"
         assert env["BWTIDY_IMAGE"] == f"{PROJECT}-base:local"
@@ -142,9 +155,17 @@ def test_up_without_a_build_only_starts_the_stack(ran):
     ]
 
 
-def test_down_removes_the_volumes_and_the_two_images(ran):
+def test_down_removes_the_volumes_and_the_three_images(ran):
     demo.down(ROOT)
     assert [command for command, _ in ran] == [
         demo.compose(ROOT, "down", "--volumes", "--remove-orphans"),
-        ["docker", "image", "rm", "--force", f"{PROJECT}:local", f"{PROJECT}-base:local"],
+        [
+            "docker",
+            "image",
+            "rm",
+            "--force",
+            f"{PROJECT}:local",
+            f"{PROJECT}-base:local",
+            f"{PROJECT}-edge:local",
+        ],
     ]
