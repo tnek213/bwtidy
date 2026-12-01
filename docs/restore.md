@@ -274,7 +274,7 @@ Linux, macOS, WSL (Bash):
 
 ```sh
 CLI=$(mktemp -d)
-npm install --prefix "$CLI" --no-fund --no-audit @bitwarden/cli@2026.11.0
+npm install --prefix "$CLI" --no-fund --no-audit @bitwarden/cli@2026.11.1
 export PATH="$CLI/node_modules/.bin:$PATH"
 ```
 

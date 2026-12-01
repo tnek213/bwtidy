@@ -31,6 +31,8 @@ Changes on main that are not yet in a versioned Docker image.
   reason is shown in the app also when the auto-commit hit it. Renew
   premium or move or remove those attachments
   ([#221](https://github.com/tnek213/bwtidy/pull/221))
+- Run the Bitwarden CLI 2026.11.1 in the image
+  ([#261](https://github.com/tnek213/bwtidy/pull/261))
 
 ## 1.0.0-beta.3
 
