@@ -20,11 +20,27 @@ from bwtidy.backups.files import BackupError
 from bwtidy.protocol import BACKUP_NAME
 
 
+def _objects(raw: bytes, *texts: str) -> list[dict[str, Any]]:
+    """A listing's objects, ValueError when it is not a list of objects whose id and the
+    named text keys are strings or null (the folder listing holds a sentinel with a null id).
+    """
+    listed = json.loads(raw)
+    if not isinstance(listed, list):
+        raise ValueError("not a list")
+    for o in listed:
+        if not isinstance(o, dict):
+            raise ValueError("not an object")
+        for key in ("id", *texts):
+            if not isinstance(o.get(key), str | None):
+                raise ValueError(f"{key} is not a string")
+    return listed
+
+
 def _names(archive: zipfile.ZipFile, member: str) -> dict[str, str]:
     """Id to name of a listing in a backup, empty when the backup lacks the listing."""
     if member not in archive.namelist():
         return {}
-    listed = json.loads(archive.read(member))
+    listed = _objects(archive.read(member), "name")
     return {o["id"]: o["name"] for o in listed if o.get("id") and o.get("name")}
 
 
@@ -37,9 +53,9 @@ class BackupContents:
         try:
             with zipfile.ZipFile(io.BytesIO(plaintext)) as archive:
                 self._members = set(archive.namelist())
-                items = json.loads(archive.read("raw/items.json"))
-                trash = json.loads(archive.read("raw/trash.json"))
-                archived = json.loads(archive.read("raw/archived.json"))
+                items = _objects(archive.read("raw/items.json"))
+                trash = _objects(archive.read("raw/trash.json"))
+                archived = _objects(archive.read("raw/archived.json"))
                 self.folder_names = _names(archive, "raw/folders.json")
                 self.collection_names = _names(archive, "raw/collections.json")
         except (zipfile.BadZipFile, KeyError, ValueError):
