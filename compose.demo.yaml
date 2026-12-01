@@ -255,7 +255,7 @@ services:
 
   ## the only container that is on a network with a route out and the only published port
   edge:
-    image: nginx:1.30-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    image: nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
     restart: unless-stopped
     depends_on:
       ## nginx looks the name demo up once, at its start, and a new demo container may get
