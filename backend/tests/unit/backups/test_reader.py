@@ -10,6 +10,7 @@ import pytest
 
 from bwtidy.backups import reader as reader_module
 from bwtidy.backups.reader import BackupContents, BackupReader
+from tests.support.writes_helpers import damaged_member
 
 NAME = "20261026T120000Z.zip.age"
 OTHER = "20261027T120000Z.zip.age"
@@ -118,6 +119,17 @@ MALFORMED = [
     ("folders", '[{"id": "f1", "name": ["Work"]}]'),
     ("collections", "[null]"),
     ("collections", '[{"id": {"c": 1}, "name": "Team"}]'),
+    ("items", '[{"id": "i1", "name": 1}]'),
+    ("trash", '[{"id": "i1", "folderId": ["f1"]}]'),
+    ("archived", '[{"id": "i1", "organizationId": {}}]'),
+    ("items", '[{"id": "i1", "collectionIds": "c1"}]'),
+    ("items", '[{"id": "i1", "collectionIds": [1]}]'),
+    ("items", '[{"id": "i1", "attachments": {}}]'),
+    ("items", '[{"id": "i1", "attachments": {"a1": "codes.txt"}}]'),
+    ("trash", '[{"id": "i1", "attachments": ["codes.txt"]}]'),
+    ("items", '[{"id": "i1", "attachments": [{"id": "a1"}]}]'),
+    ("archived", '[{"id": "i1", "attachments": [{"id": null, "fileName": "codes.txt"}]}]'),
+    ("items", '[{"id": "i1", "attachments": [{"id": "a1", "fileName": 3}]}]'),
 ]
 
 
@@ -125,6 +137,27 @@ MALFORMED = [
 def test_a_backup_with_a_malformed_listing_is_damaged(stem, text):
     with pytest.raises(ValueError, match="is damaged"):
         BackupContents(NAME, _backup(**{stem: text}))
+
+
+def test_the_fields_a_restore_reads_may_be_null_or_missing():
+    items = [
+        {"id": "i1", "name": "One", "folderId": "f1", "organizationId": "o1"},
+        {"id": "i2", "name": None, "folderId": None, "collectionIds": ["c1"]},
+        {"id": "i3", "collectionIds": None, "attachments": None},
+        {"id": "i4", "attachments": [{"id": "a1", "fileName": "codes.txt", "size": "14"}]},
+    ]
+    contents = BackupContents(NAME, _backup(items=json.dumps(items)))
+    assert list(contents.items) == ["i1", "i2", "i3", "i4"]
+
+
+@pytest.mark.parametrize("damage", ["data", "encrypted", "method"])
+@pytest.mark.parametrize("member", ["raw/items.json", "raw/folders.json", "item-attachments/i1/a"])
+def test_a_backup_with_a_member_that_does_not_read_is_damaged(member, damage):
+    buffer = io.BytesIO(_backup(folders='[{"id": "f1", "name": "Work"}]'))
+    with zipfile.ZipFile(buffer, "a") as archive:
+        archive.writestr("item-attachments/i1/a", b"attachment bytes " * 8)
+    with pytest.raises(ValueError, match="is damaged"):
+        BackupContents(NAME, damaged_member(buffer.getvalue(), member, damage))
 
 
 def test_the_folder_sentinel_with_a_null_id_is_left_out():

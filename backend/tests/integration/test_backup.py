@@ -7,16 +7,15 @@ directory is not mounted in the app container). Nothing here prints an item.
 import base64
 import io
 import json
-import os
 import zipfile
 from pathlib import Path
 
 import pytest
-from support.app import App, Elsewhere
-from support.cli import PASSWORD, BwCli
+from fastapi import FastAPI
+from support.app import App, Elsewhere, wait_until_listed, without_premium
+from support.cli import PASSWORD, BwCli, set_premium
 
 from bwtidy.backups.collect import (
-    cli_archived_trash_ids,
     encrypted_size,
     exported_ids,
     get_unlisted,
@@ -25,7 +24,8 @@ from bwtidy.backups.collect import (
     run_bw,
 )
 from bwtidy.backups.crypto import decrypt_backup
-from bwtidy.vault.cache import list_items_settled
+from bwtidy.bw import cli_archived_trash_ids
+from bwtidy.vault.cache import list_items_settled, list_until
 from bwtidy.vault.tool_note import TOOL_NOTE_NAME
 
 pytestmark = pytest.mark.integration
@@ -235,19 +235,6 @@ def test_an_archived_item_and_its_attachment_are_backed_up(
         elsewhere.clean_up()
 
 
-def set_premium(premium: bool) -> None:
-    """Give the CLI state the premium flags of an account with or without premium.
-
-    Vaultwarden gives every account premium, and a sync only fetches the profile when the
-    vault changed on the server. So the flags stay as set here until the next change.
-    """
-    state = Path(os.environ["BITWARDENCLI_APPDATA_DIR"]) / "data.json"
-    data = json.loads(state.read_text())
-    [key] = [k for k in data if k.endswith("_billing_accountProfile")]
-    data[key] = {"hasPremiumPersonally": premium, "hasPremiumFromAnyOrganization": False}
-    state.write_text(json.dumps(data))
-
-
 def test_an_archived_item_of_an_account_without_premium_is_found_through_the_export(
     app: App, bw_cli: BwCli, tmp_path: Path, created: dict
 ):
@@ -261,23 +248,23 @@ def test_an_archived_item_of_an_account_without_premium_is_found_through_the_exp
     try:
         shelved = elsewhere.note_with_attachment("Shelved unpaid", "unpaid.txt", b"no premium\n")
         elsewhere.archive(shelved)
-        bw_cli.run("sync", session=elsewhere.key)
-        set_premium(False)
-        portal.call(client.sync)
-        vault = portal.call(list_vault, client)
-        assert vault.archived == [], "bw still lists archived items"
-        assert shelved not in ids(vault.items)
-        personal = portal.call(
-            run_bw, "bw", ["--raw", "export", "--format", "zip"], elsewhere.key, "personal export"
-        )
-        unlisted = exported_ids(personal, []) - ids(vault.items)
-        assert unlisted == {shelved}
-        [found] = portal.call(get_unlisted, client, unlisted)
-        assert found["archivedDate"] and not found.get("deletedDate")
-        assert [a["fileName"] for a in found["attachments"]] == ["unpaid.txt"]
+        with without_premium(app):
+            vault = portal.call(list_vault, client)
+            assert vault.archived == [], "bw still lists archived items"
+            assert shelved not in ids(vault.items)
+            personal = portal.call(
+                run_bw,
+                "bw",
+                ["--raw", "export", "--format", "zip"],
+                elsewhere.key,
+                "personal export",
+            )
+            unlisted = exported_ids(personal, []) - ids(vault.items)
+            assert unlisted == {shelved}
+            [found] = portal.call(get_unlisted, client, unlisted)
+            assert found["archivedDate"] and not found.get("deletedDate")
+            assert [a["fileName"] for a in found["attachments"]] == ["unpaid.txt"]
     finally:
-        set_premium(True)
-        bw_cli.run("sync", "--force", session=elsewhere.key)
         elsewhere.clean_up()
 
 
@@ -295,41 +282,127 @@ def test_an_archived_item_in_the_trash_of_an_account_without_premium_is_found(
         shelved = elsewhere.note_with_attachment("Shelved unpaid", "unpaid.txt", b"no premium\n")
         elsewhere.archive(shelved)
         elsewhere.trash(shelved)
-        bw_cli.run("sync", session=elsewhere.key)
-        set_premium(False)
-        portal.call(client.sync)
-        vault = portal.call(list_vault, client)
-        assert vault.archived == [], "bw still lists archived items"
-        assert shelved not in ids(vault.items)
-        assert shelved not in ids(portal.call(client.list_trash))
-        trash = portal.call(
-            run_bw, "bw", ["list", "items", "--trash"], elsewhere.key, "trash listing"
-        )
-        assert shelved not in ids(json.loads(trash)), "bw lists it in the trash without premium"
-        trash_archived = portal.call(
-            run_bw,
-            "bw",
-            ["list", "items", "--trash", "--archived"],
-            elsewhere.key,
-            "trash listing",
-        )
-        assert shelved not in ids(json.loads(trash_archived))
-        assert shelved not in ids(portal.call(lambda: client.list_archived(trash=True)))
-        ## GET /object/item/<id> answers it anyway
-        found = portal.call(client.get_item, shelved)
-        assert found["id"] == shelved
-        assert found["archivedDate"] and found["deletedDate"]
-        ## bw's CLI state names every cipher, the id source without premium
-        assert shelved in portal.call(cli_archived_trash_ids)
-        ## the step collect takes: unlisted ids are fetched by id into raw/archived.json
-        [unlisted] = portal.call(get_unlisted, client, {shelved})
-        assert unlisted["id"] == shelved
-        assert unlisted["archivedDate"] and unlisted["deletedDate"]
-        assert [a["fileName"] for a in unlisted["attachments"]] == ["unpaid.txt"]
+        with without_premium(app):
+            vault = portal.call(list_vault, client)
+            assert vault.archived == [], "bw still lists archived items"
+            assert shelved not in ids(vault.items)
+            assert shelved not in ids(portal.call(client.list_trash))
+            trash = portal.call(
+                run_bw, "bw", ["list", "items", "--trash"], elsewhere.key, "trash listing"
+            )
+            assert shelved not in ids(json.loads(trash)), "bw lists it in the trash without premium"
+            trash_archived = portal.call(
+                run_bw,
+                "bw",
+                ["list", "items", "--trash", "--archived"],
+                elsewhere.key,
+                "trash listing",
+            )
+            assert shelved not in ids(json.loads(trash_archived))
+            assert shelved not in ids(portal.call(lambda: client.list_archived(trash=True)))
+            ## GET /object/item/<id> answers it anyway
+            found = portal.call(client.get_item, shelved)
+            assert found["id"] == shelved
+            assert found["archivedDate"] and found["deletedDate"]
+            ## bw's CLI state names every cipher, the id source without premium
+            assert shelved in portal.call(cli_archived_trash_ids)
+            ## the step collect takes: unlisted ids are fetched by id into raw/archived.json
+            [unlisted] = portal.call(get_unlisted, client, {shelved})
+            assert unlisted["id"] == shelved
+            assert unlisted["archivedDate"] and unlisted["deletedDate"]
+            assert [a["fileName"] for a in unlisted["attachments"]] == ["unpaid.txt"]
+            ## the cache knows it is in the trash and archived, so a restore does not take it for
+            ## gone (and refuses to put it back, as bw cannot keep it archived without premium)
+            cache = app.session.cache
+            portal.call(cache.load)
+            assert shelved in cache.trash_ids
+            assert shelved in ids(cache.archived_trash)
     finally:
-        set_premium(True)
-        bw_cli.run("sync", "--force", session=elsewhere.key)
         elsewhere.clean_up()
+
+
+def restart_bw_serve(app: App, premium: bool) -> None:
+    """Log in again with a bw serve started on the CLI state with these premium flags.
+
+    bw serve reads the flags once and keeps them, so only a new one takes them. A sync
+    first, so the new login's sync fetches nothing and with it not the profile, whose
+    premium would set the flags back. bw serve is stopped before the flags are written, so
+    it cannot write its own back."""
+    assert app.client.portal is not None
+    portal = app.client.portal
+    app.settle()
+    portal.call(app.session.client.sync)
+    assert app.client.delete("/api/session").status_code == 204
+    fastapi_app = app.client.app
+    assert isinstance(fastapi_app, FastAPI)
+    process = fastapi_app.state.bw.bw_serve
+    assert process is not None
+    portal.call(process.stop)
+    set_premium(premium)
+    portal.call(process.start)
+    assert app.login().status_code == 200
+    app.settle()
+
+
+def test_the_restore_of_an_archived_item_of_an_account_without_premium_is_refused(
+    app: App, bw_cli: BwCli, tmp_path: Path, created: dict
+):
+    """No listing has an archived item without premium, but bw's CLI state names it, so a
+    restore does not take it for gone. Without premium bw's PUT takes the item out of the
+    archive and bw refuses to archive it again, so the restore is refused and writes
+    nothing."""
+    elsewhere = Elsewhere(app, bw_cli, tmp_path)
+    assert app.client.portal is not None
+    portal, client = app.client.portal, app.session.client
+    name = "Shelved restore"
+    shelved = elsewhere.item(type=2, name=name, notes="as backed up", secureNote={"type": 0})
+    try:
+        wait_until_listed(app, shelved)
+        portal.call(app.session.cache.load)
+        item = app.session.cache.items_by_id()[shelved]
+        ## bwtidy edits no archived item, so the item is archived after the change
+        edit = {
+            "kind": "setLeaf",
+            "itemId": shelved,
+            "revisionDate": item["revisionDate"],
+            "column": "notes",
+            "value": "changed",
+        }
+        elsewhere.beat()
+        response = app.client.post("/api/operations", json={"operations": [edit]})
+        assert response.status_code == 200, response.text
+        row = app.client.get("/api/change-log").json()[0]
+        assert row["itemIds"] == [shelved]
+
+        operation = app.client.get("/api/restore-plan", params={"changeLogId": row["id"]})
+        assert operation.status_code == 200, operation.text
+        app.settle()
+        elsewhere.archive(shelved)
+        portal.call(client.sync)
+        portal.call(list_until, client.list_archived, lambda found: shelved in ids(found))
+
+        restart_bw_serve(app, premium=False)
+        assert portal.call(client.list_archived) == [], "bw lists the archive"
+        assert shelved in app.session.cache.archived_by_id()
+        plan = app.client.get("/api/restore-plan", params={"changeLogId": row["id"]})
+        assert plan.status_code == 422, plan.text
+        assert f"{shelved} is archived and this account has no premium" in plan.json()["detail"]
+        elsewhere.beat()
+        body = {"operations": [operation.json()["operation"]]}
+        response = app.client.post("/api/operations", json=body)
+        assert response.status_code == 422, response.text
+        after = portal.call(client.get_item, shelved)
+        assert after["notes"] == "changed"
+        assert after["archivedDate"], "the refused restore took the item out of the archive"
+        cache = app.session.cache
+        named = [i["id"] for i in [*cache.items, *cache.archived] if i.get("name") == name]
+        assert named == [shelved], "the refused restore made a second item"
+    finally:
+        restart_bw_serve(app, premium=True)
+        ## the restart gave the app a new session key
+        again = Elsewhere(app, bw_cli, tmp_path)
+        again.made.append(shelved)
+        again.clean_up()
 
 
 def test_a_vault_without_archived_items_has_an_empty_archived_listing(backup: Backup):
@@ -497,8 +570,7 @@ def test_a_personal_attachment_without_premium_fails_the_backup(app: App):
     app.settle()
     backups = app.data_dir / "backups"
     before = len(list(backups.glob("*.zip.age")))
-    set_premium(False)
-    try:
+    with without_premium(app):
         response = app.client.post("/api/backups")
         assert response.status_code == 500, response.text
         detail = response.json()["detail"]
@@ -508,5 +580,3 @@ def test_a_personal_attachment_without_premium_fails_the_backup(app: App):
         ## a seeded personal item with an attachment, named, never its contents
         assert "ThinkPad X1" in detail or "Internal CA" in detail
         assert len(list(backups.glob("*.zip.age"))) == before
-    finally:
-        set_premium(True)

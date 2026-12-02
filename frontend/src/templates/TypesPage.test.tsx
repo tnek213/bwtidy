@@ -48,12 +48,13 @@ const grid: GridData = {
   ],
 }
 
-function renderApp() {
+function renderApp(leavesArchive = false) {
   mockFetch({
     'GET /api/session': () => jsonResponse(200, { state: 'unlocked', mcpEnabled: false }),
     'GET /api/queue?status=pending': () => jsonResponse(200, []),
     'GET /api/grid': () => jsonResponse(200, grid),
-    'GET /api/templates': () => jsonResponse(200, { templates: [computer], saving: false }),
+    'GET /api/templates': () =>
+      jsonResponse(200, { templates: [computer], saving: false, toolNoteLeavesArchive: leavesArchive }),
     'GET /api/datatypes': () => jsonResponse(200, { datatypes: [pin], saving: false }),
     'GET /api/template-matches': () => jsonResponse(200, {}),
   })
@@ -88,4 +89,23 @@ test('the tabs switch between the Templates and the Datatypes', async () => {
 
   fireEvent.click(screen.getByRole('tab', { name: 'Templates' }))
   expect(await screen.findByRole('table', { name: 'Templates' })).toBeInTheDocument()
+})
+
+const LEAVES_ARCHIVE = /The next save here takes the note out of the archive/
+
+test('the page says that a save takes the archived note out of the archive without premium', async () => {
+  renderApp(true)
+  fireEvent.click(await screen.findByRole('button', { name: 'Types' }))
+  expect(await screen.findByText(LEAVES_ARCHIVE)).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Datatypes' }))
+  expect(await screen.findByRole('table', { name: 'Datatypes' })).toBeInTheDocument()
+  expect(screen.getByText(LEAVES_ARCHIVE)).toBeInTheDocument()
+})
+
+test('the page says nothing of the archive while a save leaves the note as it is', async () => {
+  renderApp()
+  fireEvent.click(await screen.findByRole('button', { name: 'Types' }))
+  expect(await screen.findByRole('table', { name: 'Templates' })).toBeInTheDocument()
+  expect(screen.queryByText(LEAVES_ARCHIVE)).not.toBeInTheDocument()
 })

@@ -112,6 +112,8 @@ def test_a_bad_number_setting_stops_the_gateway_at_the_start_naming_it(
         ("http://vaultwarden", "must be an https URL"),
         ("https://vaultwarden/path", "without a path"),
         ("https://bad_host!", "host name is not valid"),
+        ("https://[vault", "not a valid URL"),
+        ("https://[vault]", "not a valid URL"),
     ],
 )
 def test_an_allowed_server_it_cannot_take_stops_the_gateway_naming_the_entry(
@@ -124,6 +126,25 @@ def test_an_allowed_server_it_cannot_take_stops_the_gateway_naming_the_entry(
     assert message.startswith(f"BWTIDY_ALLOWED_SERVERS cannot take {entry!r}: ")
     assert reason in message
     assert "https URL of a host only" in message
+
+
+@pytest.mark.parametrize(
+    ("entry", "shown"),
+    [
+        ("https://admin:secret@vault", "https://***@vault"),
+        ("https://admin:secret@[vault", "https://***@[vault"),
+        ("admin:secret@vault", "***@vault"),
+    ],
+)
+def test_an_allowed_server_with_user_info_stops_the_gateway_without_the_password(
+    monkeypatch: pytest.MonkeyPatch, entry: str, shown: str
+):
+    monkeypatch.setenv("BWTIDY_ALLOWED_SERVERS", entry)
+    with pytest.raises(SettingsError) as raised:
+        GatewaySettings.from_env()
+    message = str(raised.value)
+    assert message.startswith(f"BWTIDY_ALLOWED_SERVERS cannot take {shown!r}: ")
+    assert "secret" not in message
 
 
 def test_the_allowed_servers_are_read_normalized_without_empty_entries(
