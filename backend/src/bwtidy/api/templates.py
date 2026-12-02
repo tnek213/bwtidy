@@ -35,7 +35,8 @@ async def get_templates(request: Request, session: Session) -> dict[str, Any]:
     protect its row, and toolNoteExpectedName is the name it should have (bwtidy unless the
     user kept another), so the grid warns while the two differ. "warnings" names a datatype
     that is unknown or broken and a template that scores like one listed before it, only when
-    there is one.
+    there is one. "toolNoteLeavesArchive" is true while the note is archived and bw lists no
+    archive (an account without premium), as the next save takes it out of the archive then.
     """
     note = require_tool_note(session)
     templates, saving, error = current_templates(request, session)
@@ -45,6 +46,7 @@ async def get_templates(request: Request, session: Session) -> dict[str, Any]:
         "toolNoteId": note.get("id"),
         "toolNoteName": note.get("name"),
         "toolNoteExpectedName": expected_name(note.get("notes")),
+        "toolNoteLeavesArchive": note.get("id") in session.cache.unlisted,
         "saving": saving,
     }
     if error:

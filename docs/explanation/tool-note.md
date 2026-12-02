@@ -37,8 +37,14 @@ hidden. These writes go straight to `bw serve` without the queue or a backup,
 because they run before the session starts.
 
 If you archive the note in another Bitwarden app, bwtidy still finds it at
-the next unlock. Your templates and other settings stay. Saves and password
-updates leave the note archived.
+the next unlock. Your templates and other settings stay. With premium, saves
+and password updates leave the note archived.
+
+Without premium Bitwarden takes an archived item out of the archive whenever
+it is edited, and it cannot archive it again. So the next save of your
+templates or settings takes the note out of the archive, and so does a
+password update. The Types page says so while the note is archived. Nothing
+in the note is lost, and bwtidy goes on with the same note.
 
 Bitwarden lists no archived items for an account without premium. bwtidy then
 asks for the note by the id it remembers. If that does not find it, bwtidy

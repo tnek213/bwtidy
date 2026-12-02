@@ -324,8 +324,9 @@ TOOL_NOTE = {
 
 def test_a_save_to_the_unlisted_archived_tool_note_is_backed_up(env: BackupRun, tmp_path: Path):
     """Without premium the cache keeps the archived tool note that bw does not list. A save to
-    it keeps it archived, so only its revision changes: that alone makes the vault differ from
-    the newest backup, and the background backup holds what was saved."""
+    it takes it out of the archive, as bw does without premium: the vault then differs from the
+    newest backup, and the background backup holds what was saved among the active items, with
+    the fingerprint the cache has."""
     env.bw.archived = [dict(TOOL_NOTE)]
     without_premium(env, [PERSONAL_ITEM, TWIN_ITEM, TOOL_NOTE])
     cache = VaultCache(env.client, on_load=nothing)
@@ -339,13 +340,14 @@ def test_a_save_to_the_unlisted_archived_tool_note_is_backed_up(env: BackupRun, 
         backup=create_backup,
     )
 
-    async def go() -> tuple[str | None, str, str, str]:
+    async def go() -> tuple[str | None, str, str, str, str]:
         await env.unlock()
         await cache.load()
         cache.keep_unlisted(await env.client.get_item("tool"))
         first = await keeper.take_backup()
         before = keeper.vault_fingerprint()
         saved = await env.client.put_item("tool", {**TOOL_NOTE, "notes": "second"})
+        assert "archivedDate" not in saved
         cache.replace_item("tool", saved)
         env.monkeypatch.setenv("FAKE_BW_EXPORT", json.dumps([PERSONAL_ITEM, TWIN_ITEM, saved]))
         after = keeper.vault_fingerprint()
@@ -354,15 +356,19 @@ def test_a_save_to_the_unlisted_archived_tool_note_is_backed_up(env: BackupRun, 
         newest = keeper.newest_backup()
         assert newest is not None
         assert newest.fingerprint is not None
-        return first.fingerprint, before, after, newest.name
+        await cache.load()
+        return first.fingerprint, before, after, newest.name, keeper.vault_fingerprint()
 
-    first, before, after, newest = asyncio.run(go())
+    first, before, after, newest, loaded = asyncio.run(go())
     assert first == before
     assert after != before
     with open_backup(env, newest) as archive:
-        [note] = json.loads(archive.read("raw/archived.json"))
+        assert json.loads(archive.read("raw/archived.json")) == []
+        [note] = [i for i in json.loads(archive.read("raw/items.json")) if i["id"] == "tool"]
     assert note["notes"] == "second"
-    assert keeper.db.backup_fingerprint(newest) == after
+    assert "archivedDate" not in note
+    assert keeper.db.backup_fingerprint(newest) == after == loaded
+    assert cache.unlisted == set()
 
 
 def test_an_archived_item_in_the_trash_of_an_account_without_premium_is_backed_up(

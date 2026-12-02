@@ -17,6 +17,10 @@ Changes on main that are not yet in a versioned Docker image.
 
 ### Other changes
 
+- See on the Types page when a save is about to take the archived bwtidy note
+  out of the archive, as Bitwarden does for an account without premium, and
+  keep the backups in step with it
+  ([#301](https://github.com/tnek213/bwtidy/pull/301))
 - Refuse the restore of an archived item of an account without premium and
   ask you to take it out of the archive first. The restore created a second
   copy of it, or took it out of the archive. A folder that still holds such an

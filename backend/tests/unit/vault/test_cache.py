@@ -223,3 +223,44 @@ def test_bw_serves_not_found_drops_the_unlisted_note():
     cache = reload(bw, gone)
     assert cache.unlisted == set()
     assert cache.archived == []
+
+
+def replaced(answer: dict) -> VaultCache:
+    """A cache that keeps the unlisted note, after replace_item put this answer of a PUT of it
+    in place."""
+
+    async def go() -> VaultCache:
+        client = BwClient(without_premium().http())
+        await client.unlock(PASSWORD)
+        cache = VaultCache(client, on_load=nothing)
+        await cache.load()
+        cache.keep_unlisted(await client.get_item("tool"))
+        cache.replace_item(answer["id"], answer)
+        return cache
+
+    return asyncio.run(go())
+
+
+def test_an_answer_without_an_archived_date_moves_the_note_to_the_active_items():
+    """Without premium bw takes the archived note a PUT edits out of the archive, so the
+    cache holds it among the active items and no longer gets it by id."""
+    answer = {k: v for k, v in NOTE.items() if k != "archivedDate"}
+    cache = replaced(answer)
+    assert [i["id"] for i in cache.items] == ["login-1", "tool"]
+    assert cache.items[-1] is answer
+    assert cache.archived == []
+    assert cache.unlisted == set()
+
+
+def test_an_answer_with_an_archived_date_stays_among_the_archived_items():
+    answer = {**NOTE, "revisionDate": "2026-10-26T16:00:00.000Z"}
+    cache = replaced(answer)
+    assert [i["id"] for i in cache.items] == ["login-1"]
+    assert cache.archived == [answer]
+    assert cache.unlisted == {"tool"}
+
+
+def test_an_answer_for_an_item_the_cache_lacks_changes_nothing():
+    cache = replaced({"id": "other", "type": 2, "name": "Other"})
+    assert [i["id"] for i in cache.items] == ["login-1"]
+    assert [i["id"] for i in cache.archived] == ["tool"]

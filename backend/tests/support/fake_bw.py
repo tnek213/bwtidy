@@ -373,13 +373,19 @@ class FakeBwServe:
                 del self.on_server[item_id]
             ## like the real bw serve, a PUT of the item leaves its collections alone
             changes = {k: v for k, v in (body or {}).items() if k != "collectionIds"}
-            ## an archived item stays archived, bw edit item keeps an archivedDate the body lacks
+            ## an archived item stays archived, bw edit item keeps an archivedDate the body lacks.
+            ## Without premium bw takes it out of the archive instead, like every client
             for listed in (self.items, self.archived):
                 for index, item in enumerate(listed):
                     if item.get("id") == item_id:
                         if item.get("deletedDate"):
                             return fail("You may not edit a deleted item.")
                         updated = {**item, **changes, "revisionDate": self._next_revision()}
+                        if item.get("archivedDate") and not self.premium:
+                            updated.pop("archivedDate", None)
+                            del listed[index]
+                            self.items.append(updated)
+                            return ok(updated)
                         if item.get("archivedDate"):
                             updated["archivedDate"] = item["archivedDate"]
                         listed[index] = updated

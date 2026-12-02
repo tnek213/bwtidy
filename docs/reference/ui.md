@@ -240,6 +240,10 @@ The Types page has two tabs, Templates and Datatypes. A save closes the
 editor at once and the list shows a Saving chip until it is written. A
 refused save opens the editor again with the reason.
 
+Above the tabs a note says when the bwtidy note is archived and your account
+has no premium. The next save then takes the note out of the archive (see
+[The bwtidy note](../explanation/tool-note.md#how-bwtidy-writes-it)).
+
 ### Templates
 
 A template says which fields an item of a kind should have. An item matches
