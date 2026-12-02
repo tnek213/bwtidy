@@ -81,7 +81,18 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
 
-  # the images compose.demo.yaml pins by tag and digest: the demo's Vaultwarden and nginx. The
+  # the demo edge's nginx
+  - package-ecosystem: docker
+    directory: /demo/edge
+    labels: [dependencies, "no release note"]
+    schedule:
+      interval: weekly
+    groups:
+      demo-edge-docker-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # the image compose.demo.yaml pins by tag and digest: the demo's Vaultwarden. The
   # other compose files name no image with a fixed tag. A new Vaultwarden version goes into
   # compose.dev.yaml in the same pull request, by hand: a repo test keeps the two the same.
   - package-ecosystem: docker-compose

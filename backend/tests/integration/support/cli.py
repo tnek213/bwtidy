@@ -85,13 +85,14 @@ class BwCli:
         return self.json("status", session=session)["status"]
 
 
-def set_premium(premium: bool) -> None:
-    """Give the CLI state the premium flags of an account with or without premium.
+def set_premium(premium: bool, appdata: str | None = None) -> None:
+    """Give the CLI state in appdata (the app's without) the premium flags of an account
+    with or without premium.
 
     Vaultwarden gives every account premium, and a sync only fetches the profile when the
     vault changed on the server. So the flags stay as set here until the next change.
     """
-    state = Path(os.environ["BITWARDENCLI_APPDATA_DIR"]) / "data.json"
+    state = Path(appdata or os.environ["BITWARDENCLI_APPDATA_DIR"]) / "data.json"
     data = json.loads(state.read_text())
     [key] = [k for k in data if k.endswith("_billing_accountProfile")]
     data[key] = {"hasPremiumPersonally": premium, "hasPremiumFromAnyOrganization": False}

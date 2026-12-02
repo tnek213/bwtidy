@@ -61,7 +61,7 @@ and starts one worker for each open account (see
 | `BWTIDY_SECURE_COOKIES` | `0` | `1` when the page is served over https, so the cookies are marked Secure. |
 | `BWTIDY_MCP_HOSTS` | | Host names (comma separated) that `/mcp` accepts besides 127.0.0.1, localhost and ::1. Set it behind a reverse proxy. |
 | `BWTIDY_BW_BIN` | | Absolute path in the container of a Bitwarden CLI of your own. Empty means the image's `bw`. See [Run your own Bitwarden CLI](../explanation/bw-cli.md#run-your-own-bitwarden-cli). |
-| `BWTIDY_ALLOWED_SERVERS` | | Servers (comma separated URLs) that skip the check for a public address, like a Vaultwarden on your own network. |
+| `BWTIDY_ALLOWED_SERVERS` | | Servers (comma separated URLs) that skip the check for a public address, like a Vaultwarden on your own network. Each is the https URL of a host only (a port may follow, no path), as the account form takes it. |
 | `BWTIDY_MAX_PENDING` | `2` | The most new accounts that wait for their first login at once. |
 | `BWTIDY_MAX_WORKERS` | `8` | The most accounts open at once, with one worker each. |
 | `BWTIDY_UID_BASE` | `70000` | The uids of the account workers start above it. With the default the first account gets 70001 and each new account the next uid. |

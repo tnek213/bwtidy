@@ -696,7 +696,8 @@ installs it again once its lock file changed), the tag and the commit in
 `docker/bitwarden-cli/source.json` (`git ls-remote` of the tag `cli-vVERSION`
 for the version `package.json` pins, an error when Bitwarden has no such tag)
 and the version in the docs that state it, the digest of each image that the
-`Dockerfile`, `demo/Dockerfile` and `compose.demo.yaml` name (its tag stays) and
+`Dockerfile`, `demo/Dockerfile`, `demo/edge/Dockerfile` and `compose.demo.yaml`
+name (its tag stays) and
 the commit SHA of each action to the newest release tag of its major version.
 Then it runs `scripts/third-party` and the version check, prints what changed
 per ecosystem and lists the updates beyond the ranges (new majors, newer image
@@ -788,10 +789,11 @@ about three minutes and about 1 GB of RAM, on a stack of its own beside the
 dev stacks. `scripts/demo-stack down` removes it. `scripts/ci` never runs
 it, so run it after a change to `demo/`, `compose.demo.yaml` or the gateway.
 
-`backend/tests/repo/test_demo_stack_files.py` reads `compose.demo.yaml` and
-`demo/Dockerfile` alone, in `scripts/ci`: the internal networks, the one
-published port, the one allowed server, the dropped capabilities, the
-controller's own user, the Vaultwarden version of the dev stack and that the
+`backend/tests/repo/test_demo_stack_files.py` reads `compose.demo.yaml`,
+`demo/Dockerfile` and `demo/edge/Dockerfile` alone, in `scripts/ci`: the
+internal networks, the one published port, the one allowed server, the dropped
+capabilities, the controller's own user, the Vaultwarden version of the dev
+stack, that the edge's files are built in with their own modes and that the
 normal image holds no demo code.
 
 ## Smoke test on a real account

@@ -1,0 +1,12 @@
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+
+## The demo's edge (dev/demo.md, The edge): nginx with the stack's config built in. Build it from
+## the repo root, as compose.demo.yaml does:
+##   docker build -f demo/edge/Dockerfile .
+
+FROM nginx:1.30-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+
+## the modes are set here, not taken from the checkout: a checkout made with umask 077 leaves the
+## files to their owner, and the edge's root has no CAP_DAC_OVERRIDE to read them anyway
+COPY --chmod=0644 demo/edge/default.conf.template /etc/nginx/templates/default.conf.template
+COPY --chmod=0755 demo/edge/15-trusted-proxies.sh /docker-entrypoint.d/15-trusted-proxies.sh
