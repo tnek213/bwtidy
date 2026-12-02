@@ -918,6 +918,13 @@ versions and hashes, which the base already holds unless the two lock files
 drifted, then the project alone, both without resolving anything. The
 bwtidy in the demo image is the base's, never the checkout's sources.
 
+Both images set the mode of every file they copy from the build context
+(`COPY --chmod`), 0644 or 0755 for what runs, owned by root, and never take it
+from the checkout: a checkout made with umask 077 leaves its files 0600. The
+controller imports `dev/fixture-personal.json` as its own user, and a worker
+reads `docs/restore.md` for every backup's `RESTORE.md` as its account's uid,
+so neither could read a file of mode 0600 owned by root.
+
 The demo runs only a release. The default base is `latest`, the newest
 release. A deployment builds the demo layer from a release's git tag on the
 image of that same version, never from main or another commit, so the demo's
