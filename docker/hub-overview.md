@@ -184,7 +184,7 @@ gh attestation verify oci://docker.io/tnek213/bwtidy:latest --owner tnek213
 # License
 
 bwtidy is free software under version 3 of the GNU Affero General Public
-License. The full text is in
+License, or (at your option) any later version. The full text is in
 [LICENSE](https://github.com/tnek213/bwtidy/blob/main/LICENSE).
 
 The container image includes the open source build of the Bitwarden CLI.

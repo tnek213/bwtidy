@@ -5,7 +5,7 @@ description = "Self-hosted web UI and MCP server for keeping a Bitwarden or Vaul
 authors = [
     { name = "Kent Larsson", email = "kent.larsson@gmail.com" }
 ]
-license = "AGPL-3.0-only"
+license = "AGPL-3.0-or-later"
 requires-python = ">=3.13"
 dependencies = [
     "cryptography>=50.0.2,<51",
