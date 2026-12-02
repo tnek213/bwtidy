@@ -14,12 +14,13 @@ from pathlib import Path
 from typing import Any
 
 from bwtidy import passphrase
-from bwtidy.backups import BackupError, ReencryptResult, reencrypt_all
+from bwtidy.backups import BackupError, ReencryptResult, personal_export_items, reencrypt_all
 from bwtidy.bw import BwClient, BwError, BwUnavailable
 from bwtidy.config import HEARTBEAT_TIMEOUT, IDLE_TIMEOUT
 from bwtidy.vault import (
     Formats,
     HiddenValues,
+    ToolNoteError,
     ToolNoteId,
     VaultCache,
     backup_fields_hidden,
@@ -45,6 +46,13 @@ BACKUP_STOP_LIMIT = 30.0
 FREE_TRIES = 3
 FIRST_WAIT = 1.0
 MAX_WAIT = 60.0
+
+
+## the login's error when the archived tool note may exist but the export to find it failed
+EXPORT_FAILED = (
+    "bwtidy cannot find its note: Bitwarden lists no archived items for this account and the "
+    "personal export failed ({reason}). bwtidy created no new note. Try to log in again"
+)
 
 
 class WrongPassword(Exception):
@@ -101,8 +109,10 @@ class SessionManager:
         formats: Formats | None = None,
         heartbeat_timeout: float = HEARTBEAT_TIMEOUT,
         idle_timeout: float = IDLE_TIMEOUT,
+        bw_bin: str = "bw",
     ) -> None:
         self.client = client
+        self.bw_bin = bw_bin
         self.cache = cache
         self.tool_note_id = tool_note_id
         self.hooks = hooks
@@ -225,7 +235,13 @@ class SessionManager:
             await self.cache.load()
             log.info("Login: cache loaded")
             await self._check_unlocked()
-            note = await ensure_tool_note(self.client, self.cache, self.tool_note_id, password)
+            note = await ensure_tool_note(
+                self.client,
+                self.cache,
+                self.tool_note_id,
+                password,
+                lambda: self._personal_export(session_key),
+            )
             log.info("Login: note ensured")
             reencryption = await self._reencrypt(note, password)
             log.info("Login: backups checked")
@@ -257,6 +273,17 @@ class SessionManager:
         except Exception as error:
             log.warning("Login: the on_unlocked hook failed (%s)", type(error).__name__)
         return self._token
+
+    async def _personal_export(self, session_key: str | None) -> list[dict[str, Any]]:
+        """The personal export's items for the tool note's lookup, a ToolNoteError when bw
+        cannot export."""
+        if session_key is None:
+            raise ToolNoteError(EXPORT_FAILED.format(reason="bw serve gave no session key"))
+        try:
+            return await personal_export_items(self.bw_bin, session_key)
+        except BackupError as error:
+            log.warning("Login: the personal export for the bwtidy note failed: %s", error)
+            raise ToolNoteError(EXPORT_FAILED.format(reason=error.detail)) from None
 
     async def _wait_for_late_lock(self) -> None:
         """Wait until a POST /lock that gave no answer within LOCK_LIMIT has ended.

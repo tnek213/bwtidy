@@ -56,6 +56,7 @@ class Backup(Protocol):
         *,
         store: FingerprintStore,
         stop: Callable[[], bool] | None = None,
+        kept: frozenset[str] = frozenset(),
     ) -> Awaitable[BackupInfo]: ...
 
 
@@ -226,7 +227,12 @@ class BackupKeeper:
 
     async def _create_backup(self, stop: Callable[[], bool] | None = None) -> BackupInfo:
         info = await self.backup(
-            self.session, self.backup_dir, self.bw_bin, store=self.db, stop=stop
+            self.session,
+            self.backup_dir,
+            self.bw_bin,
+            store=self.db,
+            stop=stop,
+            kept=frozenset(self.cache.unlisted),
         )
         self._apply_retention(info.time)
         return info

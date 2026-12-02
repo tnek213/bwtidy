@@ -38,7 +38,14 @@ class KeeperEnv(AppEnv):
         self.taken = 0
 
     async def fake_backup(
-        self, session: Any, directory: Path, bw_bin: str, *, store: Any, stop: Any = None
+        self,
+        session: Any,
+        directory: Path,
+        bw_bin: str,
+        *,
+        store: Any,
+        stop: Any = None,
+        kept: frozenset[str] = frozenset(),
     ) -> BackupInfo:
         """A file newer than every backup write_backup makes, with a stored fingerprint."""
         when = NOW + timedelta(seconds=self.taken)

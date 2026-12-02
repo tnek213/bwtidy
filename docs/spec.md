@@ -1866,6 +1866,33 @@ it.
   note in another app would otherwise make the templates vanish. The next
   login would create a second empty note. bwtidy keeps using an archived note
   and its writes keep the note archived.
+- For an account without premium bw lists no archived item
+  (`BwClient.list_archived`). A login whose lookup finds no note therefore
+  checks the archived listing first. When it answers an item that is not
+  archived (or answers nothing while the vault lists no active item either),
+  the login gets the remembered id by `GET /object/item/<id>`. If that is no
+  archived personal secure note outside the trash, it reads the personal
+  export (`bw export --format json`) and runs the name and self-name lookups
+  over it. Each candidate counts only once `GET /object/item/<id>` answers it
+  as such a note. An empty answer of the archived listing is asked again
+  while the vault lists active items, as bw serve can answer an empty list
+  right after a sync. Without premium it answers the active items, so only an
+  account with premium answers empty for good.
+- The note found is kept in the cache's archived items, and every load of
+  the cache gets it again by id while no listing has it. Only bw serve's
+  answer `Not found.` drops it. Any other error keeps the id and the copy the
+  cache held, so the note stays until a later load gets it.
+- bwtidy writes the kept note and leaves it archived, while a client without
+  premium unarchives an item it edits. So a backup's fingerprint counts the
+  kept note (its id comes along to the backup) next to the listings. A save to
+  the note then changes the fingerprint like any write, and the background
+  backup holds what was saved.
+- An export that fails stops the login with 409 and its reason, and nothing
+  is created: a second note would hide the templates of the archived one. A
+  get by id that fails with anything but `Not found.` stops the login the
+  same way. The login reads the export only when its lookups find no note. So
+  an account with premium reads it only when the archive is empty and the
+  vault lists no active item either (no note was ever made, or it is gone).
 - The write path refuses every operation that touches the note, at `POST
   /api/queue` too. The answer is 422 `the bwtidy note is managed by bwtidy,
   edit the templates on the Types page`. The only exceptions are bwtidy's own
