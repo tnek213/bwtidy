@@ -2,17 +2,20 @@
 
 import base64
 import json
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from bwtidy.backups.keeper import BackupKeeper
 from bwtidy.session import SessionManager
-from bwtidy.vault.cache import list_until
+from bwtidy.vault.cache import list_items_settled, list_until
 from bwtidy.vault.tool_note import TOOL_NOTE_NAME
 from bwtidy.writes.path import WritePath
-from support.cli import PASSWORD, BwCli
+from support.cli import PASSWORD, BwCli, set_premium
 
 
 class App:
@@ -70,12 +73,16 @@ class Elsewhere:
         self.app = app
         self.bw_cli = bw_cli
         self.tmp_path = tmp_path
-        self.key = app.session.session_key
         self.made: list[str] = []
         self.folders: list[str] = []
         ## (organizationId, collection id) of each collection made
         self.collections: list[tuple[str, str]] = []
         assert self.key
+
+    ## read each time, since a new login (without_premium) hands out a new key
+    @property
+    def key(self) -> str | None:
+        return self.app.session.session_key
 
     def beat(self) -> None:
         assert self.app.client.post("/api/session/heartbeat").status_code == 204
@@ -156,6 +163,57 @@ class Elsewhere:
         assert self.app.client.portal is not None
         self.app.client.portal.call(self.app.session.client.sync)
         self.app.client.portal.call(self.app.session.cache.load)
+
+
+def archive_listed(app: App) -> bool:
+    """Whether bw serve still takes archived=true, which it drops for an account without
+    premium and then lists the items that are not archived.
+
+    Right after a sync that fetched something bw serve answers an empty list for a moment,
+    so the answer is asked again until it holds an item."""
+    assert app.client.portal is not None
+    client = app.session.client
+    answer = app.client.portal.call(list_until, client.archived_answer, bool)
+    return all(i.get("archivedDate") for i in answer)
+
+
+def restart_bw_serve(app: App, premium: bool) -> None:
+    """End the session, give the CLI state these premium flags, restart bw serve and log in.
+
+    bw serve reads the flags from its state once and keeps them, so only a new bw serve
+    takes them. A sync that fetches a change fetches the profile too and sets the flags back,
+    so the vault is synced first: the login's sync then finds nothing new. The login's
+    background backup is waited for."""
+    app.settle()
+    assert app.client.portal is not None
+    portal = app.client.portal
+    portal.call(app.session.client.sync)
+    portal.call(list_items_settled, app.session.client)
+    assert app.client.delete("/api/session").status_code == 204
+    fastapi_app = app.client.app
+    assert isinstance(fastapi_app, FastAPI)
+    process = fastapi_app.state.bw.bw_serve
+    assert process is not None
+    portal.call(process.stop)
+    set_premium(premium)
+    portal.call(process.start)
+    assert app.login().status_code == 200
+    app.settle()
+
+
+@contextmanager
+def without_premium(app: App) -> Generator[None]:
+    """The app logged in to an account without premium for the block, premium back after.
+
+    Setting the flags alone is not enough: a running bw serve keeps the ones it has read.
+    Each side has a new bw serve and a new login, so a session key taken before is stale."""
+    restart_bw_serve(app, premium=False)
+    try:
+        assert not archive_listed(app), "bw serve still has premium"
+        yield
+    finally:
+        restart_bw_serve(app, premium=True)
+        assert archive_listed(app), "bw serve has no premium again"
 
 
 def wait_until_listed(app: App, item_id: str) -> None:
