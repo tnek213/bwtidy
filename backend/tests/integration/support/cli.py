@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+from pathlib import Path
 from typing import Any
 
 ## dev credentials from dev/README.md, never used anywhere else
@@ -82,3 +83,17 @@ class BwCli:
     def status(self, session: str | None = None) -> str:
         """Without a session key bw status says locked even while bw serve is unlocked."""
         return self.json("status", session=session)["status"]
+
+
+def set_premium(premium: bool, appdata: str | None = None) -> None:
+    """Give the CLI state in appdata (the app's without) the premium flags of an account
+    with or without premium.
+
+    Vaultwarden gives every account premium, and a sync only fetches the profile when the
+    vault changed on the server. So the flags stay as set here until the next change.
+    """
+    state = Path(appdata or os.environ["BITWARDENCLI_APPDATA_DIR"]) / "data.json"
+    data = json.loads(state.read_text())
+    [key] = [k for k in data if k.endswith("_billing_accountProfile")]
+    data[key] = {"hasPremiumPersonally": premium, "hasPremiumFromAnyOrganization": False}
+    state.write_text(json.dumps(data))

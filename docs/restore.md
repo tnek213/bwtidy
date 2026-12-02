@@ -398,7 +398,7 @@ had in the backup. The program finds the folder by its name among the
 account's folders and saves both with `bw edit item`. An item that already
 has them is left as it is.
 
-```graphviz alt="attach.py first pairs every backup item it can with an unused imported item of the same content. For each backup item left it then takes the one unused imported item of its type, name and organization. With none or several it prints for each attachment that no imported item fits. A paired organization item gets the folder of the same name and the favorite flag it had in the backup unless it already has them. A folder name the account lacks prints a line. Then for each attachment of a paired item it skips a file name the imported item already has. It prints a line when the backup lacks the file and otherwise uploads the file, where a failure prints the error of bw."
+```graphviz alt="attach.py first pairs every backup item it can with an unused imported item of the same content. For each backup item left it then takes the one unused imported item of its type, name and organization. With none or several it prints for each attachment that no imported item fits. A paired organization item gets the folder of the same name and the favorite flag it had in the backup unless it already has them. A folder name the account lacks prints a line. Then for each attachment of a paired item it skips a file name the imported item already has. It prints a line when the backup lacks the file and otherwise uploads the file. A personal item's file in an account without premium prints that it needs premium and any other failure prints the error of bw."
 digraph {
   nodesep=0.3
   ranksep=0.3
@@ -416,7 +416,7 @@ digraph {
   skip [label="Skipped"]
   file [label="Its file in\nitem-attachments?" fillcolor="#fff8e1" color="#f9a825"]
   nofile [label="Prints \"has no file\nin the backup\"" fillcolor="#ffebee" color="#c62828"]
-  upload [label="Uploads it with\nbw create attachment\n(a failure prints\nthe error of bw)" fillcolor="#f1f8e9" color="#558b2f"]
+  upload [label="Uploads it with\nbw create attachment\n(prints \"needs premium\"\nor the error of bw\nwhen it fails)" fillcolor="#f1f8e9" color="#558b2f"]
   item -> content
   content -> paired [label=" yes"]
   content -> place [label=" no"]
@@ -445,6 +445,12 @@ line for each organization item whose folder or favorite it sets. It also prints
 one for each attachment it uploads or cannot upload. Save the program as
 `attach.py` in the restore directory (`$D`) with any text editor.
 
+An account without premium gets no archived item from `bw list items
+--archived`. bw lists the items that are not archived in their place. So the
+program keeps only the listed items with an `archivedDate`. It takes the ids of
+the other archived items from bw's CLI state (`BITWARDENCLI_APPDATA_DIR` of
+step 3) and gets each one by its id.
+
 ```python title="attach.py"
 import base64
 import json
@@ -453,6 +459,8 @@ import shutil
 import subprocess
 import sys
 
+# what bw answers for an attachment of a personal item when the account has no premium
+PREMIUM = "Premium status is required"
 # what an import makes anew, and what the key compares by name instead
 LEFT_OUT = {"id", "revisionDate", "creationDate", "deletedDate", "archivedDate",
             "organizationId", "collectionIds", "folderId", "attachments"}
@@ -469,6 +477,53 @@ def bw(*args):
 def load(path):
     with open(path, encoding="utf-8") as file:
         return json.load(file)
+
+
+NO_STATE = ("bw lists no archived item of this account without premium. Its CLI state is "
+            "not in BITWARDENCLI_APPDATA_DIR to find them by id. Set "
+            "BITWARDENCLI_APPDATA_DIR as step 3 does and run the program again.")
+
+
+def archived_ids():
+    """The ids of the archived items outside the trash in bw's CLI state, None without it."""
+    appdata = os.environ.get("BITWARDENCLI_APPDATA_DIR")
+    if not appdata:
+        return None
+    try:
+        with open(os.path.join(appdata, "data.json"), encoding="utf-8") as file:
+            state = json.load(file)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(state, dict):
+        return None
+    # None also when bw keeps its ciphers under a key this program does not know
+    found = None
+    for key, ciphers in state.items():
+        if not key.endswith("_ciphers") or not isinstance(ciphers, dict):
+            continue
+        if found is None:
+            found = []
+        for cipher_id, cipher in ciphers.items():
+            if isinstance(cipher, dict) and cipher.get("archivedDate") \
+                    and not cipher.get("deletedDate"):
+                found.append(cipher.get("id") or cipher_id)
+    return found
+
+
+def account_items():
+    """Every item of the account outside the trash, the archived ones too."""
+    items = bw("list", "items")
+    # without premium bw lists the items that are not archived in place of the archived ones
+    listed = bw("list", "items", "--archived")
+    archived = [item for item in listed if item.get("archivedDate")]
+    ids = archived_ids()
+    if ids is None:
+        if len(archived) < len(listed):
+            sys.exit(NO_STATE)
+        return items + archived
+    known = {item["id"] for item in items + archived}
+    # bw gets an archived item by its id also without premium
+    return items + archived + [bw("get", "item", i) for i in ids if i not in known]
 
 
 def names(listing):
@@ -532,8 +587,7 @@ old = [item for path in sys.argv[1:] for item in load(path) if not item.get("del
 old_names = Names("the backup", load("raw/folders.json"), load("raw/collections.json"),
                   load("raw/organizations.json"))
 subprocess.run([BW, "sync"], check=True, stdout=subprocess.DEVNULL)
-# bw list items leaves out the archived items
-new = bw("list", "items") + bw("list", "items", "--archived")
+new = account_items()
 new_names = Names("the account", bw("list", "folders"), bw("list", "collections"),
                   bw("list", "organizations"))
 
@@ -603,9 +657,16 @@ for item in old:
             upload = os.path.join("upload", attachment, file_name)
             shutil.copyfile(source, upload)
             done = subprocess.run([BW, "create", "attachment", "--file", upload,
-                                   "--itemid", target["id"]], stdout=subprocess.DEVNULL)
+                                   "--itemid", target["id"]],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            error = done.stderr.decode("utf-8", "replace")
             if done.returncode == 0:
                 print(f"{said} is on item {target['id']}", flush=True)
+            elif PREMIUM in error:
+                print(f"{said} is on a personal item and needs premium, "
+                      f"it is not uploaded", flush=True)
+            else:
+                sys.stderr.write(error)
 shutil.rmtree("upload", ignore_errors=True)
 ```
 
@@ -684,6 +745,22 @@ Each "has no file in the backup" line means that the zip is damaged or was
 unpacked only in part. Decrypt and unpack it again (step 1) and run the
 program once more.
 
+The program stops at once with "bw lists no archived item of this account
+without premium" when bw's CLI state is not where `BITWARDENCLI_APPDATA_DIR`
+points. Set it as in step 3 and run the program again.
+
+### An account without premium
+
+Bitwarden takes an attachment of a personal item only from an account with
+premium. Each "needs premium" line is such an attachment that is not uploaded.
+The items themselves are all there and so are the attachments of organization
+items.
+
+To get the files back give the account premium and run the program again. It
+uploads only what is missing. You can also move those items into an
+organization in the web vault and upload their files by hand as described
+above.
+
 ## 6. Import the trash if you want it
 
 No export holds the trash. It is only in `raw/trash.json`, and its archived
@@ -741,8 +818,9 @@ web vault if that is where they belong.
 
 The account must now have as many items and attachments as the backup. The
 program `check.py` syncs bw and prints one line for the account and one for the
-backup items of the files you give it. The two must show the same numbers. Each
-"not uploaded" line of step 5 is one missing attachment. If you imported the
+backup items of the files you give it. It finds the archived items as
+`attach.py` does. The two lines must show the same numbers. Each "not uploaded"
+line of step 5 is one missing attachment. If you imported the
 trash in step 6, put `with-trash.json` in place of `raw/items.json` in
 the command that runs `check.py`.
 
@@ -752,6 +830,7 @@ the restore directory (`$D`) with any text editor.
 
 ```python title="check.py"
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -769,14 +848,60 @@ def load(path):
         return json.load(file)
 
 
+NO_STATE = ("bw lists no archived item of this account without premium. Its CLI state is "
+            "not in BITWARDENCLI_APPDATA_DIR to find them by id. Set "
+            "BITWARDENCLI_APPDATA_DIR as step 3 does and run the program again.")
+
+
+def archived_ids():
+    """The ids of the archived items outside the trash in bw's CLI state, None without it."""
+    appdata = os.environ.get("BITWARDENCLI_APPDATA_DIR")
+    if not appdata:
+        return None
+    try:
+        with open(os.path.join(appdata, "data.json"), encoding="utf-8") as file:
+            state = json.load(file)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(state, dict):
+        return None
+    # None also when bw keeps its ciphers under a key this program does not know
+    found = None
+    for key, ciphers in state.items():
+        if not key.endswith("_ciphers") or not isinstance(ciphers, dict):
+            continue
+        if found is None:
+            found = []
+        for cipher_id, cipher in ciphers.items():
+            if isinstance(cipher, dict) and cipher.get("archivedDate") \
+                    and not cipher.get("deletedDate"):
+                found.append(cipher.get("id") or cipher_id)
+    return found
+
+
+def account_items():
+    """Every item of the account outside the trash, the archived ones too."""
+    items = bw("list", "items")
+    # without premium bw lists the items that are not archived in place of the archived ones
+    listed = bw("list", "items", "--archived")
+    archived = [item for item in listed if item.get("archivedDate")]
+    ids = archived_ids()
+    if ids is None:
+        if len(archived) < len(listed):
+            sys.exit(NO_STATE)
+        return items + archived
+    known = {item["id"] for item in items + archived}
+    # bw gets an archived item by its id also without premium
+    return items + archived + [bw("get", "item", i) for i in ids if i not in known]
+
+
 def count(items):
     items = [item for item in items if not item.get("deletedDate")]
     return len(items), sum(len(item.get("attachments") or []) for item in items)
 
 
 subprocess.run([BW, "sync"], check=True, stdout=subprocess.DEVNULL)
-# bw list items leaves out the archived items
-account = bw("list", "items") + bw("list", "items", "--archived")
+account = account_items()
 backup = [item for path in sys.argv[1:] for item in load(path)]
 print("the account: %d items, %d attachments" % count(account))
 print("the backup:  %d items, %d attachments" % count(backup))
