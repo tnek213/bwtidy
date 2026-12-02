@@ -17,6 +17,11 @@ Changes on main that are not yet in a versioned Docker image.
 
 ### Other changes
 
+- Refuse the restore of an archived item of an account without premium and
+  ask you to take it out of the archive first. The restore created a second
+  copy of it, or took it out of the archive. A folder that still holds such an
+  item is kept from being deleted, as with premium
+  ([#300](https://github.com/tnek213/bwtidy/pull/300))
 - Keep using your templates and backup settings after you archive the bwtidy
   note, also for an account without premium
   ([#276](https://github.com/tnek213/bwtidy/pull/276))
@@ -36,8 +41,8 @@ Changes on main that are not yet in a versioned Docker image.
 - Name `BWTIDY_ALLOWED_SERVERS` and the entry in the error that stops the
   gateway when an entry is not the https URL of a host
   ([#268](https://github.com/tnek213/bwtidy/pull/268))
-- Take an archived item of an account without premium out of the trash when
-  you restore it, and keep a folder that still holds one from being deleted
+- Keep a folder that still holds an archived item in the trash of an account
+  without premium from being deleted
   ([#281](https://github.com/tnek213/bwtidy/pull/281))
 - Restore changes from older backups after using the
   [legacy archive migration](restore.md#migrate-a-backup-made-before-archived-items-were-kept)

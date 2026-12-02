@@ -216,6 +216,10 @@ async def ensure_tool_note(
     """
     remembered.keep(cache)
     note = find_tool_note(cache, remembered)
+    if note is not None and note.get("id") in cache.from_state:
+        ## found through bw's CLI state, which the fingerprint leaves out, while bwtidy's saves
+        ## to the note must change it
+        cache.keep_unlisted(note)
     if note is None and await _archive_unlisted(client, cache):
         note = await _find_unlisted(client, cache, remembered, personal_export)
         if note is not None:
