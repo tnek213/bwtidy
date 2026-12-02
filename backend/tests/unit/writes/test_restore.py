@@ -760,32 +760,37 @@ def test_restore_takes_an_archived_item_out_of_the_trash_and_keeps_it_archived(r
     assert after["archivedDate"] and not after.get("deletedDate")
 
 
-def test_restore_takes_an_archived_item_out_of_the_trash_on_an_account_without_premium(
-    renv: AppEnv, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("trash", [False, True], ids=["archived", "archived-in-the-trash"])
+def test_restore_refuses_an_archived_item_of_an_account_without_premium(
+    renv: AppEnv, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, trash: bool
 ):
-    """No listing has it without premium, but bw's CLI state names it, so the restore takes it
-    out of the trash instead of creating it anew."""
+    """No listing has it without premium, but bw's CLI state names it, so the restore does not
+    take it for gone and create it anew. bw's PUT would take it out of the archive and bw
+    refuses to archive it again without premium, so the restore is refused before anything is
+    written."""
     env = renv
     assert env.post(env.set_leaf("login-1", "login.username", "changed")).status_code == 200
     [row] = env.change_log()
+    operation = env.plan(row["id"]).json()["operation"]
     env.bw.premium = False
-    shelved = archive(env, "login-1", trash=True)
+    shelved = archive(env, "login-1", trash=trash)
     write_cli_state(tmp_path / "appdata", monkeypatch, [shelved])
     env.reload()
-    assert "login-1" in env.cache.trash_ids
+    assert "login-1" in (env.cache.trash_ids if trash else env.cache.archived_by_id())
     plan = env.plan(row["id"])
-    assert plan.status_code == 200, plan.text
-    assert [(i["action"], i["text"]) for i in plan.json()["items"]] == [
-        ("untrash", "take out of the trash and put back as before (it stays archived)")
-    ]
-    made = len(env.bw.created)
-    response = env.post(plan.json()["operation"])
-    assert response.status_code == 200, response.text
-    assert len(env.bw.created) == made
-    assert env.bw.restored == ["login-1"]
+    assert plan.status_code == 422, plan.text
+    detail = plan.json()["detail"]
+    assert "login-1 is archived and this account has no premium" in detail
+    assert "take it out of the archive first" in detail
+    if trash:
+        operation["revisionDates"] = {}
+    made, put = len(env.bw.created), len(env.bw.put)
+    response = env.post(operation)
+    assert response.status_code == 422, response.text
+    assert (len(env.bw.created), len(env.bw.put), env.bw.restored) == (made, put, [])
     [after] = env.bw.archived
-    assert after["login"]["username"] == LOGIN["login"]["username"]
-    assert after["archivedDate"] and not after.get("deletedDate")
+    assert after["login"]["username"] == "changed"
+    assert after["archivedDate"]
 
 
 def test_an_archived_item_changed_after_the_plan_is_a_conflict(renv: AppEnv):

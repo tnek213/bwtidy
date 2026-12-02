@@ -1879,7 +1879,9 @@ it.
   right after a sync. Without premium it answers the active items, so only an
   account with premium answers empty for good.
 - The note found is kept in the cache's archived items, and every load of
-  the cache gets it again by id while no listing has it. Only bw serve's
+  the cache gets it again by id while no listing has it. A note the lookup
+  finds among the archived items the cache took from bw's CLI state (Backups)
+  is kept the same way, without the export. Only bw serve's
   answer `Not found.` drops it. Any other error keeps the id and the copy the
   cache held, so the note stays until a later load gets it.
 - bwtidy writes the kept note and leaves it archived, while a client without
@@ -2216,18 +2218,20 @@ flowchart TD
   find) fails the backup at the step "archived items", as the backup would
   lack its attachments.
 - The fingerprint counts those items fetched by id not at all, as the
-  cache's listing lacks them too and a backup would never match it. Without
-  premium a client unarchives an item it edits, so they change only by
-  leaving the archive, which the listings see.
+  cache's listings lack them too and a backup would never match it. The cache
+  holds them as well (below) but leaves them out of its fingerprint in the
+  same way. Without premium a client unarchives an item it edits, so they
+  change only by leaving the archive, which the listings see.
 - Without premium bw lists no archived item at all, and `bw export` leaves
   out the trash, so an archived item in the trash is in no listing and no
   export. Its id is then taken from bw's CLI state file, which bw syncs and
   keeps every cipher in by id, and the item is fetched by id as above. The
   cache does the same on every load, so it holds such an item among the
-  archived items in the trash. A restore then takes it out of the trash
-  instead of creating it anew, and it stays archived. With premium the
-  listing already has them all and nothing is fetched. A CLI state that
-  cannot be read leaves the cache with the listings and is logged.
+  archived items in the trash. The cache also gets every archived item
+  outside the trash that the CLI state names and no listing has. A restore
+  then does not take such an item for gone (Restoring a change log row). With
+  premium the listing already has them all and nothing is fetched. A CLI
+  state that cannot be read leaves the cache with the listings and is logged.
 - A second attachment with the same file name on one item is stored as
   `<attachmentId>-<fileName>`. The id is put in front again while that name is
   taken.
@@ -2420,8 +2424,8 @@ and the tests prove that a backup brings the data back.
 
 - An archived item counts as active and one in the trash as in the trash,
   whether it is archived or not. A restore keeps an archived item archived.
-  The PUT and the untrash leave its `archivedDate` as it is, and the plan's
-  text ends in "(it stays archived)".
+  With premium the PUT and the untrash leave its `archivedDate` as it is, and
+  the plan's text ends in "(it stays archived)". Without premium see below.
     - An archived item has a `revisionDate` in `revisionDates` and is checked
       for a conflict like an active one.
     - It is refused (422) when its organization differs from the backup's. A
@@ -2432,7 +2436,16 @@ and the tests prove that a backup brings the data back.
 
   `bw serve` lists an archived item only when it is asked for archived items
   (Backups). Without these listings a restore would take the item for gone and
-  plan it as created anew.
+  plan it as created anew. Without premium no listing has it, so the cache
+  takes it from bw's CLI state (Backups).
+- Without premium a restore that would put back an archived item, in the
+  trash or not, is refused (422) before anything is written. The message
+  names the item and asks to take it out of the archive first. bw's PUT
+  without premium takes the item out of the archive, and bw refuses to
+  archive it again (`Premium status is required to use this feature.`). So
+  the restore could not keep it archived. Out of the archive it is an active
+  item and the restore puts it back. Moving such an item to the trash or
+  leaving it is not refused, as neither writes the item.
 - Whichever of these writes the item, its folder and collections go back by
   name when the vault no longer has their ids. The server refuses a
   `folderId` or a collection id that it does not have. Without this a restore

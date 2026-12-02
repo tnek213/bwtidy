@@ -5,9 +5,11 @@ archived items that every load gets again by id."""
 import asyncio
 import logging
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
+from bwtidy.backups.keeper import BackupKeeper
 from bwtidy.bw.client import BwClient
 from bwtidy.vault.cache import VaultCache
 from tests.support.cli_state import write_cli_state
@@ -76,6 +78,65 @@ def test_a_named_item_bw_serve_no_longer_has_archived_in_the_trash_is_left_out(
     cache = loaded(bw)
     assert cache.trash_ids == {"item-trashed"}
     assert cache.archived_trash == []
+
+
+SHELVED = {
+    "id": "item-shelved",
+    "name": "Old router",
+    "revisionDate": "2026-10-20T10:00:00.000Z",
+    "archivedDate": "2026-10-21T10:00:00.000Z",
+}
+
+
+def fingerprint_of(cache: VaultCache, tmp_path: Path) -> str:
+    keeper = BackupKeeper(
+        cast(Any, None), cache, tmp_path, "bw", cast(Any, None), queue_in_use=lambda _: None
+    )
+    return keeper.vault_fingerprint()
+
+
+def test_an_archived_item_of_an_account_without_premium_is_among_the_archived_items(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """No listing has it without premium, but bw's CLI state names it and a GET answers it.
+    The fingerprint leaves it out like a backup does, so it stays as without the CLI state."""
+    monkeypatch.delenv("BITWARDENCLI_APPDATA_DIR", raising=False)
+    bw = fake(premium=False)
+    bw.archived.append(dict(SHELVED))
+    before = loaded(bw)
+    assert before.archived == []
+    write_cli_state(tmp_path / "appdata", monkeypatch, [TRASHED, ARCHIVED_TRASHED, SHELVED])
+    cache = loaded(bw)
+    assert cache.archived == [SHELVED]
+    assert cache.archived_by_id() == {"item-shelved": SHELVED}
+    assert cache.from_state == {"item-shelved", "item-archived-trashed"}
+    assert "item-shelved" not in cache.trash_ids
+    assert bw.calls("GET", "/object/item/item-shelved") == 1
+    assert fingerprint_of(cache, tmp_path) == fingerprint_of(before, tmp_path)
+
+
+def test_an_account_with_premium_gets_no_archived_item_by_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    write_cli_state(tmp_path, monkeypatch, [ARCHIVED_TRASHED, SHELVED])
+    bw = fake(premium=True)
+    bw.archived.append(dict(SHELVED))
+    cache = loaded(bw)
+    assert cache.archived == [SHELVED]
+    assert cache.from_state == set()
+    assert bw.calls("GET", "/object/item/item-shelved") == 0
+
+
+def test_a_named_item_bw_serve_answers_as_not_archived_is_left_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The CLI state can lag behind bw serve: what a GET answers counts."""
+    write_cli_state(tmp_path, monkeypatch, [SHELVED])
+    bw = fake(premium=False)
+    bw.trashed.append({**SHELVED, "archivedDate": None, "deletedDate": "2026-10-22T10:00:00.000Z"})
+    cache = loaded(bw)
+    assert cache.archived == []
+    assert cache.from_state == set()
 
 
 def test_an_unreadable_cli_state_leaves_the_listings_and_is_logged(

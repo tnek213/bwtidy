@@ -11,7 +11,8 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from support.app import App, Elsewhere
+from fastapi import FastAPI
+from support.app import App, Elsewhere, wait_until_listed
 from support.cli import PASSWORD, BwCli, set_premium
 
 from bwtidy.backups.collect import (
@@ -24,7 +25,7 @@ from bwtidy.backups.collect import (
 )
 from bwtidy.backups.crypto import decrypt_backup
 from bwtidy.bw import cli_archived_trash_ids
-from bwtidy.vault.cache import list_items_settled
+from bwtidy.vault.cache import list_items_settled, list_until
 from bwtidy.vault.tool_note import TOOL_NOTE_NAME
 
 pytestmark = pytest.mark.integration
@@ -322,6 +323,90 @@ def test_an_archived_item_in_the_trash_of_an_account_without_premium_is_found(
         set_premium(True)
         bw_cli.run("sync", "--force", session=elsewhere.key)
         elsewhere.clean_up()
+
+
+def restart_bw_serve(app: App, premium: bool) -> None:
+    """Log in again with a bw serve started on the CLI state with these premium flags.
+
+    bw serve reads the flags once and keeps them, so only a new one takes them. A sync
+    first, so the new login's sync fetches nothing and with it not the profile, whose
+    premium would set the flags back. bw serve is stopped before the flags are written, so
+    it cannot write its own back."""
+    assert app.client.portal is not None
+    portal = app.client.portal
+    app.settle()
+    portal.call(app.session.client.sync)
+    assert app.client.delete("/api/session").status_code == 204
+    fastapi_app = app.client.app
+    assert isinstance(fastapi_app, FastAPI)
+    process = fastapi_app.state.bw.bw_serve
+    assert process is not None
+    portal.call(process.stop)
+    set_premium(premium)
+    portal.call(process.start)
+    assert app.login().status_code == 200
+    app.settle()
+
+
+def test_the_restore_of_an_archived_item_of_an_account_without_premium_is_refused(
+    app: App, bw_cli: BwCli, tmp_path: Path, created: dict
+):
+    """No listing has an archived item without premium, but bw's CLI state names it, so a
+    restore does not take it for gone. Without premium bw's PUT takes the item out of the
+    archive and bw refuses to archive it again, so the restore is refused and writes
+    nothing."""
+    elsewhere = Elsewhere(app, bw_cli, tmp_path)
+    assert app.client.portal is not None
+    portal, client = app.client.portal, app.session.client
+    name = "Shelved restore"
+    shelved = elsewhere.item(type=2, name=name, notes="as backed up", secureNote={"type": 0})
+    try:
+        wait_until_listed(app, shelved)
+        portal.call(app.session.cache.load)
+        item = app.session.cache.items_by_id()[shelved]
+        ## bwtidy edits no archived item, so the item is archived after the change
+        edit = {
+            "kind": "setLeaf",
+            "itemId": shelved,
+            "revisionDate": item["revisionDate"],
+            "column": "notes",
+            "value": "changed",
+        }
+        elsewhere.beat()
+        response = app.client.post("/api/operations", json={"operations": [edit]})
+        assert response.status_code == 200, response.text
+        row = app.client.get("/api/change-log").json()[0]
+        assert row["itemIds"] == [shelved]
+
+        operation = app.client.get("/api/restore-plan", params={"changeLogId": row["id"]})
+        assert operation.status_code == 200, operation.text
+        app.settle()
+        elsewhere.archive(shelved)
+        portal.call(client.sync)
+        portal.call(list_until, client.list_archived, lambda found: shelved in ids(found))
+
+        restart_bw_serve(app, premium=False)
+        assert portal.call(client.list_archived) == [], "bw lists the archive"
+        assert shelved in app.session.cache.archived_by_id()
+        plan = app.client.get("/api/restore-plan", params={"changeLogId": row["id"]})
+        assert plan.status_code == 422, plan.text
+        assert f"{shelved} is archived and this account has no premium" in plan.json()["detail"]
+        elsewhere.beat()
+        body = {"operations": [operation.json()["operation"]]}
+        response = app.client.post("/api/operations", json=body)
+        assert response.status_code == 422, response.text
+        after = portal.call(client.get_item, shelved)
+        assert after["notes"] == "changed"
+        assert after["archivedDate"], "the refused restore took the item out of the archive"
+        cache = app.session.cache
+        named = [i["id"] for i in [*cache.items, *cache.archived] if i.get("name") == name]
+        assert named == [shelved], "the refused restore made a second item"
+    finally:
+        restart_bw_serve(app, premium=True)
+        ## the restart gave the app a new session key
+        again = Elsewhere(app, bw_cli, tmp_path)
+        again.made.append(shelved)
+        again.clean_up()
 
 
 def test_a_vault_without_archived_items_has_an_empty_archived_listing(backup: Backup):

@@ -46,6 +46,13 @@ TOOL_NOTE_RESTORE = (
     "on the Types page"
 )
 
+## without premium bw's PUT takes an archived item out of the archive, and bw refuses to archive
+## it again, so the restore could not keep it archived (docs/spec.md, Restoring a change log row)
+NO_PREMIUM_ARCHIVED = (
+    "item {item_id} is archived and this account has no premium: Bitwarden would take it out "
+    "of the archive and cannot archive it again, take it out of the archive first"
+)
+
 ## keys a copy of a backup item does not take along: the server assigns them, the attachments
 ## are uploaded again, and passkeys and password history cannot be copied
 NOT_COPIED = ("id", "revisionDate", "attachments", "passwordHistory")
@@ -120,8 +127,9 @@ def plan_restore(
     (docs/spec.md, Restoring a change log row). Raises ValueError for everything refused before
     anything is written: no item ids, an item active now that was not when the restore was
     planned (its revisionDate was never checked), an archived item whose organization changed
-    since the backup, and an item to create anew whose attachments the backup lacks or does
-    not hold by item id.
+    since the backup, an archived item to put back that no listing has (an account without
+    premium), and an item to create anew whose attachments the backup lacks or does not hold
+    by item id.
     """
     if not op.itemIds:
         raise ValueError("itemIds is empty")
@@ -159,6 +167,8 @@ def plan_restore(
         else:
             action = TRASH if now is not None else LEAVE
         stays_archived = item_id in archived_ids and action in (PUT, UNTRASH)
+        if stays_archived and item_id in cache.from_state:
+            raise ValueError(NO_PREMIUM_ARCHIVED.format(item_id=item_id))
         steps.append(RestoreStep(item_id, action, name, stays_archived))
     return steps
 

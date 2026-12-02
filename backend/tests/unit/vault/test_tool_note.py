@@ -19,6 +19,7 @@ from bwtidy.vault.tool_note import (
     set_backup_passwords,
     with_backup_passwords,
 )
+from tests.support.cli_state import write_cli_state
 from tests.support.fake_bw import PASSWORD, FakeBwServe
 from tests.support.hooks import nothing
 
@@ -518,6 +519,23 @@ def test_an_active_note_without_premium_never_exports():
     note, cache = bootstrap(bw, ToolNoteId(), refused)
     assert note["id"] == "tool"
     assert cache.unlisted == set()
+
+
+def test_a_note_named_by_the_cli_state_is_kept_without_an_export(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The cache gets it through bw's CLI state, and the login keeps it so that the
+    fingerprint counts it (docs/spec.md, The tool note)."""
+    bw = without_premium({"id": "tool", "type": 2, "name": "bwtidy", "organizationId": None})
+    write_cli_state(tmp_path, monkeypatch, bw.archived)
+    export, calls = exporting()
+    note, cache = bootstrap(bw, ToolNoteId(), export)
+    assert note["id"] == "tool"
+    assert calls == []
+    assert cache.unlisted == {"tool"}
+    assert cache.from_state == set()
+    assert [i["id"] for i in cache.listed_archived()] == ["tool"]
+    assert bw.calls("POST", "/object/item") == 0
 
 
 def test_an_unlisted_archived_note_stays_in_the_cache_across_loads():

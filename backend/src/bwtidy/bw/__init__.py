@@ -3,7 +3,12 @@
 It knows nothing of bwtidy's vocabulary.
 """
 
-from bwtidy.bw.cli_state import CliStateError, cli_archived_trash_ids
+from bwtidy.bw.cli_state import (
+    CliArchived,
+    CliStateError,
+    cli_archived_ids,
+    cli_archived_trash_ids,
+)
 from bwtidy.bw.client import BwClient, BwError, BwNotFound, BwUnavailable
 from bwtidy.bw.login import (
     BwLogin,
@@ -26,12 +31,14 @@ __all__ = [
     "BwNotFound",
     "BwServeProcess",
     "BwUnavailable",
+    "CliArchived",
     "CliStateError",
     "LoginRefused",
     "NoLogin",
     "NotFinished",
     "NotRunning",
     "WrongAccount",
+    "cli_archived_ids",
     "cli_archived_trash_ids",
     "run_cli",
     "same_revision",
