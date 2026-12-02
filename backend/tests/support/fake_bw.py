@@ -105,6 +105,8 @@ class FakeBwServe:
         self.attachment_revisions = False
         ## (method, path) pairs that answer a bw error instead of working
         self.fail_at: set[tuple[str, str]] = set()
+        ## the HTTP status of those errors
+        self.fail_status = 400
         ## seconds every request waits before it is handled, to make calls overlap
         self.delay = 0.0
         ## an unset event makes every request wait until it is set: a bw serve that does not
@@ -144,7 +146,7 @@ class FakeBwServe:
         method, path = request.method, request.url.path
         self.requests.append((method, path))
         if (method, path) in self.fail_at:
-            return fail("forced failure")
+            return fail("forced failure", self.fail_status)
         is_json = request.headers.get("content-type", "").startswith("application/json")
         body = json.loads(request.content) if request.content and is_json else None
         if (method, path) == ("POST", "/unlock"):

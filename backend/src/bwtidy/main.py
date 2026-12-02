@@ -112,6 +112,7 @@ def create_app(
         formats=formats,
         heartbeat_timeout=settings.policy.heartbeat_timeout,
         idle_timeout=settings.policy.idle_timeout,
+        bw_bin=settings.bw_bin,
     )
     keeper = BackupKeeper(
         session,

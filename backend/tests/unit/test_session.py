@@ -26,7 +26,7 @@ from bwtidy.backups.collect import create_backup
 from bwtidy.backups.crypto import decrypt_backup
 from bwtidy.backups.files import BackupError
 from bwtidy.config import HEARTBEAT_TIMEOUT, Policy
-from bwtidy.db import HIDDEN_IDENTITY, Database
+from bwtidy.db import HIDDEN_IDENTITY, TOOL_NOTE_ID, Database
 from bwtidy.protocol import DB_FILE
 from bwtidy.protocol import SESSION_COOKIE as COOKIE
 from bwtidy.vault.tool_note import backup_password, backup_passwords
@@ -1055,3 +1055,125 @@ def test_a_login_whose_vault_locks_again_during_the_cache_load_fails(
     messages = [record.getMessage() for record in caplog.records]
     assert "Login: unlock check failed, bw serve does not report the vault unlocked" in messages
     assert env.client.get("/api/session").json()["state"] == "locked"
+
+
+def unlisted_archived(password: str) -> tuple[FakeBwServe, dict]:
+    """A vault of an account without premium whose tool note is archived: bw lists it in no
+    listing but answers it by id."""
+    template = {"name": "Computer", "type": 2, "coordinates": []}
+    note = tool_note(password)
+    note["notes"] = json.dumps({"version": 1, "templates": [template]})
+    note["archivedDate"] = "2026-10-26T15:00:00.000Z"
+    bw = FakeBwServe([copy.deepcopy(LOGIN)])
+    bw.archived = [note]
+    bw.premium = False
+    return bw, template
+
+
+def export_of(
+    monkeypatch: pytest.MonkeyPatch, *items: dict, error: BackupError | None = None
+) -> list[str]:
+    """The personal export the login reads, the session keys it was asked with."""
+    keys: list[str] = []
+
+    async def export(bw_bin: str, session_key: str) -> list[dict]:
+        keys.append(session_key)
+        if error is not None:
+            raise error
+        return [copy.deepcopy(i) for i in items]
+
+    monkeypatch.setattr(session_module, "personal_export_items", export)
+    return keys
+
+
+@pytest.mark.real_scrypt
+def test_a_login_without_premium_finds_the_archived_note_by_its_remembered_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    bw, template = unlisted_archived(PASSWORD)
+    keys = export_of(monkeypatch)
+    with AppEnv(tmp_path, bw=bw, fake_backups=False) as env:
+        env.db.set_setting(TOOL_NOTE_ID, "tool")
+        response = env.login()
+        assert response.status_code == 200
+        assert response.json() == UNLOCKED
+        templates = env.client.get("/api/templates").json()
+        assert templates["toolNoteId"] == "tool"
+        assert templates["templates"] == [template]
+        assert keys == []
+        assert bw.calls("POST", "/object/item") == 0
+        assert bw.put == []
+        assert [item["id"] for item in env.session.cache.archived] == ["tool"]
+
+
+@pytest.mark.real_scrypt
+def test_a_login_without_premium_finds_the_archived_note_through_the_export(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """bwtidy knows no id yet, so the personal export names the note. A changed master
+    password then re-encrypts the backups with the backup password the note holds, and the
+    note stays archived."""
+    bw, template = unlisted_archived(OLD)
+    keys = export_of(monkeypatch, LOGIN, bw.archived[0])
+    backups = tmp_path / "backups"
+    write_backups(backups)
+    with AppEnv(tmp_path, bw=bw, fake_backups=False, backup_dir=backups) as env:
+        response = env.login()
+        assert response.status_code == 200
+        assert response.json() == {**UNLOCKED, "backupReencryption": {"done": 2, "failed": []}}
+        assert keys == [bw.session_key]
+        for name in NAMES:
+            assert opens_with(env, name, PASSWORD)
+        assert bw.calls("POST", "/object/item") == 0
+        assert [item_id for item_id, _ in bw.put] == ["tool", "tool"]
+        assert bw.archived[0]["archivedDate"]
+        assert backup_passwords(bw.archived[0]) == [PASSWORD]
+        templates = env.client.get("/api/templates").json()
+        assert templates["toolNoteId"] == "tool"
+        assert templates["templates"] == [template]
+        assert env.db.get_setting(TOOL_NOTE_ID) == "tool"
+        cached = env.session.cache.archived
+        assert [item["id"] for item in cached] == ["tool"]
+        assert backup_passwords(cached[0]) == [PASSWORD]
+
+
+@pytest.mark.real_scrypt
+def test_a_login_without_premium_stops_when_bw_serve_fails_to_answer_the_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Only bw serve's Not found means the remembered note is gone. A 500 stops the login
+    before it exports or writes anything."""
+    bw, _ = unlisted_archived(PASSWORD)
+    bw.fail_at.add(("GET", "/object/item/tool"))
+    bw.fail_status = 500
+    keys = export_of(monkeypatch, LOGIN, bw.archived[0])
+    with AppEnv(tmp_path, bw=bw, fake_backups=False) as env:
+        env.db.set_setting(TOOL_NOTE_ID, "tool")
+        response = env.login()
+        assert response.status_code == 409
+        detail = response.json()["detail"]
+        assert "failed to answer an item that may be the note (forced failure)" in detail
+        assert "created no new note" in detail
+        assert keys == []
+        assert bw.calls("POST", "/object/item") == 0
+        assert bw.put == []
+        assert env.state() == "locked"
+        assert env.db.get_setting(TOOL_NOTE_ID) == "tool"
+
+
+@pytest.mark.real_scrypt
+def test_a_login_without_premium_stops_when_the_export_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    bw, _ = unlisted_archived(PASSWORD)
+    export_of(monkeypatch, error=BackupError("personal export", "bw exited with 1: refused"))
+    with AppEnv(tmp_path, bw=bw, fake_backups=False) as env:
+        response = env.login()
+        assert response.status_code == 409
+        detail = response.json()["detail"]
+        assert "personal export failed (bw exited with 1: refused)" in detail
+        assert "created no new note" in detail
+        assert bw.calls("POST", "/object/item") == 0
+        assert bw.put == []
+        assert env.state() == "locked"
+        assert not bw.unlocked

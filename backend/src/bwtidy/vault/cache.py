@@ -5,7 +5,14 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from bwtidy.bw import BwClient, BwError, BwUnavailable, CliStateError, cli_archived_trash_ids
+from bwtidy.bw import (
+    BwClient,
+    BwError,
+    BwNotFound,
+    BwUnavailable,
+    CliStateError,
+    cli_archived_trash_ids,
+)
 from bwtidy.items.coordinates import Lookups
 from bwtidy.vault.own_writes import OwnWrites
 
@@ -47,6 +54,12 @@ async def list_items_settled(client: BwClient) -> list[dict[str, Any]]:
     return await list_until(client.list_items, bool)
 
 
+def _archived_outside_trash(item: dict[str, Any], item_id: str) -> bool:
+    return (
+        item.get("id") == item_id and bool(item.get("archivedDate")) and not item.get("deletedDate")
+    )
+
+
 class VaultCache:
     """The vault in RAM: its items, folders, collections, organizations, the items in the
     trash and the archived items, and own, the chain of bwtidy's own writes this session
@@ -70,6 +83,9 @@ class VaultCache:
         ## restores and the folder checks read them (docs/spec.md, Backups)
         self.archived: list[dict[str, Any]] = []
         self.archived_trash: list[dict[str, Any]] = []
+        ## the ids of the archived items bw serve does not list but answers by id (the tool note
+        ## of an account without premium, see keep_unlisted). Every load gets them again.
+        self.unlisted: set[str] = set()
         self.loaded = False
         self.own = OwnWrites()
         ## how many loads replaced the items, so what is computed from them (formats.py) knows
@@ -92,6 +108,43 @@ class VaultCache:
         """The items the item listing leaves out: those in the trash and the archived ones."""
         return [*self.trashed, *self.archived, *self.archived_trash]
 
+    def keep_unlisted(self, item: dict[str, Any]) -> None:
+        """Hold an archived item the archived listing lacks, now and after every load."""
+        item_id = item.get("id")
+        if not item_id:
+            return
+        self.unlisted.add(item_id)
+        self.archived = [*(i for i in self.archived if i.get("id") != item_id), item]
+
+    async def _unlisted_again(self, before: dict[str, dict[str, Any]]) -> None:
+        """Get every unlisted archived item again by id, as no listing brings it.
+
+        An item a listing holds now, one bw serve does not know, or one that is no archived
+        item outside the trash any more is dropped from the unlisted ones. Any other error of
+        bw serve keeps the id and the copy of before, the item held before this load.
+        """
+        listed = {i.get("id") for i in [*self.items, *self.archived, *self.archived_trash]}
+        for item_id in sorted(self.unlisted):
+            if item_id in listed:
+                self.unlisted.discard(item_id)
+                continue
+            try:
+                item = await self._client.get_item(item_id)
+            except BwNotFound:
+                self.unlisted.discard(item_id)
+                continue
+            except BwUnavailable:
+                raise
+            except BwError as error:
+                log.warning("Could not get the unlisted archived item %s: %s", item_id, error)
+                if item_id in before:
+                    self.archived.append(before[item_id])
+                continue
+            if _archived_outside_trash(item, item_id):
+                self.archived.append(item)
+            else:
+                self.unlisted.discard(item_id)
+
     def replace_item(self, item_id: str, item: dict[str, Any]) -> None:
         """Put bw serve's answer to an own PUT in place of the active or archived item until
         the next load. An answer of another id changes nothing."""
@@ -107,8 +160,10 @@ class VaultCache:
         self.collections = await self._client.list_collections()
         self.organizations = await self._client.list_organizations()
         self.trashed = await self._client.list_trash()
+        before = {i["id"]: i for i in self.archived if i.get("id") in self.unlisted}
         self.archived = await self._client.list_archived()
         self.archived_trash = await self._archived_trash()
+        await self._unlisted_again(before)
         self.trash_ids = {i["id"] for i in [*self.trashed, *self.archived_trash] if i.get("id")}
         self.loaded = True
         try:
@@ -157,5 +212,6 @@ class VaultCache:
         self.trash_ids = set()
         self.archived = []
         self.archived_trash = []
+        self.unlisted = set()
         self.loaded = False
         self.own.clear()

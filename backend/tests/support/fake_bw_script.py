@@ -42,10 +42,13 @@ if args[:4] == ["--raw", "export", "--format", "zip"]:
         z.writestr("data.json", json.dumps({"encrypted": False, "items": items}))
         z.writestr("attachments/ThinkPad X1/thinkpad.txt", b"thinkpad bytes")
     out.write(buf.getvalue())
-elif args[:4] == ["--raw", "export", "--format", "json"]:
+elif args[:4] == ["--raw", "export", "--format", "json"] and "--organizationid" in args:
     org = args[args.index("--organizationid") + 1]
     items = json.loads(os.environ.get("FAKE_BW_ORG_EXPORT", "{}")).get(org, [])
     out.write(json.dumps({"encrypted": False, "items": items, "org": org}).encode())
+elif args[:4] == ["--raw", "export", "--format", "json"]:
+    items = json.loads(os.environ.get("FAKE_BW_EXPORT", "[]"))
+    out.write(json.dumps({"encrypted": False, "folders": [], "items": items}).encode())
 elif args[:3] == ["--raw", "get", "attachment"]:
     item = args[args.index("--itemid") + 1]
     premium = os.environ.get("FAKE_BW_PREMIUM", "1") not in ("0", "false", "False", "")

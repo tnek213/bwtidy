@@ -5,7 +5,7 @@ from typing import Any
 import httpx2 as httpx
 import pytest
 
-from bwtidy.bw.client import BwClient, BwError, BwUnavailable
+from bwtidy.bw.client import BwClient, BwError, BwNotFound, BwUnavailable
 
 
 class Recorder:
@@ -160,6 +160,17 @@ def test_non_json_error_names_the_status():
     client = failing(httpx.Response(500, text="boom"))
     with pytest.raises(BwError, match="500"):
         run(client.status())
+
+
+def test_not_found_is_bw_not_found_and_every_other_error_is_not():
+    """Only bw serve's Not found says an object is gone: a caller may act on it."""
+    gone = failing(httpx.Response(400, json={"success": False, "message": "Not found."}))
+    with pytest.raises(BwNotFound, match="Not found."):
+        run(gone.get_item("x"))
+    broken = failing(httpx.Response(500, json={"success": False, "message": "Internal error."}))
+    with pytest.raises(BwError) as error:
+        run(broken.get_item("x"))
+    assert not isinstance(error.value, BwNotFound)
 
 
 def test_unreachable_raises_bw_unavailable_without_the_password():

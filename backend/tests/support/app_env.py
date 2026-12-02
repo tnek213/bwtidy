@@ -140,7 +140,14 @@ class AppEnv:
         )
 
     async def fake_backup(
-        self, session: Any, directory: Path, bw_bin: str, *, store: Any, stop: Any = None
+        self,
+        session: Any,
+        directory: Path,
+        bw_bin: str,
+        *,
+        store: Any,
+        stop: Any = None,
+        kept: frozenset[str] = frozenset(),
     ) -> BackupInfo:
         assert session.password == PASSWORD
         assert session.session_key
@@ -167,7 +174,11 @@ class AppEnv:
             self.bw.folders,
             self.bw.collections,
             self.bw.organizations,
-            archived=[i for i in self.bw.archived if not i.get("deletedDate")],
+            archived=[
+                i
+                for i in self.bw.archived
+                if not i.get("deletedDate") and (self.bw.premium or i.get("id") in kept)
+            ],
         )
         store.set_backup_fingerprint(name, print_)
         return BackupInfo(name, len(data), when, print_)
