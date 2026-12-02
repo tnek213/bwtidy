@@ -19,8 +19,9 @@ Changes on main that are not yet in a versioned Docker image.
 
 - Refuse the restore of an archived item of an account without premium and
   ask you to take it out of the archive first. The restore created a second
-  copy of it, or took it out of the archive
-  ([#280](https://github.com/tnek213/bwtidy/pull/280))
+  copy of it, or took it out of the archive. A folder that still holds such an
+  item is kept from being deleted, as with premium
+  ([#300](https://github.com/tnek213/bwtidy/pull/300))
 - Keep using your templates and backup settings after you archive the bwtidy
   note, also for an account without premium
   ([#276](https://github.com/tnek213/bwtidy/pull/276))
