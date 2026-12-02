@@ -24,10 +24,10 @@ the image installs it, and source.json gets the tag cli-vVERSION of the version 
 pins and the commit that tag names, the source the image builds the CLI from, and the docs that
 state the version get it (the same as --cli-pin). markdownlint-cli2
 (tools/markdownlint) the same way as the CLI's lock file, as scripts/ci runs npm ci there once
-its lock file changed. The Dockerfile, demo/Dockerfile and compose.demo.yaml (the
-demo's Vaultwarden and nginx): each image keeps the tag it names and gets the digest that tag
-points to now. The workflows: each action moves to the newest release tag of its major
-version, with its commit SHA and that tag in the comment above it. Then it runs
+its lock file changed. The Dockerfile, demo/Dockerfile, demo/edge/Dockerfile (the demo's
+nginx) and compose.demo.yaml (the demo's Vaultwarden): each image keeps the tag it names and
+gets the digest that tag points to now. The workflows: each action moves to the newest release
+tag of its major version, with its commit SHA and that tag in the comment above it. Then it runs
 scripts/third-party and the version check, and prints what changed (package, old version, new
 version) per ecosystem. Last it lists the updates outside the ranges (new major versions, newer
 image tags, newer action majors) without applying them, for a human to decide on. It never
@@ -65,8 +65,13 @@ CLI_PIN_DOCS = {
 }
 MARKDOWNLINT = ROOT / "tools" / "markdownlint"
 DOCKERFILE = ROOT / "Dockerfile"
-## every file that pins images by tag and digest: the two Dockerfiles and the demo's compose file
-IMAGE_FILES = [DOCKERFILE, DEMO / "Dockerfile", ROOT / "compose.demo.yaml"]
+## every file that pins images by tag and digest: the three Dockerfiles and the demo's compose file
+IMAGE_FILES = [
+    DOCKERFILE,
+    DEMO / "Dockerfile",
+    DEMO / "edge" / "Dockerfile",
+    ROOT / "compose.demo.yaml",
+]
 WORKFLOWS = ROOT / ".github" / "workflows"
 ## seconds for one network command or request, a registry with many tags pages through several
 TIMEOUT = 120
@@ -741,9 +746,7 @@ def main(args: list[str]) -> int:
         "markdownlint (tools/markdownlint/package-lock.json)": update_npm(
             MARKDOWNLINT, dry_run, install=False
         ),
-        "images (Dockerfile, demo/Dockerfile, compose.demo.yaml)": update_images(
-            dry_run, outside, errors
-        ),
+        "images (the Dockerfiles, compose.demo.yaml)": update_images(dry_run, outside, errors),
         "actions (.github/workflows)": update_actions(dry_run, outside, errors),
     }
     outside_packages(outside, found["backend (backend/uv.lock)"], found["demo (demo/uv.lock)"])

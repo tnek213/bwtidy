@@ -337,6 +337,7 @@ def test_the_repo_pins_every_image_by_digest_and_every_action_by_sha(deps):
     assert [path.relative_to(deps.ROOT).as_posix() for path in deps.IMAGE_FILES] == [
         "Dockerfile",
         "demo/Dockerfile",
+        "demo/edge/Dockerfile",
         "compose.demo.yaml",
     ]
     for path in deps.IMAGE_FILES:

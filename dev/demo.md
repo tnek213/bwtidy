@@ -537,8 +537,17 @@ buffered in either direction and may stay open for an hour, as MCP over
 streamable HTTP answers with a stream of events. bwtidy uses no WebSocket.
 The edge keeps no access log (`access_log off`): the usage stats count what
 the demo needs to know without an address or a path of anyone's. Its error log
-stays. The template is mounted from the checkout, so a change to it takes a
-`docker compose restart edge`.
+stays.
+
+The template and the script are built into the edge's own image
+(`demo/edge/Dockerfile`, from nginx), not mounted from the checkout, so a
+change to them takes a new build of the edge (`up -d --build`). The image sets
+their modes itself, 0644 for the template and 0755 for the script, owned by
+root. The edge drops every capability but the four it needs, so its root has
+no `CAP_DAC_OVERRIDE` and reads only what a file's mode lets it: a mounted
+file of a checkout made with umask 077 (mode 0600, owned by the user on the
+host) would stop the edge at its start. The container stays read-only, so
+neither file can change while it runs.
 
 The edge asks crawlers and bots to stay away: `GET /robots.txt` answers
 `User-agent: *` and `Disallow: /`, every answer carries `X-Robots-Tag: noindex,
@@ -809,7 +818,7 @@ The admin API's user deletion is tested against the mock only.
 `scripts/demo-stack test` proves the two guarantees on running containers.
 It builds the normal image from the worktree, the demo image on top of it
 (never on a published image, so a change to the demo is tested with the code
-beside it and not with the last release),
+beside it and not with the last release) and the edge's image,
 starts the stack on a free port of 127.0.0.1 (in a compose project, with
 images and a public bridge named after the worktree, so several worktrees
 never share one) and
@@ -861,6 +870,10 @@ checks:
   secrets at 0600) by a container of their own, the stack made anew fixes
   their owners, the controller writes new ids to the ledger and the pool
   fills again.
+- A checkout with restrictive modes: the edge's image built from a copy of
+  `demo/edge` whose files only their owner may read (0600, the script 0700)
+  holds them at 0644 and 0755, and the edge made anew from it gets healthy
+  and answers through its port.
 
 A failure of a refused route, of a connection that must fail or of the
 cleanup is a reason to stop and find out, never to weaken the test.
@@ -880,6 +893,7 @@ default. A `.env` beside the compose file or the environment changes it:
 | ------------------------------------------------------------------------ | --------------------------------- | ---------------------------------------------------------------------------------- |
 | `BWTIDY_IMAGE`                                                           | `docker.io/tnek213/bwtidy:latest` | the normal image the demo image is built on                                        |
 | `DEMO_IMAGE`                                                             | `bwtidy-demo:local`               | the name the built demo image gets                                                 |
+| `DEMO_EDGE_IMAGE`                                                        | `bwtidy-demo-edge:local`          | the name the built edge image gets                                                 |
 | `DEMO_BUILD_CONTEXT`                                                     | `.`                               | the build context: the checkout, or a git URL                                      |
 | `DEMO_BIND`, `DEMO_PORT`                                                 | `127.0.0.1`, `8770`               | where the edge is published                                                        |
 | `DEMO_EDGE_PORT`                                                         | `80`                              | the port nginx listens on inside the edge, the published port maps to it           |
@@ -914,10 +928,8 @@ git checkout v1.0.0-beta.3
 BWTIDY_IMAGE=docker.io/tnek213/bwtidy:1.0.0-beta.3 docker compose -f compose.demo.yaml up -d --build
 ```
 
-Without a checkout, the host needs `compose.demo.yaml` and
-`demo/edge/default.conf.template` and `demo/edge/15-trusted-proxies.sh` (the
-edge mounts them) at their paths, and
-`DEMO_BUILD_CONTEXT` names the repo for the build, the release's tag after
+Without a checkout, the host needs only `compose.demo.yaml`, and
+`DEMO_BUILD_CONTEXT` names the repo for the builds, the release's tag after
 `#`:
 
 ```sh
@@ -929,6 +941,7 @@ with plain docker and start without a build, as `scripts/demo-stack` does:
 
 ```sh
 docker build -f demo/Dockerfile --build-arg BWTIDY_IMAGE=docker.io/tnek213/bwtidy:1.0.0-beta.3 -t bwtidy-demo:local .
+docker build -f demo/edge/Dockerfile -t bwtidy-demo-edge:local .
 docker compose -f compose.demo.yaml up -d --no-build
 ```
 
@@ -1124,8 +1137,8 @@ front of it holds the certificate for the public name.
    runs a bwtidy somebody chose.
 
 2. Build from the tag of that release with a remote git context, so the VPS
-   needs no checkout of the sources (only `compose.demo.yaml` and the two
-   files of `demo/edge` at their paths, taken from the same tag):
+   needs no checkout of the sources (only `compose.demo.yaml`, taken from
+   the same tag):
 
    ```sh
    DEMO_BUILD_CONTEXT=https://github.com/tnek213/bwtidy.git#v1.0.0-beta.3 docker compose -f compose.demo.yaml up -d --build
