@@ -18,6 +18,101 @@ and e2e tests run on is in [The dev vault](dev-vault.md).
 | Demo        | `demo/tests`, the demo's own project                                                                  | `scripts/ci`, with fakes                                  |
 | Demo stack  | `demo/tests/stack`                                                                                    | `scripts/demo-stack test`, against the running demo stack |
 
+## The check tiers
+
+`scripts/ci` defaults to the normal tier. Choose a tier explicitly when you
+want the quick or deep checks.
+
+| Tier   | Command                    | What it runs                                             |
+| ------ | -------------------------- | -------------------------------------------------------- |
+| Quick  | `scripts/ci --tier quick`  | Only the groups and steps the change touches             |
+| Normal | `scripts/ci --tier normal` | Every fast check in parallel groups                      |
+| Deep   | `scripts/ci --tier deep`   | The normal tier and then the three dev stack suites      |
+
+Use the quick tier while preparing a branch push. Use the normal tier before a
+commit and before a push to main or a tag. Use the deep tier when the change
+needs the integration, e2e and documentation screenshot suites too.
+
+The normal tier has five independent groups. Each group runs its steps in the
+order of this table.
+
+| Group    | Steps                                                                                   |
+| -------- | --------------------------------------------------------------------------------------- |
+| Repo     | Versions, lock files, third-party, markdownlint, docs lint, MCP reference and docs site |
+| Backend  | Ruff lint and format, ty and import-linter                                              |
+| Pytest   | `tests/unit`, `tests/scripts` and `tests/repo`                                          |
+| Demo     | Ruff lint and format, ty and pytest                                                     |
+| Frontend | Oxlint, dependency-cruiser, knip, the Vite build and vitest                             |
+
+The groups run side by side after the dependencies are ready. Each group's
+output stays together and appears when the group ends. A failed group stops
+the other groups. The deep tier runs `scripts/integration`, `scripts/e2e` and
+`scripts/docs-shots` one after another because they use the same dev stacks.
+
+### How the quick tier scopes the checks
+
+The quick tier compares the working tree with the merge base of `HEAD` and
+`origin/main`. It includes committed, staged, unstaged and untracked files.
+The path mapping follows the test tree and the ownership of each check.
+
+- A `frontend/` change selects the frontend group. A `demo/` change selects
+  the demo group.
+- A `docs/` change selects docs lint and the docs site build. A Markdown change
+  also selects markdownlint in any area. The same docs steps cover
+  `overrides/`, `zensical.toml` and `scripts/docs-site`. A change to the
+  release notes selects the version check too.
+- A `backend/` change selects backend lint and types. A source package also
+  selects its mirrored directory under `tests/unit`. A flat source module
+  selects its mirrored test file when that file exists. Changes under
+  `tests/scripts` and `tests/repo` select their own directories.
+- A change under `backend/src/bwtidy/mcp` also selects the MCP reference check.
+- A Python or npm manifest also selects the version and lock checks. A lock
+  file selects the third-party check too.
+- A change to `scripts/ci`, `scripts/devlib/` or a workflow selects every
+  normal tier check. An unknown path or a root configuration file does the
+  same. A missing merge base with `origin/main` also runs every check.
+
+An empty diff runs no check and says so. A dev stack test path selects only
+the host checks that cover its file in the quick tier. The deep tier runs its
+suite without scoping.
+
+Pytest and vitest each get half the available cores while their groups run
+side by side. When either runs alone it can use all available cores. Set
+`PYTEST_WORKERS` or `VITEST_MAX_WORKERS` to choose the worker count yourself.
+
+The GitHub workflow has one job per group. On a pull request each job compares
+the changed paths and passes immediately when its area is unchanged. Every job
+runs in full on a push to main. A selected group runs all of its checks. The
+final `ci` job requires every group and checks the release note. The docs job
+caches the Kroki diagrams by a hash of the docs sources. Each `setup-uv` step
+uses the uv cache.
+
+### Check timings
+
+The local timings use a 12-core machine. The former full run includes its
+first dependency install. The tier runs use dependencies already installed.
+
+| Local run                     | Wall time |
+| ----------------------------- | --------- |
+| Former full                   | 338.6 s   |
+| Former quick                  | 36.7 s    |
+| Normal                        | 269.8 s   |
+| Quick with no change          | 0.2 s     |
+| Quick with one frontend file  | 140.9 s   |
+| Quick with one backend module | 51.2 s    |
+
+The former quick check skips the test suites. The frontend quick run now
+includes vitest. It runs only the frontend group for a change to
+`frontend/src/App.tsx`. Changing `backend/src/bwtidy/writes/path.py` runs
+backend lint and types plus the 341 tests in `tests/unit/writes`.
+
+GitHub workflow wall time is the time from creation to the final update.
+The ten runs before the split take 450 / 497 / 411 / 468 / 491 / 461 / 458 /
+424 / 431 / 145 seconds from newest to oldest. The nine successes average
+454.6 seconds. The 145-second run is cancelled.
+
+## One test file of each suite
+
 One file of each:
 
 ```sh
@@ -105,12 +200,11 @@ installs before `scripts/ci`. Releasing names the packages of other systems.
 ### Workers and timeouts
 
 `scripts/ci` runs the backend tests of `tests/unit`, `tests/scripts` and
-`tests/repo` in parallel with pytest-xdist (`-n WORKERS --dist worksteal`):
-one worker per core, half the cores when the 1 minute load average is above
-half the cores (another `scripts/ci` is running, say). A `PYTEST_WORKERS` you
-set yourself wins (`PYTEST_WORKERS=4 scripts/ci`). A plain
-`uv run --locked pytest tests/unit` runs one test at a time, `-n auto` runs it like
-`scripts/ci`. With xdist a test must not share a fixed port, file,
+`tests/repo` in parallel with pytest-xdist (`-n WORKERS --dist worksteal`).
+The test groups split the available cores as [The check tiers](#the-check-tiers)
+describes. A `PYTEST_WORKERS` you set yourself wins
+(`PYTEST_WORKERS=4 scripts/ci`). A plain `uv run --locked pytest tests/unit`
+runs one test at a time. With xdist a test must not share a fixed port, file,
 environment variable or global with another test, use `tmp_path` and
 `monkeypatch`. To run one file without xdist when its output or a debugger
 matters, pass `-n 0` (or `-p no:xdist` to leave the plugin out):
@@ -150,10 +244,9 @@ moves the clock with `advanceClock` or `waitForPolls` from
 `src/test-utils.tsx` instead of waiting in real time. Both move it outside
 `act` and settle in `act` after, because AG Grid waits for each header it
 mounts on zero delay timeouts. Inside `act` that wait spins on the fake clock
-for a second of real time. `scripts/ci` caps vitest's workers: when the 1
-minute load average is above half the cores, it sets `VITEST_MAX_WORKERS` to
-half the cores, else vitest uses all cores but one. A `VITEST_MAX_WORKERS` you
-set yourself wins.
+for a second of real time. `scripts/ci` gives vitest half the available cores so
+pytest can use the other half beside it. A `VITEST_MAX_WORKERS` you set
+yourself wins.
 
 ## Vault values in a failure
 
@@ -217,8 +310,8 @@ It runs `up` and `setup` first when a stack is not up, and leaves the stacks
 running. After an e2e run `scripts/dev-vault reset` (without `BWTIDY_STACK`)
 gives every stack a fresh vault. The tests carry the pytest marker
 `integration` and skip unless `BWTIDY_DEV_STACK=1` (set in `compose.dev.yaml`
-for the app container), so `bw` never runs on the host. `scripts/ci` does not
-run them (`--ignore=tests/integration`).
+for the app container), so `bw` never runs on the host. The quick and normal
+check tiers do not run them. The deep tier runs `scripts/integration`.
 
 ### Writing an integration test
 
@@ -342,8 +435,9 @@ To place a frozen login, read `POST /api/session for ACCOUNT starts` and
 ### Writing an e2e test
 
 Every test in `backend/tests/e2e` carries the pytest marker `e2e` and skips
-unless `BWTIDY_E2E_URL` is set, `scripts/ci` does not run them
-(`--ignore=tests/e2e`). The tests reach the app only through the gateway, like
+unless `BWTIDY_E2E_URL` is set. The quick and normal check tiers do not run
+them. The deep tier runs `scripts/e2e`. The tests reach the app only through
+the gateway, like
 a browser on a deployed instance: every fresh browser context starts at the
 account form, and the first test after a reset creates the dev account through
 it (`enter_account`, which also runs the Bitwarden login when `unlocked_page`
@@ -652,10 +746,10 @@ On every push it reads the refs git pushes. A delete, a tag on a commit the
 remote has and a branch on such a commit check nothing, so a push without a
 new commit runs nothing. Otherwise, in two steps that each say what they do:
 
-1. `scripts/ci` on the commit of each ref pushed, in full for a push to `main`
-   or a tag, else `scripts/ci --quick` (everything but pytest and `npm test`,
-   the CI workflow runs those on the pull request). When that commit is the
-   checked-out HEAD and the checkout has no changes nor untracked files, ci
+1. `scripts/ci --tier normal` on the commit of each ref pushed to `main` or a
+   tag. A push to another branch runs `scripts/ci --tier quick`, scoped to the
+   change. When that commit is the checked-out HEAD and the checkout has no
+   changes nor untracked files, ci
    runs in place. Otherwise it runs in a temporary worktree of the commit
    (`git worktree add --detach`, removed after), where ci first installs the
    dependencies. Either way it tests what is pushed. A failure stops the push.
@@ -671,10 +765,10 @@ new commit runs nothing. Otherwise, in two steps that each say what they do:
 
 A step that passed on a tree (the same files, whatever the commit) is noted in
 `bwtidy-pre-push` in the git directory and skipped when that tree is pushed
-again, so the push after the screenshots commit runs only `scripts/ci`. The full
-ci is noted as `ci` and skips both kinds, the quick one as `ci-quick` and
-skips only the quick kind, so a tree that passed only the quick ci is tested
-in full on a push to `main`.
+again, so the push after the screenshots commit runs only `scripts/ci`. The
+normal tier is noted as `ci-normal` and skips both tiers. The quick tier is
+recorded against the base tree and skips only the same quick check. A tree
+that passed only the quick tier runs the normal tier on a push to `main`.
 
 ## Checks on the repo
 

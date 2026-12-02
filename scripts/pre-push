@@ -8,12 +8,11 @@ being pushed on stdin, one `LOCAL_REF LOCAL_SHA REMOTE_REF REMOTE_SHA` per line.
 ref whose commit the remote already has (a tag on a pushed commit), check nothing. A push with no
 new commit runs nothing at all. Any failure exits 1, so git stops the push.
 
-1. scripts/ci on the commit of each ref with new commits: the full one when an update naming
-   the commit pushes main or a tag, else scripts/ci --quick (without pytest and npm test, the CI
-   workflow runs those on the pull request). When that commit is the checked-out
-   HEAD and the checkout has no changes (nor untracked files), ci runs here. Otherwise it runs in
-   a temporary worktree of the commit (git worktree add --detach, removed again), whose
-   dependencies ci installs first, so what is tested is always the pushed commit.
+1. scripts/ci on the commit of each ref with new commits: the normal tier when an update naming
+   the commit pushes main or a tag, else the quick tier scoped to the change. When that commit is
+   the checked-out HEAD and the checkout has no changes (nor untracked files), ci runs here.
+   Otherwise it runs in a temporary worktree of the commit (git worktree add --detach). The
+   check installs that worktree's dependencies first and removes it afterward.
 2. When a ref's new commits touch the UI (a file under frontend/src/ or
    backend/tests/e2e/docs/ differs from the remote's commit, or for a new branch from the merge
    base with the remote's main), scripts/docs-shots takes every docs screenshot again, which
@@ -23,8 +22,8 @@ new commit runs nothing at all. Any failure exits 1, so git stops the push.
    the screenshots current.
 
 A step that passed on a tree (the same files, whatever the commit) is noted in the git
-directory (bwtidy-pre-push) and skipped on the next push of that tree. The full ci is noted as
-ci and skips both kinds, the quick one as ci-quick and skips only the quick kind.
+directory (bwtidy-pre-push) and skipped on the next push of that tree. The normal tier is noted as
+ci-normal and skips both tiers. A quick pass skips only the quick tier for the same base tree.
 """
 
 import os
@@ -36,7 +35,7 @@ import time
 from pathlib import Path
 
 from devlib import prepush
-from devlib.git import git, output
+from devlib.git import git, merge_base, output
 from devlib.paths import ROOT, SCRIPTS
 
 NAME = "pre-push"
@@ -93,10 +92,15 @@ def ci_in_worktree(commit: str, args: list[str]) -> tuple[bool, float]:
         shutil.rmtree(place, ignore_errors=True)
 
 
+def quick_step(commit: str) -> str:
+    base = merge_base(commit, "origin/main", ROOT)
+    return f"ci-quick-{tree(base)}" if base is not None else "ci-quick-no-base"
+
+
 def ci_step(updates: list[prepush.RefUpdate]) -> bool:
     """scripts/ci on every commit pushed, once per commit, False at the first that fails.
 
-    The full ci for a commit that main or a tag pushes, else scripts/ci --quick.
+    The normal tier for a commit that main or a tag pushes, else the quick tier.
     """
     commits: dict[str, list[prepush.RefUpdate]] = {}
     for update in updates:
@@ -106,11 +110,13 @@ def ci_step(updates: list[prepush.RefUpdate]) -> bool:
     for commit, named in commits.items():
         what = f"{short(commit)} ({', '.join(u.name for u in named)})"
         full = any(prepush.full_ci(u) for u in named)
-        step, args = ("ci", []) if full else ("ci-quick", ["--quick"])
-        command = "scripts/ci" if full else "scripts/ci --quick"
+        tier = "normal" if full else "quick"
+        step = "ci-normal" if full else quick_step(commit)
+        command = f"scripts/ci --tier {tier}"
+        args = ["--tier", tier]
         tree_id = tree(commit)
-        if prepush.passed("ci", tree_id, ROOT) or (
-            not full and prepush.passed("ci-quick", tree_id, ROOT)
+        if prepush.passed("ci-normal", tree_id, ROOT) or (
+            not full and prepush.passed(step, tree_id, ROOT)
         ):
             say(f"{command} passed on the files of {what} before, skipped")
             continue
@@ -123,7 +129,8 @@ def ci_step(updates: list[prepush.RefUpdate]) -> bool:
         if not ok:
             say(f"{command} failed on {what} after {took:.0f} s, push stopped")
             return False
-        prepush.record(step, tree_id, ROOT)
+        if full or step == quick_step(commit):
+            prepush.record(step, tree_id, ROOT)
         say(f"{command} passed on {what} in {took:.0f} s")
     return True
 

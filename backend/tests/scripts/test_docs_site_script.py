@@ -789,9 +789,14 @@ def test_a_diagram_whose_text_no_font_draws_fails_the_build(
 
 
 @pytest.mark.parametrize(
-    ("workflow", "build"), [("ci.yml", "scripts/ci"), ("docs.yml", "scripts/docs-site build")]
+    ("workflow", "build"),
+    [
+        ("ci.yml", "scripts/ci --group repo"),
+        ("ci.yml", "scripts/ci --group pytest"),
+        ("docs.yml", "scripts/docs-site build"),
+    ],
 )
-def test_a_workflow_that_builds_docs_installs_the_font_of_the_image_first(workflow, build):
+def test_a_workflow_that_renders_diagrams_installs_the_font_of_the_image_first(workflow, build):
     """A GitHub runner has no font resvg finds, so without it the build fails on a diagram."""
     dockerfile = (REAL_ROOT / "Dockerfile").read_text()
     [package] = re.findall(r"--no-install-recommends (fonts-\S+)", dockerfile)

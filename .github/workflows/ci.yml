@@ -1,6 +1,6 @@
-# Runs scripts/ci on every push to main, every pull request and on demand. On a pull request it
-# also checks that a change a user sees has its release note (scripts/release check-pr), which a
-# new label can settle, so a change of the labels runs it again.
+# Runs the check groups on every push to main, every pull request and on demand. A pull request
+# skips a group whose area did not change. The final ci job keeps the required check's name and
+# checks the release note after every group passed. A label change runs that release note check again.
 name: CI
 
 on:
@@ -18,7 +18,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ci:
+  repo:
+    name: repo and docs
     runs-on: ubuntu-latest
     steps:
       # v7.0.1
@@ -26,22 +27,208 @@ jobs:
         # the whole history with its tags, as the release notes lint compares each date with its tag
         with:
           fetch-depth: 0
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            groups=$(scripts/ci --changed-groups "$BASE")
+            if grep -Fxq repo <<< "$groups"; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
       # setup-uv publishes no major version tag, only full versions
       # v10.4.0
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
       # v7.1.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: ${{ steps.changes.outputs.changed == 'true' }}
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: |
-            frontend/package-lock.json
-            tools/markdownlint/package-lock.json
+          cache-dependency-path: tools/markdownlint/package-lock.json
+      # v4.3.0
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        with:
+          path: .cache/kroki
+          key: kroki-${{ runner.os }}-${{ hashFiles('docs/**', 'overrides/**', 'zensical.toml', 'scripts/docs-site') }}
+          restore-keys: kroki-${{ runner.os }}-
       # the labels of the docs' diagrams need a font of GENERIC_FONTS (scripts/docs-site), and the
       # runner has none
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core
-      - run: scripts/ci
-      # after scripts/ci and whatever it said, so a pull request learns both at once
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+      - run: scripts/ci --group repo
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+
+  backend:
+    name: backend lint and types
+    runs-on: ubuntu-latest
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            groups=$(scripts/ci --changed-groups "$BASE")
+            if grep -Fxq backend <<< "$groups"; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      # setup-uv publishes no major version tag, only full versions
+      # v10.4.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: scripts/ci --group backend
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+
+  pytest:
+    name: backend pytest
+    runs-on: ubuntu-latest
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            groups=$(scripts/ci --changed-groups "$BASE")
+            if grep -Fxq pytest <<< "$groups"; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      # setup-uv publishes no major version tag, only full versions
+      # v10.4.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      # The docs script tests render diagrams with the same font as the docs build.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+      - run: scripts/ci --group pytest
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            groups=$(scripts/ci --changed-groups "$BASE")
+            if grep -Fxq demo <<< "$groups"; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      # setup-uv publishes no major version tag, only full versions
+      # v10.4.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        with:
+          enable-cache: true
+          cache-dependency-glob: demo/uv.lock
+      - run: scripts/ci --group demo
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            groups=$(scripts/ci --changed-groups "$BASE")
+            if grep -Fxq frontend <<< "$groups"; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: scripts/ci --group frontend
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+
+  ci:
+    needs: [repo, backend, pytest, demo, frontend]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the group results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+
+          results = json.loads(os.environ["RESULTS"])
+          failed = {name: value["result"] for name, value in results.items() if value["result"] != "success"}
+          if failed:
+              details = ", ".join(f"{name}: {result}" for name, result in failed.items())
+              print(f"Check groups did not pass: {details}")
+              raise SystemExit(1)
+          print("Every check group passed")
+          PY
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      # setup-uv publishes no major version tag, only full versions
+      # v10.4.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
       - name: Check the release note
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:

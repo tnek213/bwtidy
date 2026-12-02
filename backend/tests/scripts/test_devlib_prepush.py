@@ -55,7 +55,7 @@ def test_a_delete_and_a_new_ref_are_told_by_their_zeros():
     assert not created.deleted
 
 
-def test_main_and_a_tag_need_the_full_ci_and_another_branch_does_not():
+def test_main_and_a_tag_need_the_normal_ci_and_another_branch_does_not():
     tag = RefUpdate("refs/tags/v1", "a" * 40, "refs/tags/v1", ZERO)
     assert prepush.full_ci(update("a", "b", "main"))
     assert prepush.full_ci(tag)
@@ -170,9 +170,9 @@ def test_a_remote_without_main_compares_with_origins(clone):
 
 def test_a_step_that_passed_on_a_tree_is_recorded(clone):
     tree = git(clone, "rev-parse", "HEAD^{tree}")
-    assert not prepush.passed("ci", tree, clone)
-    prepush.record("ci", tree, clone)
-    assert prepush.passed("ci", tree, clone)
+    assert not prepush.passed("ci-normal", tree, clone)
+    prepush.record("ci-normal", tree, clone)
+    assert prepush.passed("ci-normal", tree, clone)
     assert not prepush.passed("docs-shots", tree, clone)
     assert prepush.record_path(clone) == clone / ".git" / prepush.RECORD
 
