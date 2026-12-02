@@ -4,8 +4,9 @@ import secrets
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from support.app import App, Elsewhere, tool_notes
-from support.cli import EMAIL, PASSWORD, SERVER, BwCli
+from support.cli import EMAIL, PASSWORD, SERVER, BwCli, set_premium
 
 from bwtidy.vault.tool_note import (
     BACKUP_PASSWORD_FIELD,
@@ -164,4 +165,107 @@ def test_second_login_reuses_the_archived_tool_note(app: App, bw_cli: BwCli, tmp
     finally:
         key = app.session.session_key
         assert key
+        bw_cli.run("restore", "item", note_id, session=key)
+
+
+def restart_bw_serve(app: App, premium: bool) -> None:
+    """End the session, give the CLI state these premium flags and restart bw serve.
+
+    bw serve reads the flags from its state once and keeps them, so only a new bw serve
+    takes them."""
+    assert app.client.delete("/api/session").status_code == 204
+    set_premium(premium)
+    fastapi_app = app.client.app
+    assert isinstance(fastapi_app, FastAPI)
+    process = fastapi_app.state.bw.bw_serve
+    assert process is not None
+    assert app.client.portal is not None
+    app.client.portal.call(process.stop)
+    app.client.portal.call(process.start)
+
+
+def test_a_login_without_premium_finds_the_unlisted_archived_tool_note(
+    app: App, bw_cli: BwCli, tmp_path: Path
+):
+    """Without premium bw lists no archived item, but bw serve answers the note by id and the
+    personal export holds it. A backup without premium fails on the seeded vault's personal
+    attachments, so premium comes back before the save, which needs a backup."""
+    assert app.login().status_code == 200
+    app.settle()
+    client = app.client
+    stored = client.get("/api/templates").json()
+    note_id = stored["toolNoteId"]
+    assert note_id
+    ## an earlier test of the module may have left templates in the note
+    earlier = stored["templates"]
+    template = {
+        "name": "Unlisted archive",
+        "type": 2,
+        "coordinates": [{"kind": "field", "name": "Shelf label", "fieldType": 0}],
+    }
+    body = {**changes(add_template(template)), "revisionDate": stored["revisionDate"]}
+    assert client.put("/api/templates", json=body).status_code == 202
+    committed = client.post("/api/queue/commit")
+    assert committed.status_code == 200
+    assert committed.json()["failed"] == []
+    app.settle()
+
+    Elsewhere(app, bw_cli, tmp_path).archive(note_id)
+    key = app.session.session_key
+    assert key
+    bw_cli.run("sync", session=key)
+    assert client.portal is not None
+    portal, bw_serve = client.portal, app.session.client
+    restart_bw_serve(app, premium=False)
+    try:
+        assert app.login().status_code == 200
+        ## before the login's backup settles: its bw commands fetch the premium flags again
+        assert portal.call(bw_serve.archive_listed) is False, "bw lists the archive"
+        saved = client.get("/api/templates").json()
+        assert saved["toolNoteId"] == note_id
+        assert saved["templates"] == [*earlier, template]
+        found = find_tool_note(app.session.cache, app.session.tool_note_id)
+        assert found is not None
+        assert found["id"] == note_id
+        assert found["archivedDate"]
+        password = backup_password(found)
+        same = password is not None and secrets.compare_digest(password.encode(), PASSWORD.encode())
+        assert same, "backup-password is not the master password"
+        app.settle()
+        key = app.session.session_key
+        assert key
+        assert tool_notes(bw_cli, key) == [], "the login created a second note"
+
+        restart_bw_serve(app, premium=True)
+        assert app.login().status_code == 200
+        app.settle()
+        saved = client.get("/api/templates").json()
+        assert saved["toolNoteId"] == note_id
+        second = {
+            "name": "Unlisted follow-up",
+            "type": 2,
+            "coordinates": [{"kind": "field", "name": "Shelf location", "fieldType": 0}],
+        }
+        body = {**changes(add_template(second)), "revisionDate": saved["revisionDate"]}
+        assert client.put("/api/templates", json=body).status_code == 202
+        committed = client.post("/api/queue/commit")
+        assert committed.status_code == 200
+        assert committed.json()["failed"] == []
+        updated = client.get("/api/templates").json()
+        assert updated["toolNoteId"] == note_id
+        assert updated["templates"] == [*earlier, template, second]
+
+        key = app.session.session_key
+        assert key
+        bw_cli.run("sync", session=key)
+        note = bw_cli.json("get", "item", note_id, session=key)
+        assert note["archivedDate"], "the save took the note out of the archive"
+        assert note["revisionDate"] == updated["revisionDate"]
+        assert tool_notes(bw_cli, key) == []
+    finally:
+        restart_bw_serve(app, premium=True)
+        assert app.login().status_code == 200
+        key = app.session.session_key
+        assert key
+        bw_cli.run("sync", "--force", session=key)
         bw_cli.run("restore", "item", note_id, session=key)

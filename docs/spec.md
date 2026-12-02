@@ -1866,6 +1866,20 @@ it.
   note in another app would otherwise make the templates vanish. The next
   login would create a second empty note. bwtidy keeps using an archived note
   and its writes keep the note archived.
+- For an account without premium bw lists no archived item
+  (`BwClient.list_archived`). A login whose lookup finds no note therefore
+  checks the archived listing first. When it answers an item that is not
+  archived (or answers nothing while the vault lists no active item either),
+  the login gets the remembered id by `GET /object/item/<id>`. If that is no
+  archived personal secure note outside the trash, it reads the personal
+  export (`bw export --format json`) and runs the name and self-name lookups
+  over it. Each candidate counts only once `GET /object/item/<id>` answers it
+  as such a note. The note found is kept in the cache's archived items, and
+  every load of the cache gets it again by id while no listing has it. A
+  backup's fingerprint leaves it out, as the backup's listings lack it too.
+  An export that fails stops the login with 409 and its reason, and nothing
+  is created: a second note would hide the templates of the archived one. An
+  account whose archived listing works never reads the export for this.
 - The write path refuses every operation that touches the note, at `POST
   /api/queue` too. The answer is 422 `the bwtidy note is managed by bwtidy,
   edit the templates on the Types page`. The only exceptions are bwtidy's own

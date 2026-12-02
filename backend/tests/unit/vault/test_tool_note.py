@@ -9,6 +9,7 @@ from bwtidy.db import TOOL_NOTE_ID, Database
 from bwtidy.protocol import DB_FILE
 from bwtidy.vault.cache import VaultCache
 from bwtidy.vault.tool_note import (
+    PersonalExport,
     ToolNoteError,
     ToolNoteId,
     backup_fields_hidden,
@@ -21,13 +22,19 @@ from tests.support.fake_bw import PASSWORD, FakeBwServe
 from tests.support.hooks import nothing
 
 
-def bootstrap(bw: FakeBwServe, remembered: ToolNoteId | None = None) -> tuple[dict, VaultCache]:
+async def no_export() -> list[dict]:
+    return []
+
+
+def bootstrap(
+    bw: FakeBwServe, remembered: ToolNoteId | None = None, export: PersonalExport = no_export
+) -> tuple[dict, VaultCache]:
     async def go() -> tuple[dict, VaultCache]:
         client = BwClient(bw.http())
         await client.unlock(PASSWORD)
         cache = VaultCache(client, on_load=nothing)
         await cache.load()
-        note = await ensure_tool_note(client, cache, remembered or ToolNoteId(), PASSWORD)
+        note = await ensure_tool_note(client, cache, remembered or ToolNoteId(), PASSWORD, export)
         return note, cache
 
     return asyncio.run(go())
@@ -242,7 +249,7 @@ def test_ensure_makes_no_second_note_after_a_rename(tmp_path: Path):
         ## a fresh cache on the same database, as after a restart of bwtidy
         cache = VaultCache(client, on_load=nothing)
         await cache.load()
-        return await ensure_tool_note(client, cache, ToolNoteId(db), PASSWORD), cache
+        return await ensure_tool_note(client, cache, ToolNoteId(db), PASSWORD, no_export), cache
 
     first, _ = asyncio.run(login())
     assert db.get_setting(TOOL_NOTE_ID) == first["id"]
@@ -259,7 +266,7 @@ def unlock_with(bw: FakeBwServe, db: Database | None = None) -> tuple[dict, Vaul
         await client.unlock(PASSWORD)
         cache = VaultCache(client, on_load=nothing)
         await cache.load()
-        return await ensure_tool_note(client, cache, ToolNoteId(db), PASSWORD), cache
+        return await ensure_tool_note(client, cache, ToolNoteId(db), PASSWORD, no_export), cache
 
     return asyncio.run(go())
 
@@ -394,3 +401,164 @@ def test_set_backup_passwords_writes_a_personal_note_with_the_fields_hidden():
         {"name": "older-backup-passwords", "value": json.dumps(["old"]), "type": 1},
     ]
     assert cache.items[0]["fields"] == body["fields"]
+
+
+ARCHIVED = "2026-10-26T15:00:00.000Z"
+ACTIVE = {"id": "login-1", "type": 1, "name": "Mail", "organizationId": None}
+
+
+def without_premium(note: dict) -> FakeBwServe:
+    """A vault whose archived note bw does not list, as for an account without premium."""
+    bw = FakeBwServe([dict(ACTIVE)])
+    bw.archived = [{**note, "archivedDate": ARCHIVED}]
+    bw.premium = False
+    return bw
+
+
+def exporting(*items: dict) -> tuple[PersonalExport, list[int]]:
+    calls: list[int] = []
+
+    async def export() -> list[dict]:
+        calls.append(1)
+        return [dict(i) for i in items]
+
+    return export, calls
+
+
+def test_an_unlisted_archived_note_is_found_by_its_remembered_id():
+    bw = without_premium({"id": "tool", "type": 2, "name": "Renamed", "organizationId": None})
+    remembered = ToolNoteId()
+    remembered.last_found = "tool"
+    export, calls = exporting()
+    note, cache = bootstrap(bw, remembered, export)
+    assert note["id"] == "tool"
+    assert note["archivedDate"] == ARCHIVED
+    assert calls == []
+    assert [i["id"] for i in cache.archived] == ["tool"]
+    assert cache.unlisted == {"tool"}
+    assert remembered.last_found == "tool"
+    assert bw.calls("POST", "/object/item") == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "notes"), [("bwtidy", None), ("Pass", KEPT_NOTES)], ids=["name", "self-name"]
+)
+def test_an_unlisted_archived_note_is_found_through_the_export(name: str, notes: str | None):
+    tool = {"id": "tool", "type": 2, "name": name, "notes": notes, "organizationId": None}
+    stray = {"id": "stray", "type": 2, "name": "Diary", "notes": KEPT_NOTES}
+    bw = without_premium(tool)
+    export, calls = exporting(ACTIVE, stray, tool)
+    remembered = ToolNoteId()
+    note, cache = bootstrap(bw, remembered, export)
+    assert calls == [1]
+    assert note["id"] == "tool"
+    assert note["archivedDate"] == ARCHIVED
+    assert remembered.last_found == "tool"
+    assert cache.unlisted == {"tool"}
+    assert bw.calls("POST", "/object/item") == 0
+    assert bw.calls("PUT", "/object/item/tool") == 0
+
+
+def test_a_remembered_id_that_is_gone_falls_back_to_the_export():
+    tool = {"id": "tool", "type": 2, "name": "bwtidy", "organizationId": None}
+    bw = without_premium(tool)
+    export, calls = exporting(tool)
+    remembered = ToolNoteId()
+    remembered.last_found = "gone"
+    note, _ = bootstrap(bw, remembered, export)
+    assert calls == [1]
+    assert note["id"] == "tool"
+    assert bw.calls("POST", "/object/item") == 0
+
+
+def test_an_exported_note_that_bw_serve_answers_as_active_is_not_taken():
+    """An export candidate counts only once GET answers it as an archived note outside the
+    trash, so an export older than the vault cannot point at another note."""
+    bw = without_premium({"id": "tool", "type": 2, "name": "bwtidy", "organizationId": None})
+    bw.archived[0]["deletedDate"] = "2026-10-27T15:00:00.000Z"
+    export, calls = exporting({"id": "tool", "type": 2, "name": "bwtidy"})
+    note, cache = bootstrap(bw, ToolNoteId(), export)
+    assert calls == [1]
+    assert note["id"] != "tool"
+    assert cache.unlisted == set()
+    assert bw.calls("POST", "/object/item") == 1
+
+
+def test_a_failed_export_stops_and_creates_nothing():
+    bw = without_premium({"id": "tool", "type": 2, "name": "bwtidy", "organizationId": None})
+
+    async def broken() -> list[dict]:
+        raise ToolNoteError("the export failed")
+
+    with pytest.raises(ToolNoteError, match="the export failed"):
+        bootstrap(bw, ToolNoteId(), broken)
+    assert bw.calls("POST", "/object/item") == 0
+    assert bw.put == []
+
+
+def test_an_account_whose_archive_is_listed_never_exports():
+    bw = FakeBwServe([dict(ACTIVE)])
+
+    async def refused() -> list[dict]:
+        raise AssertionError("exported")
+
+    note, _ = bootstrap(bw, ToolNoteId(), refused)
+    assert note["name"] == "bwtidy"
+    assert bw.calls("POST", "/object/item") == 1
+
+
+def test_an_active_note_without_premium_never_exports():
+    bw = FakeBwServe([dict(ACTIVE), {"id": "tool", "type": 2, "name": "bwtidy"}])
+    bw.premium = False
+
+    async def refused() -> list[dict]:
+        raise AssertionError("exported")
+
+    note, cache = bootstrap(bw, ToolNoteId(), refused)
+    assert note["id"] == "tool"
+    assert cache.unlisted == set()
+
+
+def test_an_unlisted_archived_note_stays_in_the_cache_across_loads():
+    bw = without_premium({"id": "tool", "type": 2, "name": "bwtidy", "organizationId": None})
+    export, _ = exporting({"id": "tool", "type": 2, "name": "bwtidy"})
+
+    async def go() -> tuple[VaultCache, ToolNoteId]:
+        client = BwClient(bw.http())
+        await client.unlock(PASSWORD)
+        cache = VaultCache(client, on_load=nothing)
+        await cache.load()
+        remembered = ToolNoteId()
+        await ensure_tool_note(client, cache, remembered, PASSWORD, export)
+        await cache.load()
+        return cache, remembered
+
+    cache, remembered = asyncio.run(go())
+    found = find_tool_note(cache, remembered)
+    assert found is not None
+    assert found["id"] == "tool"
+    assert found["archivedDate"] == ARCHIVED
+    ## a backup lists only what bw lists, so the cache's fingerprint leaves it out
+    assert cache.listed_archived() == []
+
+
+def test_a_load_drops_an_unlisted_note_once_it_is_listed_or_gone():
+    bw = without_premium({"id": "tool", "type": 2, "name": "bwtidy", "organizationId": None})
+    export, _ = exporting({"id": "tool", "type": 2, "name": "bwtidy"})
+
+    async def go() -> list[set[str]]:
+        client = BwClient(bw.http())
+        await client.unlock(PASSWORD)
+        cache = VaultCache(client, on_load=nothing)
+        await cache.load()
+        await ensure_tool_note(client, cache, ToolNoteId(), PASSWORD, export)
+        bw.premium = True
+        await cache.load()
+        listed = set(cache.unlisted)
+        bw.premium = False
+        cache.keep_unlisted(bw.archived[0])
+        bw.archived = []
+        await cache.load()
+        return [listed, set(cache.unlisted), {i["id"] for i in cache.archived}]
+
+    assert asyncio.run(go()) == [set(), set(), set()]

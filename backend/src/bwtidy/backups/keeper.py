@@ -114,7 +114,7 @@ class BackupKeeper:
             self.cache.folders,
             self.cache.collections,
             self.cache.organizations,
-            archived=self.cache.archived,
+            archived=self.cache.listed_archived(),
         )
 
     def newest_backup(self) -> BackupInfo | None:

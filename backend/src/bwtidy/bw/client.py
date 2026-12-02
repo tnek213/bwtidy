@@ -94,15 +94,25 @@ class BwClient:
         data = await self._request("GET", "/list/object/items", params={"trash": "true"})
         return self._settled(data.get("data", []) if isinstance(data, dict) else [])
 
+    async def _archived_answer(self, trash: bool = False) -> list[dict[str, Any]]:
+        params = {"archived": "true", **({"trash": "true"} if trash else {})}
+        data = await self._request("GET", "/list/object/items", params=params)
+        return self._settled(data.get("data", []) if isinstance(data, dict) else [])
+
     ## the archived items, which every other listing leaves out: what `bw list items --archived`
     ## lists, and with trash those archived items that are in the trash. For an account without
     ## premium bw drops archived=true and lists the items that are not archived instead, so
     ## only those with an archivedDate are kept.
     async def list_archived(self, trash: bool = False) -> list[dict[str, Any]]:
-        params = {"archived": "true", **({"trash": "true"} if trash else {})}
-        data = await self._request("GET", "/list/object/items", params=params)
-        listed = self._settled(data.get("data", []) if isinstance(data, dict) else [])
-        return [i for i in listed if i.get("archivedDate")]
+        return [i for i in await self._archived_answer(trash) if i.get("archivedDate")]
+
+    async def archive_listed(self) -> bool | None:
+        """Whether bw serve lists the archive: False when it answered archived=true with an item
+        that is not archived (an account without premium), None when it answered nothing."""
+        answer = await self._archived_answer()
+        if not answer:
+            return None
+        return all(i.get("archivedDate") for i in answer)
 
     async def list_collections(self) -> list[dict[str, Any]]:
         return await self._list("collections")

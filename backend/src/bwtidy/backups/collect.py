@@ -259,6 +259,25 @@ def exported_ids(personal: bytes, orgs: list[Any]) -> set[str]:
     return found
 
 
+async def personal_export_items(
+    bw_bin: str, session_key: str, timeout: float = BW_TIMEOUT
+) -> Objects:
+    """The items of the personal export (`bw export --format json`), archived ones included.
+
+    Those hold every value in the clear, so they stay in RAM. Raises BackupError of the step
+    "personal export" when bw fails or answers no list of items.
+    """
+    step = "personal export"
+    data = check_json(
+        await run_bw(bw_bin, ["--raw", "export", "--format", "json"], session_key, step, timeout),
+        step,
+    )
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        raise BackupError(step, "the export holds no list of items")
+    return [i for i in items if isinstance(i, dict)]
+
+
 async def get_unlisted(client: BwClient, unlisted: set[str]) -> Objects:
     """Every named item no listing has, from GET /object/item/<id>.
 

@@ -27,6 +27,7 @@ from bwtidy.backups.collect import (
     create_backup,
     encrypted_size,
     exported_ids,
+    personal_export_items,
     run_bw,
 )
 from bwtidy.backups.crypto import decrypt_backup
@@ -816,3 +817,21 @@ def test_an_organization_attachment_without_premium_still_backs_up(env: BackupRu
     assert info.name
     with open_backup(env, info.name) as archive:
         assert "item-attachments/item-org/recovery.txt" in archive.namelist()
+
+
+def test_the_personal_export_items_are_those_of_bw_export_as_json(env: BackupRun):
+    env.monkeypatch.setenv("FAKE_BW_EXPORT", json.dumps([PERSONAL_ITEM, ARCHIVED_ITEM]))
+    env.monkeypatch.setenv("FAKE_BW_KEY", "key-1")
+    items = asyncio.run(personal_export_items(str(env.bw_bin), "key-1"))
+    assert [i["id"] for i in items] == [PERSONAL_ITEM["id"], ARCHIVED_ITEM["id"]]
+    calls = [json.loads(line) for line in env.log.read_text().splitlines()]
+    assert calls == [["--raw", "export", "--format", "json", "--nointeraction"]]
+
+
+def test_a_failed_personal_export_is_a_backup_error_of_its_step(env: BackupRun):
+    env.monkeypatch.setenv("FAKE_BW_KEY", "key-1")
+    env.monkeypatch.setenv("FAKE_BW_FAIL", "export")
+    with pytest.raises(BackupError) as error:
+        asyncio.run(personal_export_items(str(env.bw_bin), "key-1"))
+    assert error.value.step == "personal export"
+    assert "forced failure" in error.value.detail

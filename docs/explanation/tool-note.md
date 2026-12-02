@@ -40,6 +40,12 @@ If you archive the note in another Bitwarden app, bwtidy still finds it at
 the next unlock. Your templates and other settings stay. Saves and password
 updates leave the note archived.
 
+Bitwarden lists no archived items for an account without premium. bwtidy then
+asks for the note by the id it remembers. If that does not find it, bwtidy
+looks through your personal vault export for it. When that export fails, the
+unlock stops with an error that says why. bwtidy creates no second note then.
+You can try again once the export works.
+
 Every other change saves one section through the queue like any edit, with a
 backup first. The section is applied to the note as the note is at that
 moment, so two saves from two tabs both land. When an item is converted to a

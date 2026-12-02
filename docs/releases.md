@@ -17,6 +17,9 @@ Changes on main that are not yet in a versioned Docker image.
 
 ### Other changes
 
+- Keep using your templates and backup settings after you archive the bwtidy
+  note, also for an account without premium
+  ([#253](https://github.com/tnek213/bwtidy/pull/253))
 - Back up archived items in the trash of an account without premium
   ([#222](https://github.com/tnek213/bwtidy/pull/222))
 - Keep using your templates and backup settings after you archive the bwtidy
