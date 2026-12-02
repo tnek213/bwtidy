@@ -22,7 +22,7 @@ Changes on main that are not yet in a versioned Docker image.
 - Restore a backup into an account without premium with the right pairing and
   counts. The restore steps find the archived items that bw does not list and
   name each attachment of a personal item that needs premium
-  ([#223](https://github.com/tnek213/bwtidy/pull/223))
+  ([#267](https://github.com/tnek213/bwtidy/pull/267))
 - Keep using your templates and backup settings after you archive the bwtidy
   note in another Bitwarden app
   ([#255](https://github.com/tnek213/bwtidy/pull/255))
