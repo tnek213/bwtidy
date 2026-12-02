@@ -88,6 +88,7 @@ def test_a_fresh_tool_note_holds_no_templates(env: AppEnv):
         "toolNoteId": note["id"],
         "toolNoteName": "bwtidy",
         "toolNoteExpectedName": "bwtidy",
+        "toolNoteLeavesArchive": False,
         "saving": False,
     }
     assert env.client.get("/api/grid").json()["toolNoteId"] == note["id"]
@@ -163,6 +164,58 @@ def test_rename_it_back_keeps_the_tool_note_archived(env: AppEnv):
     assert saved["archivedDate"] == archived_date
     assert len(env.bw.created) == created
     assert all(item["id"] != item_id for item in env.bw.items)
+
+
+def archive_tool_note(env: AppEnv, premium: bool) -> dict[str, Any]:
+    """Archive the tool note in Bitwarden and load it again. Without premium bw lists no
+    archive and the cache keeps the note as the login does (VaultCache.keep_unlisted)."""
+    note = tool_note(env)
+    note["archivedDate"] = "2026-10-28T10:01:00.000Z"
+    env.bw.items.remove(note)
+    env.bw.archived.append(note)
+    env.bw.premium = premium
+    if not premium:
+        env.session.cache.keep_unlisted(copy.deepcopy(note))
+    env.reload()
+    return note
+
+
+def test_a_save_with_premium_keeps_the_archived_tool_note_archived(env: AppEnv):
+    note = archive_tool_note(env, premium=True)
+    assert env.client.get("/api/templates").json()["toolNoteLeavesArchive"] is False
+    assert save(env, COMPUTER).status_code == 202
+    [saved] = env.bw.archived
+    assert saved["id"] == note["id"]
+    assert saved["archivedDate"] == note["archivedDate"]
+    assert json.loads(saved["notes"])["templates"] == [COMPUTER]
+    assert all(i["id"] != note["id"] for i in env.bw.items)
+
+
+def test_a_save_without_premium_takes_the_archived_tool_note_out_of_the_archive(env: AppEnv):
+    """bw takes an archived item it edits out of the archive without premium and refuses to
+    archive it again, so the save lands and the note is active after it. The page says so
+    before, the next load finds the one note, and the backup of the save holds the vault as
+    the cache does."""
+    note = archive_tool_note(env, premium=False)
+    assert env.client.get("/api/templates").json()["toolNoteLeavesArchive"] is True
+    created = len(env.bw.created)
+    assert save(env, COMPUTER).status_code == 202
+    assert env.bw.archived == []
+    saved = tool_note(env)
+    assert saved["id"] == note["id"]
+    assert "archivedDate" not in saved
+    assert json.loads(saved["notes"])["templates"] == [COMPUTER]
+    body = env.client.get("/api/templates").json()
+    assert (body["toolNoteId"], body["templates"]) == (note["id"], [COMPUTER])
+    assert body["toolNoteLeavesArchive"] is False
+    env.reload()
+    body = env.client.get("/api/templates").json()
+    assert (body["toolNoteId"], body["templates"]) == (note["id"], [COMPUTER])
+    assert env.session.cache.unlisted == set()
+    assert len(env.bw.created) == created
+    newest = env.keeper.newest_backup()
+    assert newest is not None
+    assert newest.fingerprint == env.keeper.vault_fingerprint()
 
 
 def test_keep_this_name_saves_the_expected_name_through_the_write_path(env: AppEnv):

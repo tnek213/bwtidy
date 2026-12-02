@@ -429,7 +429,8 @@ async def collect(
     ## over what the cache holds: the listings and the kept items. With every item
     ## get_unlisted found no backup would ever match the cache. Without premium a client
     ## unarchives an item it edits, so the others change only by leaving the archive, which the
-    ## listings see. bwtidy edits its kept note and leaves it archived, so the kept ones count.
+    ## listings see. The cache holds its kept note among the archived items, so the kept ones
+    ## count, and a save that takes the note out of the archive moves it into the listings.
     print_ = fingerprint(
         vault.items,
         vault.folders,

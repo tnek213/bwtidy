@@ -659,3 +659,31 @@ def test_an_account_with_premium_and_an_empty_archive_waits_out_the_retries_once
     note, _ = bootstrap(bw, ToolNoteId(), refused)
     assert note["name"] == "bwtidy"
     assert bw.calls("POST", "/object/item") == 1
+
+
+@pytest.mark.parametrize("premium", [True, False])
+def test_set_backup_passwords_on_the_archived_note(premium: bool):
+    """With premium the write leaves the note archived. Without premium bw takes it out of
+    the archive, and the cache holds it among the active items then."""
+    bw = without_premium(personal_note())
+    bw.premium = premium
+
+    async def go() -> VaultCache:
+        client = BwClient(bw.http())
+        await client.unlock(PASSWORD)
+        cache = VaultCache(client, on_load=nothing)
+        await cache.load()
+        if not premium:
+            cache.keep_unlisted(await client.get_item("tool"))
+        await set_backup_passwords(client, cache, "tool", ["new"])
+        return cache
+
+    cache = asyncio.run(go())
+    [(item_id, _)] = bw.put
+    assert item_id == "tool"
+    where = cache.archived if premium else cache.items
+    [note] = [i for i in where if i["id"] == "tool"]
+    assert bool(note.get("archivedDate")) is premium
+    assert [i["id"] for i in [*cache.items, *cache.archived]].count("tool") == 1
+    assert cache.unlisted == set()
+    assert len(bw.created) == 0

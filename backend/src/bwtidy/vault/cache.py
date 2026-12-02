@@ -160,11 +160,28 @@ class VaultCache:
 
     def replace_item(self, item_id: str, item: dict[str, Any]) -> None:
         """Put bw serve's answer to an own PUT in place of the active or archived item until
-        the next load. An answer of another id changes nothing."""
+        the next load. An answer of another id, or for an item the cache holds in neither,
+        changes nothing.
+
+        The answer goes among the archived items when it has an archivedDate and among the
+        active ones when it has none: without premium bw takes an archived item it edits out
+        of the archive (docs/spec.md, The tool note).
+        """
         if item.get("id") != item_id:
             return
-        self.items = [item if i.get("id") == item_id else i for i in self.items]
-        self.archived = [item if i.get("id") == item_id else i for i in self.archived]
+        archived = bool(item.get("archivedDate"))
+        stays, leaves = (self.archived, self.items) if archived else (self.items, self.archived)
+        if any(i.get("id") == item_id for i in stays):
+            stays = [item if i.get("id") == item_id else i for i in stays]
+        elif any(i.get("id") == item_id for i in leaves):
+            leaves = [i for i in leaves if i.get("id") != item_id]
+            stays = [*stays, item]
+        if archived:
+            self.archived, self.items = stays, leaves
+        else:
+            self.items, self.archived = stays, leaves
+            self.unlisted.discard(item_id)
+            self.from_state.discard(item_id)
 
     async def load(self) -> None:
         self.items = await list_items_settled(self._client)

@@ -1111,8 +1111,9 @@ def test_a_login_without_premium_finds_the_archived_note_through_the_export(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """bwtidy knows no id yet, so the personal export names the note. A changed master
-    password then re-encrypts the backups with the backup password the note holds, and the
-    note stays archived."""
+    password then re-encrypts the backups with the backup password the note holds. Its write
+    takes the note out of the archive, as bw does without premium, and the cache holds it
+    among the active items then."""
     bw, template = unlisted_archived(OLD)
     keys = export_of(monkeypatch, LOGIN, bw.archived[0])
     backups = tmp_path / "backups"
@@ -1126,15 +1127,18 @@ def test_a_login_without_premium_finds_the_archived_note_through_the_export(
             assert opens_with(env, name, PASSWORD)
         assert bw.calls("POST", "/object/item") == 0
         assert [item_id for item_id, _ in bw.put] == ["tool", "tool"]
-        assert bw.archived[0]["archivedDate"]
-        assert backup_passwords(bw.archived[0]) == [PASSWORD]
+        assert bw.archived == []
+        [note] = [i for i in bw.items if i["id"] == "tool"]
+        assert "archivedDate" not in note
+        assert backup_passwords(note) == [PASSWORD]
         templates = env.client.get("/api/templates").json()
         assert templates["toolNoteId"] == "tool"
         assert templates["templates"] == [template]
+        assert templates["toolNoteLeavesArchive"] is False
         assert env.db.get_setting(TOOL_NOTE_ID) == "tool"
-        cached = env.session.cache.archived
-        assert [item["id"] for item in cached] == ["tool"]
-        assert backup_passwords(cached[0]) == [PASSWORD]
+        assert env.session.cache.archived == []
+        [cached] = [i for i in env.session.cache.items if i["id"] == "tool"]
+        assert backup_passwords(cached) == [PASSWORD]
 
 
 @pytest.mark.real_scrypt

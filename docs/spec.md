@@ -1864,8 +1864,8 @@ it.
   Every user of the note goes through that one lookup. A login creates a note
   only when none of them finds one in either group. Renaming or archiving the
   note in another app would otherwise make the templates vanish. The next
-  login would create a second empty note. bwtidy keeps using an archived note
-  and its writes keep the note archived.
+  login would create a second empty note. bwtidy keeps using an archived note.
+  With premium its writes keep the note archived.
 - For an account without premium bw lists no archived item
   (`BwClient.list_archived`). A login whose lookup finds no note therefore
   checks the archived listing first. When it answers an item that is not
@@ -1884,11 +1884,22 @@ it.
   is kept the same way, without the export. Only bw serve's
   answer `Not found.` drops it. Any other error keeps the id and the copy the
   cache held, so the note stays until a later load gets it.
-- bwtidy writes the kept note and leaves it archived, while a client without
-  premium unarchives an item it edits. So a backup's fingerprint counts the
-  kept note (its id comes along to the backup) next to the listings. A save to
-  the note then changes the fingerprint like any write, and the background
-  backup holds what was saved.
+- Without premium bw takes an archived item it edits out of the archive, like
+  every client without premium, and refuses to archive it again (`Premium
+  status is required to use this feature.`). So a section save or a backup
+  password write takes the kept note out of the archive. bwtidy lets it: a
+  refused save would block every template, settings and To fill in save, and
+  a refused password write would leave the backups locked to an old password,
+  while an active note loses nothing. The Types page says so before (see [The
+  bwtidy note](explanation/tool-note.md#how-bwtidy-writes-it)), as
+  `GET /api/templates` answers `toolNoteLeavesArchive` true while the note is
+  a kept one. The cache moves bw's answer to the PUT among the active items at
+  once and stops getting it by id.
+- A backup's fingerprint counts the kept note (its id comes along to the
+  backup) next to the listings, as the cache holds it among the archived
+  items. A save to the note then changes the fingerprint like any write. Once
+  it took the note out of the archive the listings hold it, in the cache and
+  in the backup alike, and the background backup holds what was saved.
 - An export that fails stops the login with 409 and its reason, and nothing
   is created: a second note would hide the templates of the archived one. A
   get by id that fails with anything but `Not found.` stops the login the
