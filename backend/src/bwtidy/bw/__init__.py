@@ -3,6 +3,7 @@
 It knows nothing of bwtidy's vocabulary.
 """
 
+from bwtidy.bw.cli_state import CliStateError, cli_archived_trash_ids
 from bwtidy.bw.client import BwClient, BwError, BwUnavailable
 from bwtidy.bw.login import (
     BwLogin,
@@ -24,11 +25,13 @@ __all__ = [
     "BwLoginState",
     "BwServeProcess",
     "BwUnavailable",
+    "CliStateError",
     "LoginRefused",
     "NoLogin",
     "NotFinished",
     "NotRunning",
     "WrongAccount",
+    "cli_archived_trash_ids",
     "run_cli",
     "same_revision",
 ]
