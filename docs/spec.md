@@ -2299,6 +2299,12 @@ flowchart TD
   accepts a decrypted backup from before that listing was written. It
   validates the legacy ZIP and adds an empty listing to a new ZIP. It
   preserves every original member and leaves the source file intact.
+- `restoreItems` refuses a backup whose listing under `raw/` is not a JSON
+  list of objects with string or null ids and names. It gets the same
+  "damaged" error as a backup that lacks a listing. A malformed backup
+  then gets a clear refusal instead of an internal error. The null id stays
+  valid because the folder listing holds a sentinel without one. A backup
+  without the optional folder or collection listing still reads as before.
 - The disaster restore needs only age and the official Bitwarden CLI, along
   with a stock `python3` (3.8 or later with the standard library alone) once
   the backup is in the current format. Whoever restores a lost vault has a

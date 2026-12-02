@@ -87,6 +87,39 @@ def test_restore_puts_back_a_record_from_a_migrated_backup(renv: AppEnv):
     assert source.read_bytes() == legacy
 
 
+@pytest.mark.parametrize(
+    ("member", "text"),
+    [
+        ("raw/items.json", '{"login-1": {"id": "login-1"}}'),
+        ("raw/trash.json", "[null]"),
+        ("raw/archived.json", '"login-1"'),
+        ("raw/folders.json", '[{"id": ["f1"], "name": "Work"}]'),
+        ("raw/collections.json", "null"),
+    ],
+)
+def test_a_restore_from_a_backup_with_a_malformed_listing_is_refused_as_damaged(
+    renv: AppEnv, member: str, text: str
+):
+    original = copy.deepcopy(renv.item("login-1"))
+    response = renv.post(renv.set_leaf("login-1", "login.username", "changed@example.test"))
+    assert response.status_code == 200
+    [row] = renv.change_log()
+    backup = renv.settings.backup_dir / row["backup"]
+    valid = backup.read_bytes()
+    malformed = without_members(valid, lambda name: name == member)
+    backup.write_bytes(malformed)
+    with zipfile.ZipFile(backup, "a") as archive:
+        archive.writestr(member, text)
+
+    plan = renv.plan(row["id"])
+    assert plan.status_code == 422, plan.text
+    assert "is damaged" in plan.json()["detail"]
+
+    backup.write_bytes(valid)
+    assert renv.restore(row["id"]).status_code == 200
+    assert renv.item("login-1")["login"] == original["login"]
+
+
 def test_restore_puts_an_item_back_as_the_backup_holds_it(renv: AppEnv):
     env = renv
     before = copy.deepcopy(env.item("login-1"))
