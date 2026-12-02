@@ -228,8 +228,9 @@ logged out, the way `setup` does), `bw` (a session of it for a module) and
 `app` (the single-user backend for a module, with the auto-commit of the test
 stacks). The package `integration/support` holds the helpers the files share,
 imported by module (`support.cli`: `BwCli` and the dev credentials,
-`support.app`: `App`, `Elsewhere` and `wait_until_listed`, `support.vault`: the
-`Vault`, `support.restorer`). A test never imports `conftest`.
+`support.app`: `App`, `Elsewhere`, `wait_until_listed` and `without_premium`,
+`support.vault`: the `Vault`, `support.restorer`). A test never imports
+`conftest`.
 
 - A test that writes to the vault undoes every change at the end of the
   module. `test_writes.py` does so with a PUT of the original item, a restore
@@ -247,6 +248,14 @@ imported by module (`support.cli`: `BwCli` and the dev credentials,
   `wait_until_listed(app, item_id)` from `support.app` (`tests/integration/support/app.py`)
   first: it syncs and waits until bw serve lists the item. A sync followed by
   `cache.load` needs no such wait.
+- Vaultwarden gives every account premium and a running bw serve keeps the
+  premium flags it has read. A test of an account without premium runs inside
+  `with without_premium(app):` from `support.app`. It ends the session and
+  starts bw serve again on CLI state without premium. After the new login it
+  checks that bw serve no longer takes `archived=true` (`archive_listed`).
+  The end of the block brings premium back the same way. Each side is a new
+  login, so a session key taken before the block is stale (`Elsewhere` reads
+  the current one).
 
 `test_gateway.py` starts the real gateway (docs/spec.md, Gateway) on a
 free port and logs two accounts in through it, each worker as its own uid.
