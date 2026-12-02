@@ -29,6 +29,9 @@ Changes on main that are not yet in a versioned Docker image.
 - Name `BWTIDY_ALLOWED_SERVERS` and the entry in the error that stops the
   gateway when an entry is not the https URL of a host
   ([#268](https://github.com/tnek213/bwtidy/pull/268))
+- Take an archived item of an account without premium out of the trash when
+  you restore it, and keep a folder that still holds one from being deleted
+  ([#281](https://github.com/tnek213/bwtidy/pull/281))
 - Restore changes from older backups after using the
   [legacy archive migration](restore.md#migrate-a-backup-made-before-archived-items-were-kept)
   ([#250](https://github.com/tnek213/bwtidy/pull/250))

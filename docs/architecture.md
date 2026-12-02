@@ -412,6 +412,8 @@ Talking to bw in `bw/`:
 - `bw/login.py` `BwLogin`, the CLI login in a pseudo-terminal for the web UI and
   the CLI's logout.
 - `bw/revision.py` `same_revision`, the one comparison of two revisionDates.
+- `bw/cli_state.py` `cli_archived_trash_ids`, the one read of bw's CLI state file:
+  the ids of the archived items in the trash, which bw lists only with premium.
 
 The vocabulary in `items/`:
 

@@ -2195,7 +2195,12 @@ flowchart TD
 - Without premium bw lists no archived item at all, and `bw export` leaves
   out the trash, so an archived item in the trash is in no listing and no
   export. Its id is then taken from bw's CLI state file, which bw syncs and
-  keeps every cipher in by id, and the item is fetched by id as above.
+  keeps every cipher in by id, and the item is fetched by id as above. The
+  cache does the same on every load, so it holds such an item among the
+  archived items in the trash. A restore then takes it out of the trash
+  instead of creating it anew, and it stays archived. With premium the
+  listing already has them all and nothing is fetched. A CLI state that
+  cannot be read leaves the cache with the listings and is logged.
 - A second attachment with the same file name on one item is stored as
   `<attachmentId>-<fileName>`. The id is put in front again while that name is
   taken.
