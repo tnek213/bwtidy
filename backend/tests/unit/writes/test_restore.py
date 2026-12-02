@@ -3,7 +3,11 @@ fake vault: each action of the plan, the collections, the attachments from the b
 refusals and the restore of a restore."""
 
 import copy
+import io
+import json
 import zipfile
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import httpx2 as httpx
@@ -12,12 +16,14 @@ from devlib import load_script
 
 import bwtidy.backups.reader as reader
 from tests.support.app_env import AppEnv, zip_backup
+from tests.support.cli_state import write_cli_state
 from tests.support.fake_bw import fail
 from tests.support.queue_helpers import enqueue_ui, entry
 from tests.support.sample_vault import CARD, LOGIN
 from tests.support.writes_helpers import (
     PHONE,
     create,
+    damaged_member,
     edit_at_sync,
     give_note_attachments,
     plain_decrypt,
@@ -118,6 +124,69 @@ def test_a_restore_from_a_backup_with_a_malformed_listing_is_refused_as_damaged(
     backup.write_bytes(valid)
     assert renv.restore(row["id"]).status_code == 200
     assert renv.item("login-1")["login"] == original["login"]
+
+
+def _with_login(plain: bytes, change: Callable[[dict[str, Any]], object]) -> bytes:
+    """The backup zip with login-1 in raw/items.json changed."""
+    with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+        items = json.loads(archive.read("raw/items.json"))
+    change(next(i for i in items if i["id"] == "login-1"))
+    buffer = io.BytesIO(without_members(plain, lambda name: name == "raw/items.json"))
+    with zipfile.ZipFile(buffer, "a") as archive:
+        archive.writestr("raw/items.json", json.dumps(items))
+    return buffer.getvalue()
+
+
+DAMAGES: dict[str, Callable[[bytes], bytes]] = {
+    "attachments an object": lambda plain: _with_login(
+        plain, lambda login: login.update(attachments={"a": {"fileName": "codes.txt"}})
+    ),
+    "an attachment without fileName": lambda plain: _with_login(
+        plain, lambda login: [a.pop("fileName") for a in login["attachments"]]
+    ),
+    "a listing that does not inflate": lambda plain: damaged_member(
+        plain, "raw/items.json", "data"
+    ),
+    "an attachment that does not inflate": lambda plain: damaged_member(
+        plain, "item-attachments/login-1/codes.txt", "data"
+    ),
+    "an encrypted listing": lambda plain: damaged_member(plain, "raw/trash.json", "encrypted"),
+    "an unknown compression method": lambda plain: damaged_member(
+        plain, "raw/archived.json", "method"
+    ),
+}
+
+
+@pytest.mark.parametrize("damage", list(DAMAGES))
+def test_a_restore_from_a_backup_with_a_damaged_member_is_refused_as_damaged(
+    renv: AppEnv, damage: str
+):
+    """The plan, the queue's diff and the write all refuse it, and nothing is written."""
+    env = renv
+    row = gone(env, "login-1")
+    backup = env.settings.backup_dir / row["backup"]
+    valid = backup.read_bytes()
+    plan = env.plan(row["id"])
+    assert plan.status_code == 200, plan.text
+    op = plan.json()["operation"]
+    queued = enqueue_ui(env, op)
+    assert queued.status_code == 201, queued.text
+    [entry_id] = queued.json()["ids"]
+    backup.write_bytes(DAMAGES[damage](valid))
+    env.keeper.reader.forget(row["backup"])
+    damaged = f"the backup {row['backup']} is damaged"
+
+    plan = env.plan(row["id"])
+    assert plan.status_code == 422, plan.text
+    assert plan.json()["detail"] == damaged
+    shown = entry(env, entry_id)
+    assert (shown["diff"], shown["diffError"]) == ([], damaged)
+    created = len(env.bw.created)
+    response = env.post(op)
+    assert response.status_code == 422, response.text
+    assert damaged in response.json()["detail"]
+    assert len(env.bw.created) == created
+    assert env.bw.uploads == []
 
 
 def test_restore_puts_an_item_back_as_the_backup_holds_it(renv: AppEnv):
@@ -681,6 +750,34 @@ def test_restore_takes_an_archived_item_out_of_the_trash_and_keeps_it_archived(r
         ("untrash", "take out of the trash and put back as before (it stays archived)")
     ]
     ## the login created the tool note
+    made = len(env.bw.created)
+    response = env.post(plan.json()["operation"])
+    assert response.status_code == 200, response.text
+    assert len(env.bw.created) == made
+    assert env.bw.restored == ["login-1"]
+    [after] = env.bw.archived
+    assert after["login"]["username"] == LOGIN["login"]["username"]
+    assert after["archivedDate"] and not after.get("deletedDate")
+
+
+def test_restore_takes_an_archived_item_out_of_the_trash_on_an_account_without_premium(
+    renv: AppEnv, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """No listing has it without premium, but bw's CLI state names it, so the restore takes it
+    out of the trash instead of creating it anew."""
+    env = renv
+    assert env.post(env.set_leaf("login-1", "login.username", "changed")).status_code == 200
+    [row] = env.change_log()
+    env.bw.premium = False
+    shelved = archive(env, "login-1", trash=True)
+    write_cli_state(tmp_path / "appdata", monkeypatch, [shelved])
+    env.reload()
+    assert "login-1" in env.cache.trash_ids
+    plan = env.plan(row["id"])
+    assert plan.status_code == 200, plan.text
+    assert [(i["action"], i["text"]) for i in plan.json()["items"]] == [
+        ("untrash", "take out of the trash and put back as before (it stays archived)")
+    ]
     made = len(env.bw.created)
     response = env.post(plan.json()["operation"])
     assert response.status_code == 200, response.text

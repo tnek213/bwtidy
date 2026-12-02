@@ -19,7 +19,7 @@ from typing import Any, Protocol
 
 from bwtidy.backups.crypto import write_encrypted
 from bwtidy.backups.files import BackupError, BackupInfo, FingerprintStore, fingerprint, free_name
-from bwtidy.bw import BwClient, BwError, run_cli
+from bwtidy.bw import BwClient, BwError, CliStateError, cli_archived_trash_ids, run_cli
 from bwtidy.protocol import backup_time
 from bwtidy.timing import Timings
 from bwtidy.vault import Listing, Objects, list_items_settled, list_until
@@ -206,43 +206,12 @@ def not_trashed(items: Objects) -> Objects:
     return [i for i in items if not i.get("deletedDate")]
 
 
-## bw's CLI keeps every cipher in <appdata>/data.json, encrypted, under a key ending _ciphers
-CLI_STATE = "data.json"
-CLI_CIPHERS_SUFFIX = "_ciphers"
-CLI_APPDATA = "BITWARDENCLI_APPDATA_DIR"
-
-
-def cli_archived_trash_ids() -> set[str]:
-    """The ids of the archived items in the trash in bw's CLI state, nothing else read.
-
-    bw offers no listing of an archived item in the trash of an account without premium
-    (matchesStateOptions keeps only items with `archived === c.isArchived`, and `archived` is
-    forced false without premium), and `bw export` leaves out the trash. But bw's CLI syncs
-    every cipher, trash and archive included, into its state file by id. Only `id`,
-    `deletedDate` and `archivedDate` are read; those are not secrets, the cipher stays
-    encrypted in the file.
-    """
-    appdata = os.environ.get(CLI_APPDATA)
-    ## without appdata bw itself keeps no CLI state, and an account with premium lists
-    ## its archived items in the trash, which the listings already have
-    if not appdata:
-        return set()
+def archived_trash_ids() -> set[str]:
+    """cli_archived_trash_ids, a state that cannot be read failing the step "trash listing"."""
     try:
-        state = json.loads((Path(appdata) / CLI_STATE).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        raise BackupError("trash listing", f"cannot read bw's CLI state: {error}") from None
-    if not isinstance(state, dict):
-        raise BackupError("trash listing", "bw's CLI state is not a JSON object")
-    found: set[str] = set()
-    for key, value in state.items():
-        if not key.endswith(CLI_CIPHERS_SUFFIX) or not isinstance(value, dict):
-            continue
-        for cipher_id, cipher in value.items():
-            if not isinstance(cipher, dict):
-                continue
-            if cipher.get("deletedDate") and cipher.get("archivedDate"):
-                found.add(str(cipher.get("id") or cipher_id))
-    return found
+        return cli_archived_trash_ids()
+    except CliStateError as error:
+        raise BackupError("trash listing", str(error)) from None
 
 
 def exported_ids(personal: bytes, orgs: list[Any]) -> set[str]:
@@ -421,7 +390,7 @@ async def collect(
     timings.lap("trash listing")
 
     listed = ids([*vault.items, *trashed, *vault.archived])
-    unlisted = (exported_ids(personal, org_exports) | cli_archived_trash_ids()) - listed
+    unlisted = (exported_ids(personal, org_exports) | archived_trash_ids()) - listed
     if unlisted:
         check("archived items")
     got = await get_unlisted(client, unlisted)

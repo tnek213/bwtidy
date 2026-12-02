@@ -23,8 +23,9 @@ Changes on main that are not yet in a versioned Docker image.
 - Back up archived items in the trash of an account without premium
   ([#222](https://github.com/tnek213/bwtidy/pull/222))
 - Restore a backup into an account without premium with the right pairing and
-  counts. The restore steps find the archived items that bw does not list and
-  name each attachment of a personal item that needs premium
+  counts. The restore steps find the archived items that bw does not list, or
+  stop with one line when they cannot. They name each attachment of a personal
+  item that needs premium
   ([#267](https://github.com/tnek213/bwtidy/pull/267))
 - Keep using your templates and backup settings after you archive the bwtidy
   note in another Bitwarden app
@@ -32,6 +33,9 @@ Changes on main that are not yet in a versioned Docker image.
 - Name `BWTIDY_ALLOWED_SERVERS` and the entry in the error that stops the
   gateway when an entry is not the https URL of a host
   ([#268](https://github.com/tnek213/bwtidy/pull/268))
+- Take an archived item of an account without premium out of the trash when
+  you restore it, and keep a folder that still holds one from being deleted
+  ([#281](https://github.com/tnek213/bwtidy/pull/281))
 - Restore changes from older backups after using the
   [legacy archive migration](restore.md#migrate-a-backup-made-before-archived-items-were-kept)
   ([#250](https://github.com/tnek213/bwtidy/pull/250))
@@ -41,8 +45,9 @@ Changes on main that are not yet in a versioned Docker image.
   reason is shown in the app also when the auto-commit hit it. Renew
   premium or move or remove those attachments
   ([#221](https://github.com/tnek213/bwtidy/pull/221))
-- Say that a backup is damaged when one of its listings is malformed, instead
-  of failing the restore with an unexpected error
+- Say that a backup is damaged when one of its listings is malformed or one
+  of its files does not read, instead of failing the restore with an
+  unexpected error. The restore refuses it before anything is written
   ([#269](https://github.com/tnek213/bwtidy/pull/269))
 
 ## 1.0.0-beta.3

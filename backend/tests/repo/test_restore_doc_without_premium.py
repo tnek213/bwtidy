@@ -3,7 +3,8 @@
 Without premium bw lists the items that are not archived for `bw list items --archived`,
 and it refuses an attachment of a personal item with "Premium status is required to use
 this feature.". The programs then find the archived items by the ids in bw's CLI state and
-say which attachments need premium. Without that state they stop with one line. That bw
+say which attachments need premium. Without that state they stop with one line, unless
+the premium flags of the state or the listings show that the account has premium. That bw
 behaves so is test_backup_import.py's to check on the dev vault.
 """
 
@@ -71,6 +72,15 @@ STATE = {
         },
     }
 }
+## the premium flags of bw's CLI state, which bw goes by to list archived items
+PROFILE = "user_1_billing_accountProfile"
+UNKNOWN = {"no ciphers": {}}
+NO_STATE = "bw lists archived items only for an account with premium."
+UNREADABLE = "bw's CLI state is in BITWARDENCLI_APPDATA_DIR but holds no item list"
+
+
+def flags(premium: bool) -> dict:
+    return {PROFILE: {"hasPremiumPersonally": premium, "hasPremiumFromAnyOrganization": False}}
 
 
 @pytest.fixture
@@ -92,13 +102,20 @@ def restore_dir(tmp_path: Path) -> Path:
 
 
 def run(
-    restore_dir: Path, name: str, premium: bool, state: dict | None
+    restore_dir: Path,
+    name: str,
+    premium: bool,
+    state: dict | str | None,
+    only_archived: bool = False,
 ) -> subprocess.CompletedProcess[str]:
-    """Run the program name on backup.json against an account listed as bw lists it."""
-    listed_archived = [ARCHIVED] if premium else [ACTIVE]
+    """Run the program name on backup.json against an account listed as bw lists it.
+
+    With only_archived the account holds the archived item alone. A str state is written
+    to data.json as it is."""
+    active = [] if only_archived else [ACTIVE]
     vault = {
-        "items": [ACTIVE],
-        "archived": listed_archived,
+        "items": active,
+        "archived": [ARCHIVED] if premium else active,
         "by_id": {"new-archived": ARCHIVED},
         "premium": premium,
     }
@@ -112,7 +129,8 @@ def run(
     if state is not None:
         appdata = restore_dir / "bw"
         appdata.mkdir(exist_ok=True)
-        (appdata / "data.json").write_text(json.dumps(state))
+        text = state if isinstance(state, str) else json.dumps(state)
+        (appdata / "data.json").write_text(text)
         env["BITWARDENCLI_APPDATA_DIR"] = str(appdata)
     return subprocess.run(
         [sys.executable, name, "backup.json"],
@@ -152,27 +170,76 @@ def test_check_counts_each_item_once_without_premium(restore_dir: Path):
     ]
 
 
-@pytest.mark.parametrize("name", ["attach.py", "check.py"])
-@pytest.mark.parametrize("state", [None, {"no ciphers": {}}], ids=["no state", "unknown state"])
-def test_without_premium_and_cli_state_the_program_stops_with_one_line(
-    restore_dir: Path, name: str, state: dict | None
-):
-    done = run(restore_dir, name, premium=False, state=state)
+def stopped_with(done: subprocess.CompletedProcess[str], restore_dir: Path, start: str):
     assert done.returncode == 1
     assert done.stdout == ""
     lines = done.stderr.splitlines()
     assert len(lines) == 1
-    assert lines[0].startswith("bw lists no archived item of this account without premium.")
-    assert "BITWARDENCLI_APPDATA_DIR as step 3 does" in lines[0]
+    assert lines[0].startswith(start)
     assert not [c for c in calls(restore_dir) if c[0] in ("create", "edit")]
+    return lines[0]
 
 
-@pytest.mark.parametrize("state", [None, STATE], ids=["no state", "state"])
-def test_with_premium_the_listing_alone_finds_the_archived_item(
-    restore_dir: Path, state: dict | None
+@pytest.mark.parametrize("name", ["attach.py", "check.py"])
+@pytest.mark.parametrize("only_archived", [False, True], ids=["some active", "only archived"])
+def test_without_premium_and_cli_state_the_program_stops_with_one_line(
+    restore_dir: Path, name: str, only_archived: bool
 ):
-    done = run(restore_dir, "attach.py", premium=True, state=state)
+    done = run(restore_dir, name, premium=False, state=None, only_archived=only_archived)
+    line = stopped_with(done, restore_dir, NO_STATE)
+    assert "Set BITWARDENCLI_APPDATA_DIR as step 3 does" in line
+
+
+@pytest.mark.parametrize("name", ["attach.py", "check.py"])
+@pytest.mark.parametrize(
+    "state",
+    [UNKNOWN, {**UNKNOWN, **flags(False)}, "not json", []],
+    ids=["unknown key", "unknown key and flags", "no json", "no object"],
+)
+@pytest.mark.parametrize("only_archived", [False, True], ids=["some active", "only archived"])
+def test_a_cli_state_without_an_item_list_stops_with_its_own_line(
+    restore_dir: Path, name: str, state: dict | str, only_archived: bool
+):
+    done = run(restore_dir, name, premium=False, state=state, only_archived=only_archived)
+    line = stopped_with(done, restore_dir, UNREADABLE)
+    assert "bw that step 3 installs" in line
+    assert "as step 3 does" not in line
+
+
+@pytest.mark.parametrize("name", ["attach.py", "check.py"])
+def test_without_premium_the_only_archived_item_is_found_by_the_cli_state(
+    restore_dir: Path, name: str
+):
+    done = run(
+        restore_dir, name, premium=False, state={**STATE, **flags(False)}, only_archived=True
+    )
+    assert done.returncode == 0, done.stderr
+    assert ["get", "item", "new-archived"] in calls(restore_dir)
+
+
+@pytest.mark.parametrize(
+    "state",
+    [None, STATE, {**UNKNOWN, **flags(True)}],
+    ids=["no state", "state", "unknown key and flags"],
+)
+@pytest.mark.parametrize("only_archived", [False, True], ids=["some active", "only archived"])
+def test_with_premium_the_listing_alone_finds_the_archived_item(
+    restore_dir: Path, state: dict | None, only_archived: bool
+):
+    done = run(restore_dir, "attach.py", premium=True, state=state, only_archived=only_archived)
     assert done.returncode == 0, done.stderr
     uploaded = "attachment att-1 of backup item old-archived is on item new-archived"
     assert done.stdout.splitlines() == [uploaded]
     assert ["get", "item", "new-archived"] not in calls(restore_dir)
+
+
+@pytest.mark.parametrize("state", [UNKNOWN, "not json"], ids=["unknown key", "no json"])
+def test_with_premium_shown_by_the_listings_an_unreadable_state_changes_nothing(
+    restore_dir: Path, state: dict | str
+):
+    done = run(restore_dir, "check.py", premium=True, state=state)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.splitlines() == [
+        "the account: 2 items, 0 attachments",
+        "the backup:  2 items, 1 attachments",
+    ]

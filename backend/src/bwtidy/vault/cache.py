@@ -5,7 +5,14 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from bwtidy.bw import BwClient, BwError, BwNotFound, BwUnavailable
+from bwtidy.bw import (
+    BwClient,
+    BwError,
+    BwNotFound,
+    BwUnavailable,
+    CliStateError,
+    cli_archived_trash_ids,
+)
 from bwtidy.items.coordinates import Lookups
 from bwtidy.vault.own_writes import OwnWrites
 
@@ -67,8 +74,8 @@ class VaultCache:
         self.collections: list[dict[str, Any]] = []
         self.organizations: list[dict[str, Any]] = []
         ## the items in the trash, so a folder that still holds one is not deleted, and the ids
-        ## of every item in the trash (the archived ones too), so a restore knows what it can
-        ## take out of it
+        ## of every item in the trash (the archived ones too, also without premium, see
+        ## _archived_trash), so a restore knows what it can take out of it
         self.trashed: list[dict[str, Any]] = []
         self.trash_ids: set[str] = set()
         ## the archived items, which every other listing leaves out: those that are not in the
@@ -155,7 +162,7 @@ class VaultCache:
         self.trashed = await self._client.list_trash()
         before = {i["id"]: i for i in self.archived if i.get("id") in self.unlisted}
         self.archived = await self._client.list_archived()
-        self.archived_trash = await self._client.list_archived(trash=True)
+        self.archived_trash = await self._archived_trash()
         await self._unlisted_again(before)
         self.trash_ids = {i["id"] for i in [*self.trashed, *self.archived_trash] if i.get("id")}
         self.loaded = True
@@ -164,6 +171,37 @@ class VaultCache:
         except Exception as error:
             ## the type only: a message could carry a value the listener touched
             log.warning("After loading the vault: %s", type(error).__name__)
+
+    async def _archived_trash(self) -> Objects:
+        """The archived items in the trash: the listing's, and those bw's CLI state names
+        besides, fetched by id.
+
+        Without premium bw lists no archived item, so the listing is empty and only the CLI
+        state names them (docs/spec.md, Backups). With premium the listing has them all and
+        nothing is fetched. A CLI state that cannot be read leaves the listing, logged.
+        """
+        listed = await self._client.list_archived(trash=True)
+        try:
+            named = cli_archived_trash_ids()
+        except CliStateError as error:
+            log.warning("The archived items in the trash may be incomplete: %s", error)
+            return listed
+        known = {i["id"] for i in [*self.trashed, *listed] if i.get("id")}
+        for item_id in sorted(named - known):
+            try:
+                item = await self._client.get_item(item_id)
+            except BwUnavailable:
+                raise
+            except BwError as error:
+                log.warning(
+                    "Archived item %s in the trash cannot be read: %s",
+                    item_id,
+                    type(error).__name__,
+                )
+                continue
+            if item.get("id") == item_id and item.get("archivedDate") and item.get("deletedDate"):
+                listed.append(item)
+        return listed
 
     def clear(self) -> None:
         self.items = []

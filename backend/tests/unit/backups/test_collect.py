@@ -38,6 +38,7 @@ from bwtidy.bw.process import stop_bw
 from bwtidy.db import Database
 from bwtidy.protocol import backup_name
 from bwtidy.vault.cache import VaultCache
+from tests.support.cli_state import write_cli_state
 from tests.support.fake_bw import PASSWORD, FakeBwServe
 from tests.support.fake_bw_script import FAKE_BW
 from tests.support.hooks import nothing
@@ -373,23 +374,7 @@ def test_an_archived_item_in_the_trash_of_an_account_without_premium_is_backed_u
     env.bw.premium = False
     env.bw.archived = [ARCHIVED_TRASHED_ITEM]
     ## bw syncs every cipher, trash and archive included, into its CLI state by id
-    appdata = tmp_path / "appdata"
-    appdata.mkdir(exist_ok=True)
-    (appdata / "data.json").write_text(
-        json.dumps(
-            {
-                "user-x_ciphers_ciphers": {
-                    ARCHIVED_TRASHED_ITEM["id"]: {
-                        "id": ARCHIVED_TRASHED_ITEM["id"],
-                        "name": "encrypted",
-                        "archivedDate": ARCHIVED_TRASHED_ITEM["archivedDate"],
-                        "deletedDate": ARCHIVED_TRASHED_ITEM["deletedDate"],
-                    }
-                }
-            }
-        )
-    )
-    env.monkeypatch.setenv("BITWARDENCLI_APPDATA_DIR", str(appdata))
+    write_cli_state(tmp_path / "appdata", env.monkeypatch, [ARCHIVED_TRASHED_ITEM])
     info = env.backup()
     assert env.bw.calls("GET", "/object/item/item-archived-trashed") == 1
     with open_backup(env, info.name) as archive:
