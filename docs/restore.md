@@ -449,7 +449,8 @@ An account without premium gets no archived item from `bw list items
 --archived`. bw lists the items that are not archived in their place. So the
 program keeps only the listed items with an `archivedDate`. It takes the ids of
 the other archived items from bw's CLI state (`BITWARDENCLI_APPDATA_DIR` of
-step 3) and gets each one by its id.
+step 3) and gets each one by its id. Without that list of ids it goes on only
+when the premium flags of the CLI state or the listings show premium.
 
 ```python title="attach.py"
 import base64
@@ -479,23 +480,32 @@ def load(path):
         return json.load(file)
 
 
-NO_STATE = ("bw lists no archived item of this account without premium. Its CLI state is "
-            "not in BITWARDENCLI_APPDATA_DIR to find them by id. Set "
-            "BITWARDENCLI_APPDATA_DIR as step 3 does and run the program again.")
+NO_STATE = ("bw lists archived items only for an account with premium. Without premium this "
+            "program finds them by id in bw's CLI state, which is not in "
+            "BITWARDENCLI_APPDATA_DIR. Set BITWARDENCLI_APPDATA_DIR as step 3 does and run the "
+            "program again.")
+UNREADABLE = ("bw's CLI state is in BITWARDENCLI_APPDATA_DIR but holds no item list this "
+              "program can read. Without premium bw lists no archived item and the program "
+              "finds them by id only in that list. Run the program with the bw that step 3 "
+              "installs or give the account premium.")
 
 
-def archived_ids():
-    """The ids of the archived items outside the trash in bw's CLI state, None without it."""
+def cli_state():
+    """bw's CLI state, None when there is none and {} when it is no JSON object."""
     appdata = os.environ.get("BITWARDENCLI_APPDATA_DIR")
-    if not appdata:
+    path = os.path.join(appdata, "data.json") if appdata else ""
+    if not os.path.isfile(path):
         return None
     try:
-        with open(os.path.join(appdata, "data.json"), encoding="utf-8") as file:
+        with open(path, encoding="utf-8") as file:
             state = json.load(file)
     except (OSError, ValueError):
-        return None
-    if not isinstance(state, dict):
-        return None
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
+def archived_ids(state):
+    """The ids of the archived items outside the trash in the state, None without its ciphers."""
     # None also when bw keeps its ciphers under a key this program does not know
     found = None
     for key, ciphers in state.items():
@@ -510,20 +520,34 @@ def archived_ids():
     return found
 
 
+def has_premium(state):
+    """Whether the premium flags bw goes by give the account premium, None without them."""
+    for key, profile in state.items():
+        if key.endswith("_billing_accountProfile") and isinstance(profile, dict):
+            return bool(profile.get("hasPremiumPersonally")
+                        or profile.get("hasPremiumFromAnyOrganization"))
+    return None
+
+
 def account_items():
     """Every item of the account outside the trash, the archived ones too."""
     items = bw("list", "items")
     # without premium bw lists the items that are not archived in place of the archived ones
     listed = bw("list", "items", "--archived")
     archived = [item for item in listed if item.get("archivedDate")]
-    ids = archived_ids()
-    if ids is None:
-        if len(archived) < len(listed):
-            sys.exit(NO_STATE)
-        return items + archived
-    known = {item["id"] for item in items + archived}
-    # bw gets an archived item by its id also without premium
-    return items + archived + [bw("get", "item", i) for i in ids if i not in known]
+    state = cli_state()
+    ids = None if state is None else archived_ids(state)
+    if ids is not None:
+        known = {item["id"] for item in items + archived}
+        # bw gets an archived item by its id also without premium
+        return items + archived + [bw("get", "item", i) for i in ids if i not in known]
+    premium = None if state is None else has_premium(state)
+    if premium is None:
+        # without premium both listings are the same, so two empty ones tell nothing
+        premium = (bool(listed) and len(archived) == len(listed)) or (bool(items) and not listed)
+    if not premium:
+        sys.exit(NO_STATE if state is None else UNREADABLE)
+    return items + archived
 
 
 def names(listing):
@@ -745,9 +769,14 @@ Each "has no file in the backup" line means that the zip is damaged or was
 unpacked only in part. Decrypt and unpack it again (step 1) and run the
 program once more.
 
-The program stops at once with "bw lists no archived item of this account
-without premium" when bw's CLI state is not where `BITWARDENCLI_APPDATA_DIR`
-points. Set it as in step 3 and run the program again.
+The program stops at once with "bw lists archived items only for an account
+with premium" when bw's CLI state is not where `BITWARDENCLI_APPDATA_DIR`
+points and the account may lack premium. Set it as in step 3 and run the
+program again.
+
+It stops with "bw's CLI state is in BITWARDENCLI_APPDATA_DIR but holds no item
+list" when the CLI state is there in a form the program cannot read. That
+happens with another version of bw. Run the program with the bw of step 3.
 
 ### An account without premium
 
@@ -848,23 +877,32 @@ def load(path):
         return json.load(file)
 
 
-NO_STATE = ("bw lists no archived item of this account without premium. Its CLI state is "
-            "not in BITWARDENCLI_APPDATA_DIR to find them by id. Set "
-            "BITWARDENCLI_APPDATA_DIR as step 3 does and run the program again.")
+NO_STATE = ("bw lists archived items only for an account with premium. Without premium this "
+            "program finds them by id in bw's CLI state, which is not in "
+            "BITWARDENCLI_APPDATA_DIR. Set BITWARDENCLI_APPDATA_DIR as step 3 does and run the "
+            "program again.")
+UNREADABLE = ("bw's CLI state is in BITWARDENCLI_APPDATA_DIR but holds no item list this "
+              "program can read. Without premium bw lists no archived item and the program "
+              "finds them by id only in that list. Run the program with the bw that step 3 "
+              "installs or give the account premium.")
 
 
-def archived_ids():
-    """The ids of the archived items outside the trash in bw's CLI state, None without it."""
+def cli_state():
+    """bw's CLI state, None when there is none and {} when it is no JSON object."""
     appdata = os.environ.get("BITWARDENCLI_APPDATA_DIR")
-    if not appdata:
+    path = os.path.join(appdata, "data.json") if appdata else ""
+    if not os.path.isfile(path):
         return None
     try:
-        with open(os.path.join(appdata, "data.json"), encoding="utf-8") as file:
+        with open(path, encoding="utf-8") as file:
             state = json.load(file)
     except (OSError, ValueError):
-        return None
-    if not isinstance(state, dict):
-        return None
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
+def archived_ids(state):
+    """The ids of the archived items outside the trash in the state, None without its ciphers."""
     # None also when bw keeps its ciphers under a key this program does not know
     found = None
     for key, ciphers in state.items():
@@ -879,20 +917,34 @@ def archived_ids():
     return found
 
 
+def has_premium(state):
+    """Whether the premium flags bw goes by give the account premium, None without them."""
+    for key, profile in state.items():
+        if key.endswith("_billing_accountProfile") and isinstance(profile, dict):
+            return bool(profile.get("hasPremiumPersonally")
+                        or profile.get("hasPremiumFromAnyOrganization"))
+    return None
+
+
 def account_items():
     """Every item of the account outside the trash, the archived ones too."""
     items = bw("list", "items")
     # without premium bw lists the items that are not archived in place of the archived ones
     listed = bw("list", "items", "--archived")
     archived = [item for item in listed if item.get("archivedDate")]
-    ids = archived_ids()
-    if ids is None:
-        if len(archived) < len(listed):
-            sys.exit(NO_STATE)
-        return items + archived
-    known = {item["id"] for item in items + archived}
-    # bw gets an archived item by its id also without premium
-    return items + archived + [bw("get", "item", i) for i in ids if i not in known]
+    state = cli_state()
+    ids = None if state is None else archived_ids(state)
+    if ids is not None:
+        known = {item["id"] for item in items + archived}
+        # bw gets an archived item by its id also without premium
+        return items + archived + [bw("get", "item", i) for i in ids if i not in known]
+    premium = None if state is None else has_premium(state)
+    if premium is None:
+        # without premium both listings are the same, so two empty ones tell nothing
+        premium = (bool(listed) and len(archived) == len(listed)) or (bool(items) and not listed)
+    if not premium:
+        sys.exit(NO_STATE if state is None else UNREADABLE)
+    return items + archived
 
 
 def count(items):
