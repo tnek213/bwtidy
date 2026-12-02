@@ -164,9 +164,8 @@ COPY --from=bitwarden-cli /usr/local/lib/bitwarden-cli/node_modules /usr/local/l
 
 ## bw exits once it has answered instead of 2 s later (see the file). exec keeps the pid, so a
 ## SIGTERM to bw reaches node. The workers run bw as the account's uid, hence the file modes.
-COPY docker/unref-share-timers.js /usr/local/lib/bwtidy/
-RUN chmod 644 /usr/local/lib/bwtidy/unref-share-timers.js \
-    && printf '#!/bin/sh\nexec /usr/local/bin/node --require %s %s "$@"\n' \
+COPY --chmod=0644 docker/unref-share-timers.js /usr/local/lib/bwtidy/
+RUN printf '#!/bin/sh\nexec /usr/local/bin/node --require %s %s "$@"\n' \
         /usr/local/lib/bwtidy/unref-share-timers.js \
         /usr/local/lib/bitwarden-cli/node_modules/@bitwarden/cli/build/bw.js > /usr/local/bin/bw \
     && chmod 755 /usr/local/bin/bw \
@@ -181,8 +180,10 @@ COPY --from=backend /app/backend/.venv /app/backend/.venv
 ## one command, not the venv's bin on PATH, so python3 (the health check's) stays the image's own.
 RUN ln -s /app/backend/.venv/bin/bwtidy /usr/local/bin/bwtidy
 COPY --from=frontend /src/frontend/dist /app/static
-## every backup holds it as RESTORE.md (collect.RESTORE_DOC)
-COPY docs/restore.md /app/docs/restore.md
+## every backup holds it as RESTORE.md (collect.RESTORE_DOC). The worker that reads it runs as
+## the account's uid. Every file the app stage copies from the build context gets its mode here, as
+## a checkout made with umask 077 leaves them 0600.
+COPY --chmod=0644 docs/restore.md /app/docs/restore.md
 COPY --from=docs /site /app/site
 
 ENV BWTIDY_HOST=0.0.0.0 \

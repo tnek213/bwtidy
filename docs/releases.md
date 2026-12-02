@@ -22,6 +22,9 @@ Changes on main that are not yet in a versioned Docker image.
   ([#276](https://github.com/tnek213/bwtidy/pull/276))
 - Back up archived items in the trash of an account without premium
   ([#222](https://github.com/tnek213/bwtidy/pull/222))
+- Build the image from a checkout made with a restrictive umask and still get
+  RESTORE.md in every backup. The image now sets the mode of every file it
+  copies in ([#297](https://github.com/tnek213/bwtidy/pull/297))
 - Restore a backup into an account without premium with the right pairing and
   counts. The restore steps find the archived items that bw does not list, or
   stop with one line when they cannot. They name each attachment of a personal
