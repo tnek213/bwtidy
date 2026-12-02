@@ -17,6 +17,10 @@ Changes on main that are not yet in a versioned Docker image.
 
 ### Other changes
 
+- Read the demo's full usage chart legend and plain names for its web UI
+  operations. The usage stats count MCP tool calls refused while MCP is off as
+  failed
+  ([#238](https://github.com/tnek213/bwtidy/pull/238))
 - See on the Types page when a save is about to take the archived bwtidy note
   out of the archive, as Bitwarden does for an account without premium, and
   keep the backups in step with it

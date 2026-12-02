@@ -122,26 +122,50 @@
         min-height: 16rem;
       }
       .chart .uplot {
+        width: 100%;
         font-family: inherit;
         color: var(--muted);
       }
-      table {
+      .chart .u-legend {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0 0.5rem;
         width: 100%;
+      }
+      .chart .u-legend tbody {
+        display: contents;
+      }
+      .chart .u-legend .u-series {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        max-width: 100%;
+        margin: 0;
+        white-space: nowrap;
+      }
+      .chart .u-legend .u-series > * {
+        padding-inline: 2px;
+      }
+      .usage .stats-table {
+        width: 100%;
+        overflow-wrap: anywhere;
         border-collapse: collapse;
         font-size: 0.9rem;
       }
-      th,
-      td {
+      .usage .stats-table th,
+      .usage .stats-table td {
         padding: 0.35rem 0.5rem;
         border-bottom: 1px solid var(--line);
         text-align: left;
         vertical-align: top;
       }
-      th {
+      .usage .stats-table th {
         color: var(--muted);
         font-weight: 600;
       }
-      .num {
+      .usage .stats-table .num {
         text-align: right;
         font-variant-numeric: tabular-nums;
       }
@@ -169,6 +193,16 @@
         .card {
           margin: 1rem;
           padding: 1.25rem;
+        }
+        .usage .stats-table {
+          font-size: 0.8rem;
+        }
+        .usage .stats-table th,
+        .usage .stats-table td {
+          padding-inline: 0.25rem;
+        }
+        .usage .stats-table code {
+          font-size: inherit;
         }
       }
     </style>

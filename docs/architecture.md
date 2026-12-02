@@ -394,6 +394,7 @@ The usage stats in `stats/`, beside `config.py` and kept only with
 
 - `stats/db.py` the gateway's stats file with `MIGRATIONS` as well as the writes
   and the retention.
+- `stats/labels.py` the plain names for worker routes in the demo tables.
 - `stats/parse.py` what the gateway reads of a request and checks against the
   worker's names. That is the route templates and the JSON-RPC methods and tool
   names as well as the outcomes and the error report.

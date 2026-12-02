@@ -186,7 +186,7 @@ class Recorder:
         for item in seen:
             if item.channel == MCP:
                 calls = mcp_calls(names, item.method, item.request_body)
-                answered = outcomes(item.content_type, item.response_body)
+                answered = outcomes(item.content_type, item.response_body, calls)
                 results = [
                     (call.operation, http_ok(item.status) and answered.get(call.id or "", True))
                     for call in calls

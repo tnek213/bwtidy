@@ -1006,9 +1006,12 @@ HTML itself, so it works without JavaScript:
   the capacity (`DEMO_MAX`) as a dashed line and a marker in each hour when a
   visitor was turned away. uPlot draws it from `/demo/stats.json`, and a table
   of the same hours follows it for screen readers, collapsed by default.
+  The legend wraps to fit the chart and shows the selected hour in UTC.
 - A table of the operations by channel (Web UI, MCP) with their succeeded and
   failed counts, and the errors: per operation the exception's type and how
-  often, never its frames.
+  often, never its frames. Both tables show plain Web UI operation names
+  with the route in the tooltip. MCP rows use tool or method names. A tool
+  call refused because MCP is off counts as failed.
 - The line "The demo counts anonymous usage (sessions, operations, errors)
   and shows it here. It stores no addresses and nothing you type."
 
