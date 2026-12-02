@@ -2299,12 +2299,31 @@ flowchart TD
   accepts a decrypted backup from before that listing was written. It
   validates the legacy ZIP and adds an empty listing to a new ZIP. It
   preserves every original member and leaves the source file intact.
-- `restoreItems` refuses a backup whose listing under `raw/` is not a JSON
-  list of objects with string or null ids and names. It gets the same
-  "damaged" error as a backup that lacks a listing. A malformed backup
-  then gets a clear refusal instead of an internal error. The null id stays
-  valid because the folder listing holds a sentinel without one. A backup
-  without the optional folder or collection listing still reads as before.
+- Every read of a backup refuses a damaged one with the same "damaged" error
+  as a backup that lacks a listing. A damaged backup then gets a clear
+  refusal instead of an internal error. These read a backup:
+    - the restore plan and the write of `restoreItems` and `restoreFolder`
+    - the restore plan of an attachment rename
+    - the diff of a queued restore
+
+  A backup is damaged when one of these holds:
+    - a member does not read or fails its CRC check (an attachment too)
+    - `raw/items.json`, `raw/trash.json` or `raw/archived.json` is missing or
+      not a JSON list of objects
+    - an item's `id`, `name`, `folderId` or `organizationId` is neither a
+      string nor null
+    - an item's `collectionIds` is neither null nor a list of strings
+    - an item's `attachments` is neither null nor a list of objects with a
+      string `id` and `fileName`
+    - `raw/folders.json` or `raw/collections.json` is there but not a list of
+      objects whose `id` and `name` are strings or null
+
+  The null id stays valid because the folder listing holds a sentinel
+  without one. A backup without the optional folder or collection listing
+  still reads as before. The restore does not read
+  `raw/organizations.json`, so it checks nothing there. The CRC check reads
+  every member once per decrypt, so a restore that needs an attachment is
+  refused before it writes anything.
 - The disaster restore needs only age and the official Bitwarden CLI, along
   with a stock `python3` (3.8 or later with the standard library alone) once
   the backup is in the current format. Whoever restores a lost vault has a
