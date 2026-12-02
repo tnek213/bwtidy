@@ -15,7 +15,6 @@ from support.app import App, Elsewhere
 from support.cli import PASSWORD, BwCli, set_premium
 
 from bwtidy.backups.collect import (
-    cli_archived_trash_ids,
     encrypted_size,
     exported_ids,
     get_unlisted,
@@ -24,6 +23,7 @@ from bwtidy.backups.collect import (
     run_bw,
 )
 from bwtidy.backups.crypto import decrypt_backup
+from bwtidy.bw import cli_archived_trash_ids
 from bwtidy.vault.cache import list_items_settled
 from bwtidy.vault.tool_note import TOOL_NOTE_NAME
 
@@ -312,6 +312,12 @@ def test_an_archived_item_in_the_trash_of_an_account_without_premium_is_found(
         assert unlisted["id"] == shelved
         assert unlisted["archivedDate"] and unlisted["deletedDate"]
         assert [a["fileName"] for a in unlisted["attachments"]] == ["unpaid.txt"]
+        ## the cache knows it is in the trash and archived, so a restore takes it out of the
+        ## trash and keeps it archived
+        cache = app.session.cache
+        portal.call(cache.load)
+        assert shelved in cache.trash_ids
+        assert shelved in ids(cache.archived_trash)
     finally:
         set_premium(True)
         bw_cli.run("sync", "--force", session=elsewhere.key)
