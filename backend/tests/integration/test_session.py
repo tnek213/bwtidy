@@ -4,9 +4,8 @@ import secrets
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
-from support.app import App, Elsewhere, tool_notes
-from support.cli import EMAIL, PASSWORD, SERVER, BwCli, set_premium
+from support.app import App, Elsewhere, tool_notes, without_premium
+from support.cli import EMAIL, PASSWORD, SERVER, BwCli
 
 from bwtidy.vault.tool_note import (
     BACKUP_PASSWORD_FIELD,
@@ -168,22 +167,6 @@ def test_second_login_reuses_the_archived_tool_note(app: App, bw_cli: BwCli, tmp
         bw_cli.run("restore", "item", note_id, session=key)
 
 
-def restart_bw_serve(app: App, premium: bool) -> None:
-    """End the session, give the CLI state these premium flags and restart bw serve.
-
-    bw serve reads the flags from its state once and keeps them, so only a new bw serve
-    takes them."""
-    assert app.client.delete("/api/session").status_code == 204
-    set_premium(premium)
-    fastapi_app = app.client.app
-    assert isinstance(fastapi_app, FastAPI)
-    process = fastapi_app.state.bw.bw_serve
-    assert process is not None
-    assert app.client.portal is not None
-    app.client.portal.call(process.stop)
-    app.client.portal.call(process.start)
-
-
 def test_a_login_without_premium_finds_the_unlisted_archived_tool_note(
     app: App, bw_cli: BwCli, tmp_path: Path
 ):
@@ -214,31 +197,24 @@ def test_a_login_without_premium_finds_the_unlisted_archived_tool_note(
     key = app.session.session_key
     assert key
     bw_cli.run("sync", session=key)
-    assert client.portal is not None
-    portal, bw_serve = client.portal, app.session.client
-    restart_bw_serve(app, premium=False)
     try:
-        assert app.login().status_code == 200
-        ## before the login's backup settles: its bw commands fetch the premium flags again
-        assert portal.call(bw_serve.list_archived) == [], "bw lists the archive"
-        saved = client.get("/api/templates").json()
-        assert saved["toolNoteId"] == note_id
-        assert saved["templates"] == [*earlier, template]
-        found = find_tool_note(app.session.cache, app.session.tool_note_id)
-        assert found is not None
-        assert found["id"] == note_id
-        assert found["archivedDate"]
-        password = backup_password(found)
-        same = password is not None and secrets.compare_digest(password.encode(), PASSWORD.encode())
-        assert same, "backup-password is not the master password"
-        app.settle()
-        key = app.session.session_key
-        assert key
-        assert tool_notes(bw_cli, key) == [], "the login created a second note"
+        with without_premium(app):
+            saved = client.get("/api/templates").json()
+            assert saved["toolNoteId"] == note_id
+            assert saved["templates"] == [*earlier, template]
+            found = find_tool_note(app.session.cache, app.session.tool_note_id)
+            assert found is not None
+            assert found["id"] == note_id
+            assert found["archivedDate"]
+            password = backup_password(found)
+            same = password is not None and secrets.compare_digest(
+                password.encode(), PASSWORD.encode()
+            )
+            assert same, "backup-password is not the master password"
+            key = app.session.session_key
+            assert key
+            assert tool_notes(bw_cli, key) == [], "the login created a second note"
 
-        restart_bw_serve(app, premium=True)
-        assert app.login().status_code == 200
-        app.settle()
         saved = client.get("/api/templates").json()
         assert saved["toolNoteId"] == note_id
         second = {
@@ -263,9 +239,6 @@ def test_a_login_without_premium_finds_the_unlisted_archived_tool_note(
         assert note["revisionDate"] == updated["revisionDate"]
         assert tool_notes(bw_cli, key) == []
     finally:
-        restart_bw_serve(app, premium=True)
-        assert app.login().status_code == 200
         key = app.session.session_key
         assert key
-        bw_cli.run("sync", "--force", session=key)
         bw_cli.run("restore", "item", note_id, session=key)
