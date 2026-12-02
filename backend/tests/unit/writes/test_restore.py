@@ -3,7 +3,10 @@ fake vault: each action of the plan, the collections, the attachments from the b
 refusals and the restore of a restore."""
 
 import copy
+import io
+import json
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +23,7 @@ from tests.support.sample_vault import CARD, LOGIN
 from tests.support.writes_helpers import (
     PHONE,
     create,
+    damaged_member,
     edit_at_sync,
     give_note_attachments,
     plain_decrypt,
@@ -120,6 +124,69 @@ def test_a_restore_from_a_backup_with_a_malformed_listing_is_refused_as_damaged(
     backup.write_bytes(valid)
     assert renv.restore(row["id"]).status_code == 200
     assert renv.item("login-1")["login"] == original["login"]
+
+
+def _with_login(plain: bytes, change: Callable[[dict[str, Any]], object]) -> bytes:
+    """The backup zip with login-1 in raw/items.json changed."""
+    with zipfile.ZipFile(io.BytesIO(plain)) as archive:
+        items = json.loads(archive.read("raw/items.json"))
+    change(next(i for i in items if i["id"] == "login-1"))
+    buffer = io.BytesIO(without_members(plain, lambda name: name == "raw/items.json"))
+    with zipfile.ZipFile(buffer, "a") as archive:
+        archive.writestr("raw/items.json", json.dumps(items))
+    return buffer.getvalue()
+
+
+DAMAGES: dict[str, Callable[[bytes], bytes]] = {
+    "attachments an object": lambda plain: _with_login(
+        plain, lambda login: login.update(attachments={"a": {"fileName": "codes.txt"}})
+    ),
+    "an attachment without fileName": lambda plain: _with_login(
+        plain, lambda login: [a.pop("fileName") for a in login["attachments"]]
+    ),
+    "a listing that does not inflate": lambda plain: damaged_member(
+        plain, "raw/items.json", "data"
+    ),
+    "an attachment that does not inflate": lambda plain: damaged_member(
+        plain, "item-attachments/login-1/codes.txt", "data"
+    ),
+    "an encrypted listing": lambda plain: damaged_member(plain, "raw/trash.json", "encrypted"),
+    "an unknown compression method": lambda plain: damaged_member(
+        plain, "raw/archived.json", "method"
+    ),
+}
+
+
+@pytest.mark.parametrize("damage", list(DAMAGES))
+def test_a_restore_from_a_backup_with_a_damaged_member_is_refused_as_damaged(
+    renv: AppEnv, damage: str
+):
+    """The plan, the queue's diff and the write all refuse it, and nothing is written."""
+    env = renv
+    row = gone(env, "login-1")
+    backup = env.settings.backup_dir / row["backup"]
+    valid = backup.read_bytes()
+    plan = env.plan(row["id"])
+    assert plan.status_code == 200, plan.text
+    op = plan.json()["operation"]
+    queued = enqueue_ui(env, op)
+    assert queued.status_code == 201, queued.text
+    [entry_id] = queued.json()["ids"]
+    backup.write_bytes(DAMAGES[damage](valid))
+    env.keeper.reader.forget(row["backup"])
+    damaged = f"the backup {row['backup']} is damaged"
+
+    plan = env.plan(row["id"])
+    assert plan.status_code == 422, plan.text
+    assert plan.json()["detail"] == damaged
+    shown = entry(env, entry_id)
+    assert (shown["diff"], shown["diffError"]) == ([], damaged)
+    created = len(env.bw.created)
+    response = env.post(op)
+    assert response.status_code == 422, response.text
+    assert damaged in response.json()["detail"]
+    assert len(env.bw.created) == created
+    assert env.bw.uploads == []
 
 
 def test_restore_puts_an_item_back_as_the_backup_holds_it(renv: AppEnv):

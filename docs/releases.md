@@ -41,8 +41,9 @@ Changes on main that are not yet in a versioned Docker image.
   reason is shown in the app also when the auto-commit hit it. Renew
   premium or move or remove those attachments
   ([#221](https://github.com/tnek213/bwtidy/pull/221))
-- Say that a backup is damaged when one of its listings is malformed, instead
-  of failing the restore with an unexpected error
+- Say that a backup is damaged when one of its listings is malformed or one
+  of its files does not read, instead of failing the restore with an
+  unexpected error. The restore refuses it before anything is written
   ([#269](https://github.com/tnek213/bwtidy/pull/269))
 
 ## 1.0.0-beta.3
