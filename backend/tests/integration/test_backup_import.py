@@ -40,7 +40,7 @@ from typing import Any, NamedTuple
 
 import pytest
 from support.app import App, Elsewhere
-from support.cli import BW_TIMEOUT, PASSWORD, BwCli
+from support.cli import BW_TIMEOUT, PASSWORD, BwCli, set_premium
 
 from bwtidy.backups.collect import RESTORE_DOC, attachment_members
 from bwtidy.backups.crypto import decrypt_backup
@@ -117,6 +117,8 @@ TRASH_DROPPED = ("id", "deletedDate", "folderId", "organizationId", "collectionI
 ## what attach.py prints for an attachment it uploaded, and for one it could not
 UPLOADED = " is on item "
 NOT_UPLOADED = " is not uploaded"
+## what it prints for an attachment of a personal item in an account without premium
+NEEDS_PREMIUM = " is on a personal item and needs premium, it is not uploaded"
 ## what it prints for an organization item whose folder or favorite it set, and for one whose
 ## folder name the account lacks
 SET = " has the folder and favorite of backup item "
@@ -450,11 +452,9 @@ def attach(backup: Backup, restore: Restore, *items: str) -> list[str]:
     return lines
 
 
-@pytest.fixture(scope="module")
-def first_run(backup: Backup, restore: Restore) -> list[str]:
-    """The steps of docs/restore.md: the imports, then its attach.py.
-
-    Returns the lines attach.py printed."""
+def import_exports(backup: Backup, restore: Restore) -> None:
+    """Step 4 of docs/restore.md: the personal export, then each organization's into the
+    organization of the same name."""
     restore.run("import", "bitwardenjson", str(backup.root / "data.json"))
     org_ids = restore.org_ids()
     for org in backup.json("raw/organizations.json"):
@@ -462,6 +462,14 @@ def first_run(backup: Backup, restore: Restore) -> list[str]:
         restore.run(
             "import", "bitwardenjson", str(export), "--organizationid", org_ids[org["name"]]
         )
+
+
+@pytest.fixture(scope="module")
+def first_run(backup: Backup, restore: Restore) -> list[str]:
+    """The steps of docs/restore.md: the imports, then its attach.py.
+
+    Returns the lines attach.py printed."""
+    import_exports(backup, restore)
     lines = attach(backup, restore, *BACKUP_ITEMS)
     assert not [line for line in lines if NOT_UPLOADED in line or NO_FOLDER in line], lines
     return lines
@@ -831,3 +839,51 @@ def test_the_trash_imports_as_docs_restore_says(backup: Backup, restore: Restore
         same = restore.attachments(new, out) == backup.attachments(item)
         assert same, f"{item['name']}: attachments differ"
         assert bool(new.get("archivedDate")) == bool(item.get("archivedDate")), item["name"]
+
+
+def test_a_restore_without_premium_counts_right_and_names_the_attachments_that_need_it(
+    backup: Backup, restore: Restore, raw: dict
+):
+    """Runs after the others on the emptied account: the steps of docs/restore.md in an
+    account without premium. bw then lists no archived item, so attach.py and check.py find
+    the archived note through bw's CLI state. bw refuses the attachments of personal items,
+    and attach.py names each of them."""
+    restore.empty()
+    import_exports(backup, restore)
+    restore.run("sync")
+    appdata = restore.cli.appdata
+    assert appdata is not None
+    set_premium(False, appdata)
+    try:
+        listed = restore.json("list", "items", "--archived")
+        assert not [i for i in listed if i.get("archivedDate")], "bw still lists archived items"
+        lines = attach(backup, restore, *BACKUP_ITEMS)
+        personal = sorted(
+            a["id"]
+            for item in raw.values()
+            if not item.get("organizationId")
+            for a in item.get("attachments") or []
+        )
+        org = sum(
+            len(item.get("attachments") or [])
+            for item in raw.values()
+            if item.get("organizationId")
+        )
+        assert sorted(line.split()[1] for line in lines if NEEDS_PREMIUM in line) == personal
+        shelved = raw[backup.made["shelved"]]
+        said = f"attachment {shelved['attachments'][0]['id']} of backup item {shelved['id']}"
+        assert f"{said}{NEEDS_PREMIUM}" in lines
+        assert sum(UPLOADED in line for line in lines) == org
+        others = [line for line in lines if NEEDS_PREMIUM not in line and UPLOADED not in line]
+        assert all(SET in line for line in others), others
+        ## attach.py changed the vault, so a sync would fetch the profile with premium again
+        restore.run("sync")
+        set_premium(False, appdata)
+        lines = run_program(backup, restore, "check.py", *BACKUP_ITEMS)
+        attachments = sum(len(item.get("attachments") or []) for item in raw.values())
+        assert lines == [
+            f"the account: {len(raw)} items, {org} attachments",
+            f"the backup:  {len(raw)} items, {attachments} attachments",
+        ]
+    finally:
+        set_premium(True, appdata)

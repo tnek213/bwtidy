@@ -7,13 +7,12 @@ directory is not mounted in the app container). Nothing here prints an item.
 import base64
 import io
 import json
-import os
 import zipfile
 from pathlib import Path
 
 import pytest
 from support.app import App, Elsewhere
-from support.cli import PASSWORD, BwCli
+from support.cli import PASSWORD, BwCli, set_premium
 
 from bwtidy.backups.collect import (
     encrypted_size,
@@ -233,19 +232,6 @@ def test_an_archived_item_and_its_attachment_are_backed_up(
         assert shelved in exported and binned not in exported
     finally:
         elsewhere.clean_up()
-
-
-def set_premium(premium: bool) -> None:
-    """Give the CLI state the premium flags of an account with or without premium.
-
-    Vaultwarden gives every account premium, and a sync only fetches the profile when the
-    vault changed on the server. So the flags stay as set here until the next change.
-    """
-    state = Path(os.environ["BITWARDENCLI_APPDATA_DIR"]) / "data.json"
-    data = json.loads(state.read_text())
-    [key] = [k for k in data if k.endswith("_billing_accountProfile")]
-    data[key] = {"hasPremiumPersonally": premium, "hasPremiumFromAnyOrganization": False}
-    state.write_text(json.dumps(data))
 
 
 def test_an_archived_item_of_an_account_without_premium_is_found_through_the_export(
