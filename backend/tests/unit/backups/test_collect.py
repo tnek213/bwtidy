@@ -32,6 +32,7 @@ from bwtidy.backups.collect import (
 )
 from bwtidy.backups.crypto import decrypt_backup
 from bwtidy.backups.files import BackupError, fingerprint
+from bwtidy.backups.keeper import BackupKeeper
 from bwtidy.bw.client import BwClient
 from bwtidy.bw.process import stop_bw
 from bwtidy.db import Database
@@ -307,6 +308,60 @@ def test_an_archived_item_of_an_account_without_premium_is_backed_up(env: Backup
         assert json.loads(archive.read("raw/trash.json")) == [TRASHED_ITEM]
     ## the cache lists no archived item either, so a backup stays reusable
     assert info.fingerprint == fingerprint(ITEMS, env.bw.folders, [], [ORG], archived=[])
+
+
+TOOL_NOTE = {
+    "id": "tool",
+    "type": 2,
+    "name": "bwtidy",
+    "notes": "first",
+    "organizationId": None,
+    "revisionDate": "2026-10-25T10:00:00.000Z",
+    "archivedDate": "2026-10-25T11:00:00.000Z",
+}
+
+
+def test_a_save_to_the_unlisted_archived_tool_note_is_backed_up(env: BackupRun, tmp_path: Path):
+    """Without premium the cache keeps the archived tool note that bw does not list. A save to
+    it keeps it archived, so only its revision changes: that alone makes the vault differ from
+    the newest backup, and the background backup holds what was saved."""
+    env.bw.archived = [dict(TOOL_NOTE)]
+    without_premium(env, [PERSONAL_ITEM, TWIN_ITEM, TOOL_NOTE])
+    cache = VaultCache(env.client, on_load=nothing)
+    keeper = BackupKeeper(
+        env,
+        cache,
+        env.directory,
+        str(env.bw_bin),
+        Database(tmp_path / "db"),
+        queue_in_use=lambda _: None,
+        backup=create_backup,
+    )
+
+    async def go() -> tuple[str | None, str, str, str]:
+        await env.unlock()
+        await cache.load()
+        cache.keep_unlisted(await env.client.get_item("tool"))
+        first = await keeper.take_backup()
+        before = keeper.vault_fingerprint()
+        saved = await env.client.put_item("tool", {**TOOL_NOTE, "notes": "second"})
+        cache.replace_item("tool", saved)
+        env.monkeypatch.setenv("FAKE_BW_EXPORT", json.dumps([PERSONAL_ITEM, TWIN_ITEM, saved]))
+        after = keeper.vault_fingerprint()
+        keeper.start_background_backup()
+        await keeper.wait_for_background_backup()
+        newest = keeper.newest_backup()
+        assert newest is not None
+        assert newest.fingerprint is not None
+        return first.fingerprint, before, after, newest.name
+
+    first, before, after, newest = asyncio.run(go())
+    assert first == before
+    assert after != before
+    with open_backup(env, newest) as archive:
+        [note] = json.loads(archive.read("raw/archived.json"))
+    assert note["notes"] == "second"
+    assert keeper.db.backup_fingerprint(newest) == after
 
 
 def test_an_archived_item_in_the_trash_of_an_account_without_premium_is_backed_up(

@@ -365,11 +365,14 @@ async def collect(
     timeout: float,
     timings: Timings,
     stop: Callable[[], bool] | None = None,
+    kept: frozenset[str] = frozenset(),
 ) -> Collected:
-    """Every member of the backup zip, as path to bytes, and the fingerprint of the listings.
+    """Every member of the backup zip, as path to bytes, and the fingerprint of the listings
+    and of the kept items.
 
     stop is asked before every call to bw serve or the CLI: once it answers True the backup
-    raises BackupStopped instead of the call, so a running bw is never cut off for it.
+    raises BackupStopped instead of the call, so a running bw is never cut off for it. kept
+    names the archived items the cache holds though no listing has them (VaultCache.unlisted).
     """
     client = session.client
 
@@ -421,7 +424,8 @@ async def collect(
     unlisted = (exported_ids(personal, org_exports) | cli_archived_trash_ids()) - listed
     if unlisted:
         check("archived items")
-    archived = [*vault.archived, *await get_unlisted(client, unlisted)]
+    got = await get_unlisted(client, unlisted)
+    archived = [*vault.archived, *got]
     timings.lap("archived items")
 
     ## one download at a time: several bw processes at once share one CLI state
@@ -453,15 +457,16 @@ async def collect(
     members["raw/folders.json"] = dump(vault.folders)
     members["raw/collections.json"] = dump(vault.collections)
     members["raw/organizations.json"] = dump(vault.organizations)
-    ## over the listings alone, as the cache sees the vault: with the items get_unlisted found
-    ## no backup would ever match the cache. Without premium a client unarchives an item it
-    ## edits, so these change only by leaving the archive, which the listings see.
+    ## over what the cache holds: the listings and the kept items. With every item
+    ## get_unlisted found no backup would ever match the cache. Without premium a client
+    ## unarchives an item it edits, so the others change only by leaving the archive, which the
+    ## listings see. bwtidy edits its kept note and leaves it archived, so the kept ones count.
     print_ = fingerprint(
         vault.items,
         vault.folders,
         vault.collections,
         vault.organizations,
-        archived=not_trashed(vault.archived),
+        archived=[*not_trashed(vault.archived), *(i for i in got if i["id"] in kept)],
     )
     return Collected(members, print_)
 
@@ -499,10 +504,12 @@ async def create_backup(
     version: str = "unknown",
     restore_doc: Path = RESTORE_DOC,
     stop: Callable[[], bool] | None = None,
+    kept: frozenset[str] = frozenset(),
 ) -> BackupInfo:
     """Back up the whole vault into directory. Returns the new file.
 
-    stop ends the backup between its steps with BackupStopped (see collect).
+    stop ends the backup between its steps with BackupStopped, and kept items count in the
+    fingerprint (see collect).
 
     The zip also holds restore_doc as RESTORE.md, with the version in it, when it can be read.
 
@@ -515,7 +522,7 @@ async def create_backup(
     if password is None or session_key is None:
         raise BackupError("session", "the vault is locked")
     timings = Timings()
-    collected = await collect(session, bw_bin, session_key, timeout, timings, stop)
+    collected = await collect(session, bw_bin, session_key, timeout, timings, stop, kept)
     manual = restore_manual(restore_doc, version)
     members = collected.members if manual is None else {**collected.members, RESTORE_MEMBER: manual}
     plaintext = build_zip(members)

@@ -16,6 +16,14 @@ class BwUnavailable(BwError):
     """bw serve did not answer at all."""
 
 
+class BwNotFound(BwError):
+    """bw serve answered that it knows no such object."""
+
+
+## bw serve's message for an object it does not know (Response.notFound)
+NOT_FOUND = "Not found."
+
+
 def _q(value: str) -> str:
     return quote(value, safe="")
 
@@ -48,6 +56,8 @@ class BwClient:
             payload = None
         if response.is_error or not isinstance(payload, dict) or payload.get("success") is not True:
             message = payload.get("message") if isinstance(payload, dict) else None
+            if message == NOT_FOUND:
+                raise BwNotFound(message)
             raise BwError(message or f"bw serve answered {response.status_code}")
         return payload.get("data")
 
@@ -94,7 +104,9 @@ class BwClient:
         data = await self._request("GET", "/list/object/items", params={"trash": "true"})
         return self._settled(data.get("data", []) if isinstance(data, dict) else [])
 
-    async def _archived_answer(self, trash: bool = False) -> list[dict[str, Any]]:
+    async def archived_answer(self, trash: bool = False) -> list[dict[str, Any]]:
+        """bw serve's answer to archived=true as it is: for an account without premium the
+        items that are not archived."""
         params = {"archived": "true", **({"trash": "true"} if trash else {})}
         data = await self._request("GET", "/list/object/items", params=params)
         return self._settled(data.get("data", []) if isinstance(data, dict) else [])
@@ -104,15 +116,7 @@ class BwClient:
     ## premium bw drops archived=true and lists the items that are not archived instead, so
     ## only those with an archivedDate are kept.
     async def list_archived(self, trash: bool = False) -> list[dict[str, Any]]:
-        return [i for i in await self._archived_answer(trash) if i.get("archivedDate")]
-
-    async def archive_listed(self) -> bool | None:
-        """Whether bw serve lists the archive: False when it answered archived=true with an item
-        that is not archived (an account without premium), None when it answered nothing."""
-        answer = await self._archived_answer()
-        if not answer:
-            return None
-        return all(i.get("archivedDate") for i in answer)
+        return [i for i in await self.archived_answer(trash) if i.get("archivedDate")]
 
     async def list_collections(self) -> list[dict[str, Any]]:
         return await self._list("collections")

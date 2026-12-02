@@ -1138,6 +1138,30 @@ def test_a_login_without_premium_finds_the_archived_note_through_the_export(
 
 
 @pytest.mark.real_scrypt
+def test_a_login_without_premium_stops_when_bw_serve_fails_to_answer_the_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Only bw serve's Not found means the remembered note is gone. A 500 stops the login
+    before it exports or writes anything."""
+    bw, _ = unlisted_archived(PASSWORD)
+    bw.fail_at.add(("GET", "/object/item/tool"))
+    bw.fail_status = 500
+    keys = export_of(monkeypatch, LOGIN, bw.archived[0])
+    with AppEnv(tmp_path, bw=bw, fake_backups=False) as env:
+        env.db.set_setting(TOOL_NOTE_ID, "tool")
+        response = env.login()
+        assert response.status_code == 409
+        detail = response.json()["detail"]
+        assert "failed to answer an item that may be the note (forced failure)" in detail
+        assert "created no new note" in detail
+        assert keys == []
+        assert bw.calls("POST", "/object/item") == 0
+        assert bw.put == []
+        assert env.state() == "locked"
+        assert env.db.get_setting(TOOL_NOTE_ID) == "tool"
+
+
+@pytest.mark.real_scrypt
 def test_a_login_without_premium_stops_when_the_export_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+import bwtidy.vault.cache as cache_module
 from bwtidy.bw.client import BwClient
 from bwtidy.db import TOOL_NOTE_ID, Database
 from bwtidy.protocol import DB_FILE
@@ -538,8 +539,7 @@ def test_an_unlisted_archived_note_stays_in_the_cache_across_loads():
     assert found is not None
     assert found["id"] == "tool"
     assert found["archivedDate"] == ARCHIVED
-    ## a backup lists only what bw lists, so the cache's fingerprint leaves it out
-    assert cache.listed_archived() == []
+    assert cache.unlisted == {"tool"}
 
 
 def test_a_load_drops_an_unlisted_note_once_it_is_listed_or_gone():
@@ -562,3 +562,82 @@ def test_a_load_drops_an_unlisted_note_once_it_is_listed_or_gone():
         return [listed, set(cache.unlisted), {i["id"] for i in cache.archived}]
 
     assert asyncio.run(go()) == [set(), set(), set()]
+
+
+def failing(bw: FakeBwServe, item_id: str) -> None:
+    """bw serve answers 500 to GET /object/item/<item_id>, not its Not found."""
+    bw.fail_at.add(("GET", f"/object/item/{item_id}"))
+    bw.fail_status = 500
+
+
+def test_a_failed_get_of_the_remembered_id_stops_and_creates_nothing():
+    bw = without_premium({"id": "tool", "type": 2, "name": "bwtidy", "organizationId": None})
+    failing(bw, "tool")
+    remembered = ToolNoteId()
+    remembered.last_found = "tool"
+
+    async def refused() -> list[dict]:
+        raise AssertionError("exported")
+
+    with pytest.raises(ToolNoteError, match="created no new note") as error:
+        bootstrap(bw, remembered, refused)
+    assert "forced failure" in str(error.value)
+    assert remembered.last_found == "tool"
+    assert bw.calls("POST", "/object/item") == 0
+    assert bw.put == []
+
+
+def test_a_failed_get_of_an_export_candidate_stops_and_creates_nothing():
+    tool = {"id": "tool", "type": 2, "name": "bwtidy", "organizationId": None}
+    bw = without_premium(tool)
+    failing(bw, "tool")
+    export, calls = exporting(ACTIVE, tool)
+    with pytest.raises(ToolNoteError, match="created no new note"):
+        bootstrap(bw, ToolNoteId(), export)
+    assert calls == [1]
+    assert bw.calls("POST", "/object/item") == 0
+    assert bw.put == []
+
+
+def test_an_empty_archived_answer_right_after_a_sync_is_asked_again(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Without premium archived=true answers the active items, but right after a sync bw
+    serve can answer an empty list for a moment. Taken at its word, that is an account with
+    premium and an empty archive, and the login would create a second note."""
+    monkeypatch.setattr(cache_module, "EMPTY_LIST_DELAY", 0)
+    bw = without_premium({"id": "tool", "type": 2, "name": "bwtidy", "organizationId": None})
+    remembered = ToolNoteId()
+    remembered.last_found = "tool"
+
+    async def go() -> tuple[dict, int]:
+        client = BwClient(bw.http())
+        await client.unlock(PASSWORD)
+        cache = VaultCache(client, on_load=nothing)
+        await cache.load()
+        bw.empty_lists_after_sync = 2
+        await client.sync()
+        note = await ensure_tool_note(client, cache, remembered, PASSWORD, no_export)
+        return note, bw.calls("GET", "/list/object/items")
+
+    note, lists = asyncio.run(go())
+    assert note["id"] == "tool"
+    assert bw.calls("POST", "/object/item") == 0
+    ## the load's four lists, then two empty archived answers and the settled one
+    assert lists == 7
+
+
+def test_an_account_with_premium_and_an_empty_archive_waits_out_the_retries_once(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """An empty archive of an account with premium stays empty, so after the retries the
+    login creates the note and never exports."""
+    monkeypatch.setattr(cache_module, "EMPTY_LIST_DELAY", 0)
+    bw = FakeBwServe([dict(ACTIVE)])
+
+    async def refused() -> list[dict]:
+        raise AssertionError("exported")
+
+    note, _ = bootstrap(bw, ToolNoteId(), refused)
+    assert note["name"] == "bwtidy"
+    assert bw.calls("POST", "/object/item") == 1

@@ -42,9 +42,10 @@ updates leave the note archived.
 
 Bitwarden lists no archived items for an account without premium. bwtidy then
 asks for the note by the id it remembers. If that does not find it, bwtidy
-looks through your personal vault export for it. When that export fails, the
-unlock stops with an error that says why. bwtidy creates no second note then.
-You can try again once the export works.
+looks through your personal vault export for it. When that export fails, or
+Bitwarden fails to answer a note it asks for, the unlock stops with an error
+that says why. bwtidy creates no second note then. You can try again once
+Bitwarden answers.
 
 Every other change saves one section through the queue like any edit, with a
 backup first. The section is applied to the note as the note is at that

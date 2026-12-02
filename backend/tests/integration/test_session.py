@@ -220,7 +220,7 @@ def test_a_login_without_premium_finds_the_unlisted_archived_tool_note(
     try:
         assert app.login().status_code == 200
         ## before the login's backup settles: its bw commands fetch the premium flags again
-        assert portal.call(bw_serve.archive_listed) is False, "bw lists the archive"
+        assert portal.call(bw_serve.list_archived) == [], "bw lists the archive"
         saved = client.get("/api/templates").json()
         assert saved["toolNoteId"] == note_id
         assert saved["templates"] == [*earlier, template]

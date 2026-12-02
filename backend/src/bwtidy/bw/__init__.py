@@ -3,7 +3,7 @@
 It knows nothing of bwtidy's vocabulary.
 """
 
-from bwtidy.bw.client import BwClient, BwError, BwUnavailable
+from bwtidy.bw.client import BwClient, BwError, BwNotFound, BwUnavailable
 from bwtidy.bw.login import (
     BwLogin,
     BwLoginState,
@@ -22,6 +22,7 @@ __all__ = [
     "BwError",
     "BwLogin",
     "BwLoginState",
+    "BwNotFound",
     "BwServeProcess",
     "BwUnavailable",
     "LoginRefused",

@@ -5,7 +5,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from bwtidy.bw import BwClient, BwError, BwUnavailable
+from bwtidy.bw import BwClient, BwError, BwNotFound, BwUnavailable
 from bwtidy.items.coordinates import Lookups
 from bwtidy.vault.own_writes import OwnWrites
 
@@ -101,10 +101,6 @@ class VaultCache:
         """The items the item listing leaves out: those in the trash and the archived ones."""
         return [*self.trashed, *self.archived, *self.archived_trash]
 
-    def listed_archived(self) -> list[dict[str, Any]]:
-        """The archived items outside the trash that bw serve lists, as a backup sees them."""
-        return [i for i in self.archived if i.get("id") not in self.unlisted]
-
     def keep_unlisted(self, item: dict[str, Any]) -> None:
         """Hold an archived item the archived listing lacks, now and after every load."""
         item_id = item.get("id")
@@ -113,23 +109,31 @@ class VaultCache:
         self.unlisted.add(item_id)
         self.archived = [*(i for i in self.archived if i.get("id") != item_id), item]
 
-    async def _unlisted_again(self) -> None:
+    async def _unlisted_again(self, before: dict[str, dict[str, Any]]) -> None:
         """Get every unlisted archived item again by id, as no listing brings it.
 
-        An item a listing holds now, one bw serve does not answer, or one that is no archived
-        item outside the trash any more is dropped from the unlisted ones.
+        An item a listing holds now, one bw serve does not know, or one that is no archived
+        item outside the trash any more is dropped from the unlisted ones. Any other error of
+        bw serve keeps the id and the copy of before, the item held before this load.
         """
         listed = {i.get("id") for i in [*self.items, *self.archived, *self.archived_trash]}
         for item_id in sorted(self.unlisted):
-            item = None
-            if item_id not in listed:
-                try:
-                    item = await self._client.get_item(item_id)
-                except BwUnavailable:
-                    raise
-                except BwError as error:
-                    log.warning("Could not get the unlisted archived item %s: %s", item_id, error)
-            if item is not None and _archived_outside_trash(item, item_id):
+            if item_id in listed:
+                self.unlisted.discard(item_id)
+                continue
+            try:
+                item = await self._client.get_item(item_id)
+            except BwNotFound:
+                self.unlisted.discard(item_id)
+                continue
+            except BwUnavailable:
+                raise
+            except BwError as error:
+                log.warning("Could not get the unlisted archived item %s: %s", item_id, error)
+                if item_id in before:
+                    self.archived.append(before[item_id])
+                continue
+            if _archived_outside_trash(item, item_id):
                 self.archived.append(item)
             else:
                 self.unlisted.discard(item_id)
@@ -149,9 +153,10 @@ class VaultCache:
         self.collections = await self._client.list_collections()
         self.organizations = await self._client.list_organizations()
         self.trashed = await self._client.list_trash()
+        before = {i["id"]: i for i in self.archived if i.get("id") in self.unlisted}
         self.archived = await self._client.list_archived()
         self.archived_trash = await self._client.list_archived(trash=True)
-        await self._unlisted_again()
+        await self._unlisted_again(before)
         self.trash_ids = {i["id"] for i in [*self.trashed, *self.archived_trash] if i.get("id")}
         self.loaded = True
         try:
