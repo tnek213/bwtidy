@@ -106,6 +106,40 @@ def test_a_bad_number_setting_stops_the_gateway_at_the_start_naming_it(
         GatewaySettings.from_env()
 
 
+@pytest.mark.parametrize(
+    ("entry", "reason"),
+    [
+        ("http://vaultwarden", "must be an https URL"),
+        ("https://vaultwarden/path", "without a path"),
+        ("https://bad_host!", "host name is not valid"),
+    ],
+)
+def test_an_allowed_server_it_cannot_take_stops_the_gateway_naming_the_entry(
+    monkeypatch: pytest.MonkeyPatch, entry: str, reason: str
+):
+    monkeypatch.setenv("BWTIDY_ALLOWED_SERVERS", f"https://vault.example.test, {entry} ")
+    with pytest.raises(SettingsError) as raised:
+        GatewaySettings.from_env()
+    message = str(raised.value)
+    assert message.startswith(f"BWTIDY_ALLOWED_SERVERS cannot take {entry!r}: ")
+    assert reason in message
+    assert "https URL of a host only" in message
+
+
+def test_the_allowed_servers_are_read_normalized_without_empty_entries(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setenv(
+        "BWTIDY_ALLOWED_SERVERS", " https://Vaultwarden:443/,, https://vault.example.test:8443 ,"
+    )
+    assert GatewaySettings.from_env().allowed_servers == {
+        "https://vaultwarden",
+        "https://vault.example.test:8443",
+    }
+    monkeypatch.delenv("BWTIDY_ALLOWED_SERVERS")
+    assert GatewaySettings.from_env().allowed_servers == frozenset()
+
+
 def test_a_port_above_65535_stops_the_gateway_at_the_start(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("BWTIDY_PORT", "65536")
     with pytest.raises(SettingsError, match="BWTIDY_PORT"):

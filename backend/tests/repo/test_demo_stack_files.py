@@ -1,4 +1,4 @@
-"""compose.demo.yaml and demo/Dockerfile keep the demo's promises (dev/demo.md).
+"""compose.demo.yaml and the demo's two Dockerfiles keep the demo's promises (dev/demo.md).
 
 The stack test (scripts/demo-stack test) proves them on running containers. These checks read
 the files alone, so a change that opens a route out of the stack, publishes a second port or
@@ -13,6 +13,7 @@ from bwtidy.gateway.settings import DEFAULT_UID_BASE
 ROOT = Path(__file__).resolve().parents[3]
 COMPOSE = (ROOT / "compose.demo.yaml").read_text()
 DEMO_DOCKERFILE = (ROOT / "demo" / "Dockerfile").read_text()
+EDGE_DOCKERFILE = (ROOT / "demo" / "edge" / "Dockerfile").read_text()
 DOCKERFILE = (ROOT / "Dockerfile").read_text()
 SERVICES = ["init", "vaultwarden", "controller", "demo", "edge"]
 
@@ -170,6 +171,29 @@ def test_both_dockerfiles_pin_the_same_syntax_and_uv():
         demo = re.search(pattern, DEMO_DOCKERFILE)
         assert normal and demo, pattern
         assert demo[0] == normal[0]
+    edge = re.search(r"# syntax=\S+", EDGE_DOCKERFILE)
+    normal = re.search(r"# syntax=\S+", DOCKERFILE)
+    assert edge and normal
+    assert edge[0] == normal[0]
+
+
+def test_the_edge_builds_its_files_in_with_their_own_modes_and_mounts_nothing():
+    edge = blocks(COMPOSE, "services")["edge"]
+    assert "    image: ${DEMO_EDGE_IMAGE:-bwtidy-demo-edge:local}\n" in edge
+    assert "      context: ${DEMO_BUILD_CONTEXT:-.}\n" in edge
+    assert "      dockerfile: demo/edge/Dockerfile\n" in edge
+    ## the edge's root has no CAP_DAC_OVERRIDE: a file mounted from a checkout made with umask
+    ## 077 would be unreadable to it
+    assert "volumes:" not in edge
+    assert "./demo" not in COMPOSE
+    assert re.search(r"^FROM nginx:[\w.-]+@sha256:[0-9a-f]{64}$", EDGE_DOCKERFILE, re.MULTILINE)
+    copies = [line for line in EDGE_DOCKERFILE.splitlines() if line.startswith("COPY")]
+    assert copies == [
+        "COPY --chmod=0644 demo/edge/default.conf.template"
+        " /etc/nginx/templates/default.conf.template",
+        "COPY --chmod=0755 demo/edge/15-trusted-proxies.sh"
+        " /docker-entrypoint.d/15-trusted-proxies.sh",
+    ]
 
 
 def test_the_normal_image_holds_no_demo_code():

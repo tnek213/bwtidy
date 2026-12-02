@@ -1,8 +1,8 @@
 """The demo stack of a worktree (compose.demo.yaml): its project, images, port and commands.
 
-A worktree has one demo stack, with a compose project and two images of its own (the normal
-image the demo is built on, and the demo image) and a public bridge, so the stacks of several
-worktrees never share a container, a volume, an image or a bridge.
+A worktree has one demo stack, with a compose project and three images of its own (the normal
+image the demo is built on, the demo image and the edge's image) and a public bridge, so the
+stacks of several worktrees never share a container, a volume, an image or a bridge.
 """
 
 import hashlib
@@ -17,12 +17,14 @@ from devlib.paths import ROOT
 
 COMPOSE_FILE = "compose.demo.yaml"
 DOCKERFILE = "demo/Dockerfile"
+EDGE_DOCKERFILE = "demo/edge/Dockerfile"
 ## the container port of the edge that compose.demo.yaml publishes
 EDGE = ("edge", "80")
 ## what compose.demo.yaml reads from the environment and the stack sets itself
 OWN = (
     "BWTIDY_IMAGE",
     "DEMO_IMAGE",
+    "DEMO_EDGE_IMAGE",
     "DEMO_BIND",
     "DEMO_PORT",
     "DEMO_BUILD_CONTEXT",
@@ -46,6 +48,11 @@ def base_image(root: Path = ROOT) -> str:
 
 def demo_image(root: Path = ROOT) -> str:
     return f"{project_name(root)}:local"
+
+
+def edge_image(root: Path = ROOT) -> str:
+    """nginx with the edge's config built in (demo/edge/Dockerfile)."""
+    return f"{project_name(root)}-edge:local"
 
 
 def public_bridge(root: Path = ROOT) -> str:
@@ -77,6 +84,7 @@ def environment(root: Path, port: int, environ: Mapping[str, str] = os.environ) 
     env = {name: value for name, value in environ.items() if name not in OWN}
     env["BWTIDY_IMAGE"] = base_image(root)
     env["DEMO_IMAGE"] = demo_image(root)
+    env["DEMO_EDGE_IMAGE"] = edge_image(root)
     env["DEMO_BIND"] = "127.0.0.1"
     env["DEMO_PORT"] = str(port)
     env["DEMO_PUBLIC_BRIDGE"] = public_bridge(root)
@@ -107,7 +115,7 @@ def url(port: int) -> str:
 
 
 def build_commands(root: Path = ROOT, commit: str = "") -> list[list[str]]:
-    """The two builds, in order: the normal image from this worktree, then the demo image on it."""
+    """The builds, in order: the normal image from this worktree, the demo image on it, the edge."""
     base = [
         "docker",
         "build",
@@ -131,7 +139,16 @@ def build_commands(root: Path = ROOT, commit: str = "") -> list[list[str]]:
         demo_image(root),
         str(root),
     ]
-    return [base, on_top]
+    edge = [
+        "docker",
+        "build",
+        "--file",
+        str(root / EDGE_DOCKERFILE),
+        "--tag",
+        edge_image(root),
+        str(root),
+    ]
+    return [base, on_top, edge]
 
 
 def up(root: Path = ROOT, build: bool = True) -> int:
@@ -148,9 +165,9 @@ def up(root: Path = ROOT, build: bool = True) -> int:
 
 
 def down(root: Path = ROOT) -> None:
-    """Stop the stack, remove its volumes (the ledger too) and its two images."""
+    """Stop the stack, remove its volumes (the ledger too) and its three images."""
     env = environment(root, 0)
     command = compose(root, "down", "--volumes", "--remove-orphans")
     subprocess.run(command, cwd=root, env=env, check=True)
-    images = [demo_image(root), base_image(root)]
+    images = [demo_image(root), base_image(root), edge_image(root)]
     subprocess.run(["docker", "image", "rm", "--force", *images], capture_output=True, check=False)
