@@ -11,7 +11,7 @@ import pytest
 from bwtidy.stats import db
 
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)
-TABLES = ["capacity", "daily", "errors", "events", "settings"]
+TABLES = ["capacity", "daily", "demo_views", "errors", "events", "settings"]
 
 
 def tables(conn: sqlite3.Connection) -> list[str]:
@@ -27,10 +27,10 @@ def sample(at: datetime) -> db.Sample:
     return db.Sample(db.stamp(at), 1, 8, 0, None)
 
 
-def test_a_new_file_gets_step_one_and_version_one(tmp_path: Path):
+def test_a_new_file_gets_the_current_schema(tmp_path: Path):
     path = tmp_path / "stats.db"
     conn = db.open_stats(path)
-    assert db.user_version(conn) == 1 == len(db.MIGRATIONS)
+    assert db.user_version(conn) == 2 == len(db.MIGRATIONS)
     assert tables(conn) == TABLES
     assert conn.execute("PRAGMA journal_mode").fetchone() == ("wal",)
     assert len(db.salt(conn)) == 32
@@ -39,30 +39,29 @@ def test_a_new_file_gets_step_one_and_version_one(tmp_path: Path):
     assert path.stat().st_uid == os.geteuid()
 
 
-def test_a_file_at_version_one_is_left_alone(tmp_path: Path):
+def test_a_file_at_the_current_version_is_left_alone(tmp_path: Path):
     path = tmp_path / "stats.db"
     conn = db.open_stats(path)
     salt = db.salt(conn)
     db.write(conn, [event(NOW)], [], [])
     conn.close()
     again = db.open_stats(path)
-    assert db.user_version(again) == 1
+    assert db.user_version(again) == 2
     assert db.salt(again) == salt
     assert again.execute("SELECT count(*) FROM events").fetchone() == (1,)
 
 
 def test_a_new_step_migrates_a_file_at_version_one(tmp_path: Path):
     path = tmp_path / "stats.db"
-    conn = db.open_stats(path)
+    conn = db.open_stats(path, db.MIGRATIONS[:1])
+    salt = db.salt(conn)
     db.write(conn, [event(NOW)], [], [])
     conn.close()
-    step_two = ("ALTER TABLE events ADD COLUMN region TEXT", "CREATE TABLE notes (text TEXT)")
-    migrated = db.open_stats(path, [*db.MIGRATIONS, step_two])
+    migrated = db.open_stats(path)
     assert db.user_version(migrated) == 2
-    assert "notes" in tables(migrated)
-    assert migrated.execute("SELECT operation, region FROM events").fetchall() == [
-        ("GET /api/grid", None)
-    ]
+    assert db.salt(migrated) == salt
+    assert migrated.execute("SELECT * FROM demo_views").fetchall() == []
+    assert migrated.execute("SELECT operation FROM events").fetchall() == [("GET /api/grid",)]
 
 
 def test_a_failing_step_leaves_the_version_before_it(tmp_path: Path):
@@ -72,7 +71,7 @@ def test_a_failing_step_leaves_the_version_before_it(tmp_path: Path):
     with pytest.raises(sqlite3.OperationalError):
         db.open_stats(path, [*db.MIGRATIONS, broken])
     conn = db.open_stats(path)
-    assert db.user_version(conn) == 1
+    assert db.user_version(conn) == 2
     assert "fine" not in tables(conn)
 
 
@@ -83,7 +82,7 @@ def test_a_newer_file_fails_the_open_and_stays_unchanged(tmp_path: Path):
         conn.execute("PRAGMA user_version = 7")
     path.chmod(0o644)
     before = path.read_bytes()
-    with pytest.raises(db.StatsError, match=f"{path} is at version 7, .* up to 1"):
+    with pytest.raises(db.StatsError, match=f"{path} is at version 7, .* up to 2"):
         db.open_stats(path)
     assert path.read_bytes() == before
     assert path.stat().st_mode & 0o777 == 0o644

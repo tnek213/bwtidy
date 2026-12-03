@@ -697,7 +697,7 @@ sees the requests of every account and the workers' cap.
 variables. Nothing leaves the machine because bwtidy never sends the stats
 anywhere.
 
-Only what comes from the code is kept. That is the route templates and the
+Worker events and errors keep the route templates and the
 MCP tool and method names as well as the exception types and code locations.
 Nothing that a person typed or a vault holds is kept, and none of these is
 ever in the file:
@@ -763,6 +763,10 @@ A unit test sends markers in all of these and finds none in the file.
   wrapper's own numbers as JSON in the sample's `extra`. A wrapper that counts
   sessions gives the sessions started since the last sample as `sessions`.
   The summary adds them up.
+- The demo adds one view for each `GET /demo` that renders its start page.
+  The `demo_views` table holds only the UTC day and its count. No address or
+  other information about the viewer is stored. The counts stay separate
+  from operation events and are kept for good.
 - A request only notes itself in RAM. At most every 5 seconds the notes
   become rows, written in one transaction in a thread. A write that fails
   drops its rows and logs one line until a write succeeds again. That line
@@ -821,6 +825,7 @@ A unit test sends markers in all of these and finds none in the file.
   steps is that the rolled-up days and the errors are kept for good. So a
   release that keeps a new number migrates the file instead of starting it
   over. The next step is one more tuple in the list.
+- Version 2 adds the `demo_views` table (see Usage stats).
 
 ## Session and access
 

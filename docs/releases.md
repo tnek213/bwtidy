@@ -17,6 +17,10 @@ Changes on main that are not yet in a versioned Docker image.
 
 ### Other changes
 
+- See weekly start page views and demos started in the demo's Extra usage
+  section. The demo stores only daily counts of start page views
+  ([#242](https://github.com/tnek213/bwtidy/pull/242))
+
 - Read the demo's full usage chart legend and plain names for its web UI
   operations. The usage stats count MCP tool calls refused while MCP is off as
   failed
