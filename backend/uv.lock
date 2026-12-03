@@ -95,7 +95,7 @@ requires-dist = [
     { name = "httpx2", specifier = ">=2.16,<3" },
     { name = "mcp", specifier = ">=2.3.0,<3" },
     { name = "pyrage", specifier = ">=1.4.0,<2" },
-    { name = "uvicorn", specifier = ">=0.54,<0.56" },
+    { name = "uvicorn", specifier = ">=0.55,<0.56" },
 ]
 
 [package.metadata.requires-dev]

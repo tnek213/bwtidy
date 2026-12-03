@@ -13,7 +13,7 @@ dependencies = [
     "httpx2>=2.16,<3",
     "mcp>=2.3.0,<3",
     "pyrage>=1.4.0,<2",
-    "uvicorn>=0.54,<0.56",
+    "uvicorn>=0.55,<0.56",
 ]
 
 [project.scripts]
