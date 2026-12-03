@@ -240,6 +240,10 @@ The Types page has two tabs, Templates and Datatypes. A save closes the
 editor at once and the list shows a Saving chip until it is written. A
 refused save opens the editor again with the reason.
 
+Above the tabs a note says when the bwtidy note is archived and your account
+has no premium. The next save then takes the note out of the archive (see
+[The bwtidy note](../explanation/tool-note.md#how-bwtidy-writes-it)).
+
 ### Templates
 
 A template says which fields an item of a kind should have. An item matches
@@ -484,6 +488,9 @@ About bwtidy opens the About page. It shows the version and the license with
 a link to the source code. Another link leads to the Works for me discussion
 on GitHub. The page also thanks the projects bwtidy is built on and lists
 their packages with their licenses.
+
+bwtidy is licensed under version 3 of the GNU Affero General Public License,
+or (at your option) any later version.
 
 If bwtidy works for you, a thumbs up in Works for me helps others decide. A
 comment helps even more. Name your bwtidy version and whether you use

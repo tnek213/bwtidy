@@ -30,6 +30,8 @@ WORKER_GONE = "The account's worker does not answer"
 ## where the gateway keeps the account directories unless BWTIDY_ACCOUNTS_DIR names another
 ACCOUNTS_DIR = "/data/accounts"
 
+MCP_DISABLED_TEXT = "bwtidy MCP is disabled. A logged in user must enable it in the web UI."
+
 ## the usage stats (docs/spec.md, Usage stats): the file in the parent of the accounts
 ## directory, the variable the gateway sets for a worker it starts with stats on, the worker's
 ## path (never proxied) that lists its route templates and tool names, and the header of a

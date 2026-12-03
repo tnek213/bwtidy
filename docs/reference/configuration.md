@@ -151,7 +151,8 @@ What the file keeps comes only from bwtidy's code:
   UI or MCP) and the route it took (such as `PUT /api/items/{item_id}`
   without the item's id). An MCP request has the tool or method it called in
   place of the route but never its arguments. Whether it succeeded is kept
-  too, with its status and how long it took.
+  too, with its status and how long it took. Tool calls refused because MCP
+  is off count as failed.
 - An error the worker did not expect is kept as its type and the places in
   bwtidy's code where it happened. Its message is never kept.
 - A sample every minute holds how many accounts are open and how many may be

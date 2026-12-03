@@ -9,7 +9,9 @@ from typing import Annotated
 
 from pydantic import Field
 
-DISABLED = "bwtidy MCP is disabled. A logged in user must enable it in the web UI."
+from bwtidy.protocol import MCP_DISABLED_TEXT
+
+DISABLED = MCP_DISABLED_TEXT
 
 INSTRUCTIONS = """\
 bwtidy shows the user's Bitwarden vault without its secret values and takes proposals for

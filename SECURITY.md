@@ -11,6 +11,24 @@ answered when there is time.
 
 Only the newest release and the `main` branch.
 
+## Automated security checks
+
+- CodeQL scans Python and JavaScript or TypeScript code as well as GitHub
+  Actions workflows. It runs weekly and on pull requests.
+- Dependabot proposes weekly version updates for uv and npm as well as Docker
+  images in Dockerfiles and Compose files. It also updates GitHub Actions and
+  opens security updates for vulnerable dependencies.
+- GitHub secret scanning looks for exposed credentials. Push protection blocks
+  pushes that contain supported secrets.
+- Docker Scout scans the latest published image daily and sends findings with
+  available fixes to GitHub code scanning.
+- Each published image includes signed build provenance and a software bill of
+  materials (SBOM). They identify the source commit and the image components.
+- GitHub Actions workflows pin external actions to commit SHAs so an upstream
+  tag change cannot alter the code they run.
+- GitHub's rules for `main` require a pull request and a passing `ci` check as
+  well as signed commits.
+
 ## The Bitwarden CLI
 
 The image runs the open source build of the Bitwarden CLI, built from

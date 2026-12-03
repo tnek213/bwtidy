@@ -35,8 +35,9 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
         /src/demo \
     && /app/backend/.venv/bin/python -c "import bwtidy_demo.gateway, bwtidy_demo.controller, bwtidy_demo.init"
 
-## the vault every visitor gets, imported by the controller
-COPY dev/fixture-personal.json /app/demo/fixture-personal.json
+## the vault every visitor gets, imported by the controller as its own user. The mode is set here,
+## as a checkout made with umask 077 leaves the file 0600.
+COPY --chmod=0644 dev/fixture-personal.json /app/demo/fixture-personal.json
 
 ## the controller's own user (dev/demo.md, Controller): fixed ids that init gives the secrets'
 ## group and the ledger to (bwtidy_demo.init), below bwtidy's accounts (BWTIDY_UID_BASE, 70000)

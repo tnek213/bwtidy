@@ -1,6 +1,7 @@
 """The gateway's settings from environment variables, read once at startup."""
 
 import os
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,6 +29,8 @@ RUN_DIR = ".run"
 DEFAULT_UID_BASE = 70000
 ## how long the gateway waits for a started worker's /api/health before it kills it
 DEFAULT_START_TIMEOUT = 60.0
+## the user info of a URL, also in an entry urlsplit cannot parse, kept out of every message
+USER_INFO_RE = re.compile(r"^([^/?#]*//)?[^/?#]*@")
 ## new accounts waiting for their first login, and workers running or starting (docs/spec.md,
 ## Gateway): anyone who reaches the gateway can create an account without credentials
 DEFAULT_MAX_PENDING = 2
@@ -64,9 +67,11 @@ def allowed_servers_from_env() -> frozenset[str]:
             continue
         try:
             servers.add(normalize_server(entry)[0])
-        except AccountError as error:
+        except (AccountError, ValueError) as error:
+            reason = error if isinstance(error, AccountError) else "It is not a valid URL."
+            shown = USER_INFO_RE.sub(r"\1***@", entry.strip())
             raise SettingsError(
-                f"BWTIDY_ALLOWED_SERVERS cannot take {entry.strip()!r}: {error}"
+                f"BWTIDY_ALLOWED_SERVERS cannot take {shown!r}: {reason}"
                 " Each entry is the https URL of a host only."
             ) from None
     return frozenset(servers)

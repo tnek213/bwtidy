@@ -105,7 +105,9 @@ dialog that says what happens to each one. A restore is a write like any
 other. It gets a backup and a row of its own, so you can undo it in turn.
 An item deleted for good after the backup comes back as a new item without
 its passkeys and password history. An item you archived after the backup
-stays archived. [The web UI](../reference/ui.md#change-log)
+stays archived. Without premium Bitwarden cannot keep an item archived when it
+is written. The restore of an archived item is then refused until you take it
+out of the archive. [The web UI](../reference/ui.md#change-log)
 says what Restore does on each kind of row.
 
 ## When a write fails

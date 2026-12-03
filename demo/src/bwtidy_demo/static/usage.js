@@ -72,7 +72,14 @@
         }),
       ],
       series: [
-        { label: "Hour (UTC)" },
+        {
+          label: "Hour (UTC)",
+          value: function (u, v) {
+            return v == null
+              ? ""
+              : new Date(v * 1000).toISOString().slice(0, 16).replace("T", " ");
+          },
+        },
         { label: "Active sessions", stroke: color("--chart-active"), width: 2 },
         { label: "Capacity", stroke: muted, width: 1.5, dash: [6, 4] },
         {

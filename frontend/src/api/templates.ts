@@ -33,6 +33,8 @@ export interface TemplatesDoc {
   toolNoteName?: string
   // The name the tool note should have: bwtidy, or a name the user kept with Keep this name.
   toolNoteExpectedName?: string
+  // True while the note is archived on an account without premium: the next save takes it out of the archive.
+  toolNoteLeavesArchive?: boolean
   // The templates of a save the auto-commit has not written yet.
   saving?: boolean
   // Each coordinate whose datatype is unknown or broken, which counts as none.
