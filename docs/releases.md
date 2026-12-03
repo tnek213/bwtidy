@@ -21,6 +21,9 @@ Changes on main that are not yet in a versioned Docker image.
   operations. The usage stats count MCP tool calls refused while MCP is off as
   failed
   ([#309](https://github.com/tnek213/bwtidy/pull/309))
+- Modify and share bwtidy under the AGPL version 3 or (at your option) any
+  later version. The About page and the image label now say so
+  ([#308](https://github.com/tnek213/bwtidy/pull/308))
 - See on the Types page when a save is about to take the archived bwtidy note
   out of the archive, as Bitwarden does for an account without premium, and
   keep the backups in step with it
