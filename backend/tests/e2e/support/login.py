@@ -3,8 +3,11 @@
 The account form, the unlock, the Bitwarden web login and the log out.
 """
 
-from playwright.sync_api import Locator, Page, expect
+import os
 
+from playwright.sync_api import BrowserContext, Locator, Page, expect
+
+from bwtidy.protocol import CONSENT_ACCEPTED, CONSENT_COOKIE
 from support.pages import UNLOCK_TIMEOUT
 
 ## dev credentials from dev/README.md, never used anywhere else
@@ -13,6 +16,20 @@ EMAIL = "dev@bwtidy.test"
 SERVER = "https://vaultwarden"
 ## the second account of the dev stack, its vault empty but for the tool note
 RESTORE_EMAIL = "restore@bwtidy.test"
+
+
+def seed_consent(context: BrowserContext, base_url: str) -> None:
+    if os.environ.get("BWTIDY_COOKIE_NOTICE", "1").strip() != "0":
+        context.add_cookies(
+            [
+                {
+                    "name": CONSENT_COOKIE,
+                    "value": CONSENT_ACCEPTED,
+                    "url": base_url,
+                    "sameSite": "Lax",
+                }
+            ]
+        )
 
 
 def open_account(page: Page, email: str = EMAIL, server: str = SERVER) -> None:

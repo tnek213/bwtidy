@@ -1,5 +1,6 @@
 """The name cell shows the type and the template while their columns are out of view."""
 
+import re
 import time
 from collections.abc import Iterator
 from typing import Any
@@ -77,7 +78,7 @@ def test_hidden_type_and_template_show_after_the_name(suffix_page: Page):
     expect(name.locator("[data-suffix='template']")).to_have_text("E2E suffix")
     icon = name.get_by_role("img", name="Login")
     point_at(page, icon)
-    expect(page.get_by_role("tooltip")).to_have_text("Login")
+    expect(page.get_by_role("tooltip").filter(has_text=re.compile(r"^Login$"))).to_be_visible()
     ## the name cell's own tooltip stays away while the pointer is on the icon
     page.wait_for_timeout(TOOLTIP_WAIT)
     expect(shown_tooltip(page)).to_have_count(0)

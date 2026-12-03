@@ -11,6 +11,9 @@ this page names an item, pick a similar one of your own.
 
 ## Log in
 
+If you see the [cookie notice](../reference/configuration.md#cookie-notice),
+click Accept to continue to the account form.
+
 Enter your Bitwarden server and email, then click Continue.
 
 ![The account form with the server and email filled in and Continue outlined](../images/tutorial-account-form.png)

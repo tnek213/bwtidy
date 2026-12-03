@@ -423,7 +423,7 @@ account directory. So `ROOT` can be any mount apart from the account data.
   ...}` from the gateway and never from a worker.
 - `GET /gateway/account` answers what the page needs before a worker runs,
   for the browser's routing cookie. The answer is `{account: {server, email},
-  running, exists, pending, loggedIn, firstRun}`.
+  running, exists, pending, loggedIn, firstRun, cookieNotice, secureCookies}`.
     - `running` says that the account's worker runs and its `/api/health`
       answers 200.
     - `exists` says that the account directory exists, and `pending` that it
@@ -435,8 +435,10 @@ account directory. So `ROOT` can be any mount apart from the account data.
       and no `.pending`. The SQLite file must be a regular file and not itself
       a symlink, and only its existence counts. `firstRun` is the same for
       every browser (see The account form).
-    - Without a routing cookie `account` is null and the rest is false, apart
-      from `firstRun`. `account` stays after the worker exited.
+    - `cookieNotice` is true unless `BWTIDY_COOKIE_NOTICE=0`. `secureCookies`
+      follows `BWTIDY_SECURE_COOKIES`. Both values apply to every browser.
+    - Without a routing cookie `account` is null and the flags about its
+      worker and directory are false. `account` stays after the worker exited.
 - `POST /gateway/account {server, email, create}` validates and sets the
   routing cookie and answers like the `GET`. It starts no worker and makes no
   directory. A missing directory answers 404 `{"exists": false}` unless
@@ -449,6 +451,19 @@ account directory. So `ROOT` can be any mount apart from the account data.
   still has `.pending` is stopped (SIGTERM). The answer then waits until the
   worker exited and its directory is gone. So the account form can offer to
   create the account again at once.
+
+### Browser consent
+
+The [cookie notice](reference/configuration.md#cookie-notice) applies before
+the page opens an account or writes to browser storage. The form and the
+app bar both wait for consent. Accept sets `bwtidy_consent=accepted` with
+Path=/ and SameSite=Lax for one year. It is Secure when
+`BWTIDY_SECURE_COOKIES=1`. The demo sets the same cookie on acceptance.
+
+With the notice on, `POST /gateway/account` and `DELETE /gateway/account`
+answer 403 with `Accept cookies to continue.` unless the request has that
+cookie. A request to a worker using a routing cookie gets the same refusal
+before it reaches the worker. Requests using MCP tokens are unaffected.
 
 ### Workers
 

@@ -1,4 +1,4 @@
-import { Box, Button, CircularProgress, Stack, Typography } from '@mui/material'
+import { Alert, Box, Button, CircularProgress, Container, Paper, Stack, Typography } from '@mui/material'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import AboutPage from './about/AboutPage.tsx'
@@ -12,9 +12,10 @@ import ChangeLogPage from './changelog/ChangeLogPage.tsx'
 import GridPage from './grid/GridPage.tsx'
 import AutoCommitProvider from './commit/AutoCommitProvider.tsx'
 import QueuePage from './queue/QueuePage.tsx'
-import { type Account, useAccount } from './api/account.ts'
+import { type Account, type AccountState, useAccount } from './api/account.ts'
 import AccountPage from './session/AccountPage.tsx'
 import BwLoginPage from './session/BwLoginPage.tsx'
+import CookieNotice from './session/CookieNotice.tsx'
 import LoginPage from './session/LoginPage.tsx'
 import { sessionQueryKey, useSession } from './api/session.ts'
 import { useHeartbeat } from './session/useHeartbeat.ts'
@@ -125,31 +126,48 @@ function SessionApp({ account }: { account: Account | null }) {
   )
 }
 
-export default function App() {
-  const account = useAccount()
+function AccountApp({ account }: { account: Exclude<AccountState, { kind: 'consent' }> }) {
   useLockedHandler()
   useOtherTabs()
 
-  if (account.isPending || account.data?.kind === 'busy') {
+  switch (account.kind) {
+    case 'busy':
+      return <Loading />
+    case 'none':
+      return (
+        <Box component="main">
+          <AccountPage error={account.error} notice={<FirstRunNotice />} />
+        </Box>
+      )
+    case 'ready':
+      return <SessionApp account={account.account} />
+    case 'single':
+      return <SessionApp account={null} />
+  }
+}
+
+export default function App() {
+  const account = useAccount()
+  if (account.isPending || (account.isFetching && account.data?.kind === 'consent')) {
     return <Loading />
   }
   if (account.isError) {
     return (
-      <Box component="main">
-        <AccountPage error="Could not reach bwtidy, try again" notice={<FirstRunNotice />} />
-      </Box>
+      <Container component="main" maxWidth="xs">
+        <Paper sx={{ mt: 12, p: 4 }}>
+          <Typography variant="h4" component="h1" gutterBottom>
+            bwtidy
+          </Typography>
+          <Alert severity="error">Could not reach bwtidy</Alert>
+          <Button variant="contained" sx={{ mt: 2 }} onClick={() => void account.refetch()}>
+            Try again
+          </Button>
+        </Paper>
+      </Container>
     )
   }
-  switch (account.data.kind) {
-    case 'none':
-      return (
-        <Box component="main">
-          <AccountPage error={account.data.error} notice={<FirstRunNotice />} />
-        </Box>
-      )
-    case 'ready':
-      return <SessionApp account={account.data.account} />
-    default:
-      return <SessionApp account={null} />
+  if (account.data.kind === 'consent') {
+    return <CookieNotice secure={account.data.secure} onAccept={() => void account.refetch()} />
   }
+  return <AccountApp account={account.data} />
 }

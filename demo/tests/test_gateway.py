@@ -16,7 +16,12 @@ import pytest
 from bwtidy.config import SettingsError
 from bwtidy.gateway import workers as workers_module
 from bwtidy.gateway.settings import GatewaySettings
-from bwtidy.protocol import ACCOUNT_COOKIE, SESSION_COOKIE
+from bwtidy.protocol import (
+    ACCOUNT_COOKIE,
+    CONSENT_ACCEPTED,
+    CONSENT_COOKIE,
+    SESSION_COOKIE,
+)
 from fastapi.testclient import TestClient
 
 from bwtidy_demo import gateway as demo_gateway
@@ -262,6 +267,7 @@ def gateway_settings(tmp_path: Path, **extra: Any) -> GatewaySettings:
         "accounts_dir": tmp_path / "a",
         "allowed_servers": frozenset({SERVER}),
         "switch_uid": False,
+        "cookie_notice": False,
         "worker_bin": worker,
         "start_timeout": 15.0,
         "static_dir": static,
@@ -442,6 +448,68 @@ def test_the_start_page_has_one_button_and_no_field(env: Env):
     assert "Never enter your own details" in page
     assert "after 45 minutes at most" in page
     assert all(note not in page for note in NOTES.values())
+
+
+@pytest.mark.parametrize("secure", [False, True])
+def test_the_demo_asks_before_storing_anything(tmp_path: Path, secure: bool):
+    with open_env(tmp_path, cookie_notice=True, secure_cookies=secure) as env:
+        page = env.request("GET", "/demo")
+        assert page.status_code == 200
+        assert "<script" not in page.text
+        assert 'method="post" action="/demo/consent"' in page.text
+        assert 'formmethod="get" formaction="/demo" name="note" value="declined"' in page.text
+        assert "Accept</button>" in page.text
+        assert "Decline" in page.text
+        assert "Start demo" not in page.text
+        assert set_cookies(page) == {}
+
+        declined = env.request("GET", "/demo?note=declined")
+        assert declined.status_code == 200
+        assert "bwtidy cannot log you in without cookies." in declined.text
+        assert '<a href="/demo">Change answer</a>' in declined.text
+        assert "Start demo" not in declined.text
+        assert set_cookies(declined) == {}
+        for method, path in (
+            ("POST", "/demo/start"),
+            ("POST", "/demo/end"),
+            ("DELETE", "/gateway/account"),
+        ):
+            refused = env.request(method, path)
+            assert refused.status_code == 403
+            assert refused.text == "Accept cookies to continue."
+            assert set_cookies(refused) == {}
+        cross_site = env.request("POST", "/demo/consent", headers={"Sec-Fetch-Site": "cross-site"})
+        assert cross_site.status_code == 403
+        assert set_cookies(cross_site) == {}
+        assert env.controller.taken == []
+
+        accepted = env.request("POST", "/demo/consent")
+        assert accepted.status_code == 303
+        assert accepted.headers["location"] == "/demo"
+        assert set(accepted.cookies) == {CONSENT_COOKIE}
+        assert accepted.cookies[CONSENT_COOKIE] == CONSENT_ACCEPTED
+        [header] = set_cookies(accepted).values()
+        assert "max-age=31536000" in header
+        assert "samesite=lax" in header
+        assert "path=/" in header
+        assert ("; secure" in header) is secure
+        assert "httponly" not in header
+        assert env.controller.taken == []
+
+        consent = {CONSENT_COOKIE: CONSENT_ACCEPTED}
+        page = env.request("GET", "/demo", consent)
+        assert '<form method="post" action="/demo/start">' in page.text
+        assert "Start demo" in page.text
+        started = env.request("POST", "/demo/start", consent)
+        assert started.status_code == 303
+        assert started.headers["location"] == "/"
+        assert set(started.cookies) == {ACCOUNT_COOKIE, SESSION_COOKIE}
+        assert len(env.controller.taken) == 1
+        cookies = {**consent, **dict(started.cookies)}
+        assert env.request("GET", "/", cookies).status_code == 200
+        state = env.request("GET", "/gateway/account", cookies)
+        assert state.json()["cookieNotice"] is True
+        assert env.request("GET", "/api/session", cookies).status_code == 200
 
 
 def test_a_note_comes_from_its_fixed_text_only(env: Env):

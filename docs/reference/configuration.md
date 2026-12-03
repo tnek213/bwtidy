@@ -59,6 +59,7 @@ and starts one worker for each open account (see
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `BWTIDY_SECURE_COOKIES` | `0` | `1` when the page is served over https, so the cookies are marked Secure. |
+| `BWTIDY_COOKIE_NOTICE` | `1` | `0` turns off the [cookie notice](#cookie-notice). |
 | `BWTIDY_MCP_HOSTS` | | Host names (comma separated) that `/mcp` accepts besides 127.0.0.1, localhost and ::1. Set it behind a reverse proxy. |
 | `BWTIDY_BW_BIN` | | Absolute path in the container of a Bitwarden CLI of your own. Empty means the image's `bw`. See [Run your own Bitwarden CLI](../explanation/bw-cli.md#run-your-own-bitwarden-cli). |
 | `BWTIDY_ALLOWED_SERVERS` | | Servers (comma separated URLs) that skip the check for a public address, like a Vaultwarden on your own network. Each is the https URL of a host only (a port may follow, no path), as the account form takes it. |
@@ -136,6 +137,16 @@ Only the environment of that one `bw` process holds it.
 
 The developer guide lists the variables of the dev stack in
 `dev/dev-vault.md` of the repository.
+
+## Cookie notice
+
+bwtidy asks before it stores cookies or saves choices in your browser.
+**Accept** allows you to log in and saves your answer for one year.
+**Decline** stops the login and stores nothing. Click **Change answer** to
+see the choice again.
+
+Set `BWTIDY_COOKIE_NOTICE=0` in `.env` to skip this step. bwtidy then uses
+its login cookies and remembers your choices without asking.
 
 ## Usage stats
 

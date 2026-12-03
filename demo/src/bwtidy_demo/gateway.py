@@ -49,7 +49,14 @@ from bwtidy.gateway.app import REQUEST_DRAIN, Gateway, create_gateway_app
 from bwtidy.gateway.settings import GatewaySettings
 from bwtidy.gateway.workers import Worker, WorkerStartError
 from bwtidy.logs import setup_logging, uvicorn_log_config
-from bwtidy.protocol import ACCOUNT_COOKIE, LOGIN_HEADER, SESSION_COOKIE
+from bwtidy.protocol import (
+    ACCOUNT_COOKIE,
+    CONSENT_ACCEPTED,
+    CONSENT_COOKIE,
+    CONSENT_REQUIRED,
+    LOGIN_HEADER,
+    SESSION_COOKIE,
+)
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import (
     HTMLResponse,
@@ -71,6 +78,8 @@ STATS_PATH = "/demo/stats.json"
 STATIC_PATH = "/demo/static"
 START_PATH = "/demo/start"
 END_PATH = "/demo/end"
+CONSENT_PATH = "/demo/consent"
+CONSENT_MAX_AGE = 365 * 24 * 60 * 60
 ACCOUNT_PATH = "/gateway/account"
 MCP_TOKEN_PATH = "/api/mcp/token"
 ## a demo ends after this many seconds, whatever its activity (DEMO_SESSION_MAX)
@@ -559,6 +568,8 @@ class Demo:
     async def start(self, request: Request) -> Response:
         if request.headers.get("sec-fetch-site", "none") not in SAME_SITE:
             return PlainTextResponse(CROSS_SITE, 403)
+        if self.gateway.needs_consent(request):
+            return PlainTextResponse(CONSENT_REQUIRED, 403)
         await self.end(request.cookies.get(ACCOUNT_COOKIE))
         began = time.monotonic()
         try:
@@ -606,7 +617,10 @@ class Demo:
             )
         return response
 
-    def ended(self, response: Response) -> Response:
+    async def end_request(self, request: Request, response: Response) -> Response:
+        if self.gateway.needs_consent(request):
+            return PlainTextResponse(CONSENT_REQUIRED, 403)
+        await self.end(request.cookies.get(ACCOUNT_COOKIE))
         for name in (ACCOUNT_COOKIE, SESSION_COOKIE):
             response.delete_cookie(
                 name, httponly=True, samesite="strict", path="/", secure=self.secure
@@ -670,8 +684,14 @@ class Demo:
         router = APIRouter()
 
         @router.get(START_PAGE, include_in_schema=False)
-        async def start_page(note: str | None = None) -> Response:
+        async def start_page(request: Request, note: str | None = None) -> Response:
             text = NOTES.get(note or "")
+            if not self.gateway.needs_consent(request):
+                action = template("start_button.html")
+            elif note == "declined":
+                action = template("consent_declined.html")
+            else:
+                action = template("consent_form.html")
             head, usage = await self.usage_section()
             page = HTMLResponse(
                 self.start_page.substitute(
@@ -680,6 +700,7 @@ class Demo:
                     total=duration(self.settings.session_max),
                     head=head,
                     usage=usage,
+                    action=action,
                 ),
                 headers={"Cache-Control": "no-store"},
             )
@@ -706,19 +727,36 @@ class Demo:
                 data, media_type=kind, headers={"Cache-Control": "public, max-age=3600"}
             )
 
+        @router.post(CONSENT_PATH, include_in_schema=False)
+        def consent(request: Request) -> Response:
+            if request.headers.get("sec-fetch-site", "none") not in SAME_SITE:
+                return PlainTextResponse(CROSS_SITE, 403)
+            response = RedirectResponse(START_PAGE, status_code=303)
+            if self.gateway.needs_consent(request):
+                response.set_cookie(
+                    CONSENT_COOKIE,
+                    CONSENT_ACCEPTED,
+                    max_age=CONSENT_MAX_AGE,
+                    samesite="lax",
+                    secure=self.secure,
+                )
+            return response
+
         @router.post(START_PATH, include_in_schema=False)
         async def start(request: Request) -> Response:
             return await self.start(request)
 
         @router.post(END_PATH, include_in_schema=False)
         async def end(request: Request) -> Response:
-            await self.end(request.cookies.get(ACCOUNT_COOKIE))
-            return self.ended(RedirectResponse(START_PAGE, status_code=303))
+            return await self.end_request(request, RedirectResponse(START_PAGE, status_code=303))
 
         @router.get("/", include_in_schema=False)
         @router.get("/index.html", include_in_schema=False)
         def index(request: Request) -> Response:
-            if self.gateway.route(request.cookies.get(ACCOUNT_COOKIE)) is None:
+            if (
+                self.gateway.needs_consent(request)
+                or self.gateway.route(request.cookies.get(ACCOUNT_COOKIE)) is None
+            ):
                 return RedirectResponse(START_PAGE, status_code=303)
             return HTMLResponse(self.page, headers={"Cache-Control": "no-store"})
 
@@ -747,8 +785,8 @@ class DemoMiddleware:
             log.info("Refused %s %r", method, path[:200])
             await PlainTextResponse(REFUSED, 403)(scope, receive, send)
         elif method == "DELETE" and path == ACCOUNT_PATH:
-            await self.demo.end(Request(scope).cookies.get(ACCOUNT_COOKIE))
-            await self.demo.ended(Response(status_code=204))(scope, receive, send)
+            response = await self.demo.end_request(Request(scope), Response(status_code=204))
+            await response(scope, receive, send)
         elif method == "POST" and path == MCP_TOKEN_PATH:
             try:
                 body = await read_body(receive, TOKEN_BODY_LIMIT)

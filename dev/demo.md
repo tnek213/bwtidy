@@ -80,12 +80,14 @@ anything but what it is meant to call.
    `bwtidy_demo/templates/start.html`), on the same origin as bwtidy: what the
    demo is, that the vault is deleted when the session ends (with the idle
    timeout and `DEMO_SESSION_MAX` in minutes), never to enter one's own
-   details, and one Start demo button. It has no input field. The button is a
-   plain HTML form that POSTs to `/demo/start`: both cookies are
-   SameSite=Strict, so the browser must get them in an answer to a same-site
-   navigation, never a cross-site one. A start whose `Sec-Fetch-Site` is
-   neither `same-origin` nor `none` answers 403 and takes no vault, so another
-   site cannot use up the pool.
+   details. The first visit shows Accept and Decline in a plain HTML form.
+   Accept posts to `/demo/consent` and redirects back with the same
+   `bwtidy_consent` cookie that bwtidy reads. Decline shows a message and a
+   link to change the answer. It stores nothing. With consent or with
+   `DEMO_COOKIE_NOTICE=0`, a plain HTML form offers Start demo and posts to
+   `/demo/start`. The two login cookies are SameSite=Strict, so they are set
+   on a same-site navigation. Both POSTs answer 403 for a cross-site
+   request. A start without consent also gets 403 when the notice is on.
 2. `POST /demo/start` first ends the demo of the browser's routing cookie,
    if it has a live one, as End demo does. It then asks the controller for a
    ready vault (`POST /take` with the controller token): its server
@@ -901,6 +903,7 @@ default. A `.env` beside the compose file or the environment changes it:
 | `DEMO_PUBLIC_BRIDGE`                                                     | `br-bwtidy-demo`                  | the bridge name of the network `public`, at most 15 characters (Limit the way out) |
 | `DEMO_HOST`                                                              | empty                             | the public host name, for MCP's host check (`BWTIDY_MCP_HOSTS`)                    |
 | `DEMO_SECURE_COOKIES`                                                    | empty                             | `1` behind HTTPS (`BWTIDY_SECURE_COOKIES`)                                         |
+| `DEMO_COOKIE_NOTICE`                                                     | `1`                               | `0` skips the demo's cookie notice (`BWTIDY_COOKIE_NOTICE`)                        |
 | `DEMO_POOL_READY`, `DEMO_MAX`                                            | 2, 6                              | the pool and the visitors at once                                                  |
 | `DEMO_MAX_PENDING`                                                       | 2                                 | starts in flight (`BWTIDY_MAX_PENDING`)                                            |
 | `DEMO_SESSION_IDLE`, `DEMO_SESSION_MAX`                                  | 900, 2700                         | seconds, the idle end and the hard maximum                                         |

@@ -204,6 +204,7 @@ def settings(tmp_path: Path, **extra: Any) -> GatewaySettings:
         "accounts_dir": tmp_path / "a",
         "allowed_servers": frozenset({ALLOWED}),
         "switch_uid": False,
+        "cookie_notice": False,
         "worker_bin": worker,
         "start_timeout": 15.0,
         "run_dir": run_root(tmp_path),

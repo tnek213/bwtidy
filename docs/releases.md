@@ -19,8 +19,11 @@ Changes on main that are not yet in a versioned Docker image.
 
 - See weekly start page views and demos started in the demo's Extra usage
   section. The demo stores only daily counts of start page views
-  ([#242](https://github.com/tnek213/bwtidy/pull/242))
-
+  ([#318](https://github.com/tnek213/bwtidy/pull/318))
+- Choose whether bwtidy and its demo may store cookies and remember choices
+  in your browser before you log in. Set `BWTIDY_COOKIE_NOTICE=0` to skip the
+  question
+  ([#317](https://github.com/tnek213/bwtidy/pull/317))
 - Read the demo's full usage chart legend and plain names for its web UI
   operations. The usage stats count MCP tool calls refused while MCP is off as
   failed

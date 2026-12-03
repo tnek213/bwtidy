@@ -36,7 +36,12 @@ from bwtidy.gateway.workers import (
 )
 from bwtidy.logs import setup_logging, uvicorn_log_config
 from bwtidy.mcp_token import Check, token_refusal, utc_now
-from bwtidy.protocol import ACCOUNT_COOKIE
+from bwtidy.protocol import (
+    ACCOUNT_COOKIE,
+    CONSENT_ACCEPTED,
+    CONSENT_COOKIE,
+    CONSENT_REQUIRED,
+)
 from bwtidy.stats.recorder import Capacity, Recorder
 from bwtidy.validation import never_echo_a_refused_body
 
@@ -90,6 +95,11 @@ class Gateway:
 
     def lock(self, key: AccountKey) -> asyncio.Lock:
         return self._locks.setdefault(key, asyncio.Lock())
+
+    def needs_consent(self, request: Request) -> bool:
+        return (
+            self.settings.cookie_notice and request.cookies.get(CONSENT_COOKIE) != CONSENT_ACCEPTED
+        )
 
     def route(self, token: str | None) -> AccountKey | None:
         return self._routes.get(token) if token else None
@@ -176,12 +186,19 @@ class Gateway:
             "exists": exists,
             "pending": pending,
             "loggedIn": exists and self.accounts.logged_in(path),
-            "firstRun": self.first_run(),
+            **self.browser_settings(),
         }
 
     def no_route(self) -> dict[str, Any]:
         """The answer of GET /gateway/account without a routing cookie."""
-        return {**NO_ROUTE, "firstRun": self.first_run()}
+        return {**NO_ROUTE, **self.browser_settings()}
+
+    def browser_settings(self) -> dict[str, bool]:
+        return {
+            "firstRun": self.first_run(),
+            "cookieNotice": self.settings.cookie_notice,
+            "secureCookies": self.settings.secure_cookies,
+        }
 
     def first_run(self) -> bool:
         """No account ever got past its first login, so the login pages show the notice for a
@@ -329,7 +346,7 @@ def overlap(first: Path, second: Path) -> bool:
     return a == b or a.is_relative_to(b) or b.is_relative_to(a)
 
 
-## the answer of GET /gateway/account without a routing cookie, firstRun aside (Gateway.no_route)
+## The answer of GET /gateway/account without a routing cookie, before the browser settings.
 NO_ROUTE = {
     "account": None,
     "running": False,
@@ -410,6 +427,8 @@ def create_gateway_app(
 
         A new account gets its directory at its first Bitwarden login (create allows that).
         """
+        if gateway.needs_consent(request):
+            raise HTTPException(403, CONSENT_REQUIRED)
         try:
             key = await account_key(body.server, body.email, settings.allowed_servers)
             exists = gateway.accounts.directory(key).is_dir()
@@ -431,6 +450,8 @@ def create_gateway_app(
 
     @app.delete("/gateway/account", status_code=204)
     async def close_account(request: Request) -> Response:
+        if gateway.needs_consent(request):
+            raise HTTPException(403, CONSENT_REQUIRED)
         await gateway.leave(request.cookies.get(ACCOUNT_COOKIE))
         response = Response(status_code=204)
         response.delete_cookie(

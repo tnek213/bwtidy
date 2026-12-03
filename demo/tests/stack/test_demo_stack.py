@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 
 import httpx2 as httpx
 import pytest
+from bwtidy.protocol import ACCOUNT_COOKIE, CONSENT_ACCEPTED, CONSENT_COOKIE, SESSION_COOKIE
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
@@ -245,7 +246,15 @@ def heartbeats() -> None:
         assert visitor.client.post("/api/session/heartbeat").status_code == 204
 
 
+def accept_cookies(client: httpx.Client) -> None:
+    response = client.post("/demo/consent")
+    assert response.status_code == 303
+    assert response.headers["location"] == "/demo"
+    assert client.cookies[CONSENT_COOKIE] == CONSENT_ACCEPTED
+
+
 def start(client: httpx.Client) -> Visitor:
+    accept_cookies(client)
     wait_status(lambda counts: counts["ready"] >= 1)
     response = client.post("/demo/start")
     assert response.status_code == 303, response.text
@@ -453,10 +462,18 @@ def test_the_front_page_sends_a_new_visitor_to_the_start_page():
             assert response.status_code == 303
             assert response.headers["location"] == "/demo"
         page = client.get("/demo")
-    assert page.status_code == 200
-    assert "Start demo" in page.text
-    assert 'action="/demo/start"' in page.text
-    ## no credential field anywhere: the page has a button and nothing to type into
+        assert page.status_code == 200
+        assert 'action="/demo/consent"' in page.text
+        assert "Start demo" not in page.text
+        assert client.post("/demo/start").status_code == 403
+        declined = client.get("/demo?note=declined")
+        assert "bwtidy cannot log you in without cookies." in declined.text
+        assert not client.cookies
+        accept_cookies(client)
+        page = client.get("/demo")
+        assert "Start demo" in page.text
+        assert 'action="/demo/start"' in page.text
+    ## No credential field anywhere.
     assert "<input" not in page.text.lower()
     assert "<textarea" not in page.text.lower()
 
@@ -485,7 +502,7 @@ def test_the_docs_the_demo_serves_hold_the_demo_note():
 
 
 def test_a_start_logs_the_visitor_in_with_both_cookies(first: Visitor):
-    assert set(first.client.cookies) == {"bwtidy_account", "bwtidy_session"}
+    assert set(first.client.cookies) == {ACCOUNT_COOKIE, SESSION_COOKIE, CONSENT_COOKIE}
     session = first.client.get("/api/session").json()
     assert session["state"] == "unlocked"
     assert session["bwLogin"]["server"] == "https://vaultwarden"
@@ -700,7 +717,7 @@ def test_the_end_deletes_the_account_and_the_vaultwarden_user(
     response = first.end()
     assert response.status_code == 303
     assert response.headers["location"] == "/demo"
-    assert set(first.client.cookies) == set()
+    assert set(first.client.cookies) == {CONSENT_COOKIE}
     assert account_dirs() == [f"vaultwarden/{second.email}"]
     assert users(first.email, second.email) == {first.email: False, second.email: True}
     ## the cookies and the MCP token of the ended demo open nothing
@@ -792,10 +809,11 @@ def test_a_start_past_demo_max_gets_the_busy_note(one_vault: None):
             "failed": 0,
             "max": 1,
         }
+        accept_cookies(two)
         refused = two.post("/demo/start")
         assert refused.status_code == 303
         assert refused.headers["location"] == "/demo?note=free"
-        assert set(two.cookies) == set()
+        assert set(two.cookies) == {CONSENT_COOKIE}
         assert NOTES["free"] in two.get("/demo?note=free").text
         assert two.get("/").headers["location"] == "/demo"
         ## the running demo is untouched, and no second account was made
