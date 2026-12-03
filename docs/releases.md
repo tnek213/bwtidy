@@ -72,6 +72,8 @@ Changes on main that are not yet in a versioned Docker image.
   of its files does not read, instead of failing the restore with an
   unexpected error. The restore refuses it before anything is written
   ([#269](https://github.com/tnek213/bwtidy/pull/269))
+- Run the Bitwarden CLI 2026.11.1 in the image
+  ([#261](https://github.com/tnek213/bwtidy/pull/261))
 
 ## 1.0.0-beta.3
 

@@ -67,7 +67,7 @@ behind them:
   unlocked vault away from other local programs. This is not hacker proof
   because whoever is in the host's `docker` group can reach it, and that is
   accepted.
-- The image adds to its base (`python:3.13-slim-trixie`) only what runs. That
+- The image adds to its base (`python:3.15-slim-trixie`) only what runs. That
   is the backend's venv and Node.js with the CLI's installed packages, along
   with the static files and the docs site. npm and uv stay in the build stages
   with the sources (`dev/release.md`). Every package in the image is code that
