@@ -54,7 +54,7 @@ def test_a_tool_call_keeps_the_tool_name_and_never_its_arguments():
         "method": "tools/call",
         "params": {"name": "list_items", "arguments": {"search": "secret"}},
     }
-    assert mcp_calls(NAMES, "POST", body(message)) == [Call("list_items", "4")]
+    assert mcp_calls(NAMES, "POST", body(message)) == [Call("list_items", "4", is_tool=True)]
 
 
 @pytest.mark.parametrize(
@@ -103,10 +103,10 @@ def test_an_answer_tells_each_id_whether_it_succeeded():
         {"jsonrpc": "2.0", "id": 2, "error": {"code": -1, "message": "no"}},
         {"jsonrpc": "2.0", "id": 3, "result": {"isError": True}},
     ]
-    assert outcomes("application/json", body(answers)) == {"1": True, "2": False, "3": False}
+    assert outcomes("application/json", body(answers), []) == {"1": True, "2": False, "3": False}
     events = b"event: message\r\ndata: " + body(answers[1]) + b"\r\n\r\n"
-    assert outcomes("text/event-stream", events) == {"2": False}
-    assert outcomes("application/json", None) == {}
+    assert outcomes("text/event-stream", events, []) == {"2": False}
+    assert outcomes("application/json", None, []) == {}
 
 
 def test_names_that_do_not_look_like_names_are_refused():

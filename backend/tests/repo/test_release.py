@@ -174,6 +174,37 @@ def test_prepare_again_writes_todays_date_over_the_older_one(repo):
     )
 
 
+def test_prepare_dates_the_entry_with_todays_utc_date(repo, monkeypatch):
+    repo.tag("0.0.2", TAGS["0.0.2"])
+    entry = f"- Start bwtidy {pull(2)}\n\n"
+    repo.release_notes(
+        INTRO
+        + UNRELEASED
+        + f"## {SEMVER}\n\n{wrapped(SEMVER, '2026-03-01', '0.0.2')}\n\n"
+        + entry
+        + OLDER
+    )
+
+    class DateTime(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            assert tz is datetime.UTC
+            return cls(2026, 3, 4, 23, 30, tzinfo=tz)
+
+    real_prepare = release.prepare
+
+    def prepare(version, today):
+        return real_prepare(version, today, repo.root, no_refresh)
+
+    monkeypatch.setattr(release.datetime, "datetime", DateTime)
+    monkeypatch.setattr(release, "prepare", prepare)
+    assert release.main(["prepare", SEMVER], "") == 0
+    assert notes_of(repo) == (
+        INTRO + UNRELEASED + f"## {SEMVER}\n\n{wrapped(SEMVER, '2026-03-04', '0.0.2')}\n\n"
+        f"{entry}{OLDER}"
+    )
+
+
 def test_prepare_again_links_no_withdrawn_version(repo):
     gone = f"## 0.0.2\n\n{withdrawn('2026-02-03', '2026-03-01', SEMVER)}\n\n- Begin {pull(1)}\n"
     entry = f"- Start bwtidy {pull(2)}\n\n"
@@ -265,7 +296,7 @@ def tag(repo: FakeRepo, version: str = SEMVER) -> tuple[Remote, str]:
 
 
 def test_tag_tags_the_head_of_origin_main_and_pushes_it(repo):
-    ## 23:30 in New York on 2026-03-04 is 2026-03-05 in Sweden
+    ## 23:30 in New York on 2026-03-04 is 2026-03-05 in UTC
     sha = on_origin_main(repo, "2026-03-05", "2026-03-04T23:30:00-05:00")
     ## a local commit that is not on origin/main yet is not the release
     repo.commit("2026-03-05T12:00:00+00:00", "Change more")

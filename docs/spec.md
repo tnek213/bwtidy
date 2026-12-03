@@ -719,7 +719,8 @@ A unit test sends markers in all of these and finds none in the file.
   refused MCP token and a 401 without a routing cookie.
 - A UI operation is `METHOD TEMPLATE` with the template of the first worker
   route that takes the request (`PUT /api/items/{item_id}`). It never holds
-  the path. A path that no route takes is `other`.
+  the path. A path that no route takes is `other`. The demo names these
+  operations in its Operations and Errors tables (dev/demo.md, Usage stats).
 - An MCP `POST /mcp` counts each JSON-RPC message of its body, and a batch
   counts each call. A `tools/call` counts by its `params.name` and any other
   message by its method. Each counts so only when the worker registers that
@@ -728,9 +729,10 @@ A unit test sends markers in all of these and finds none in the file.
   MiB is one `other`.
 - ok means a status of 2xx or 3xx. For an MCP call with an id it also means
   an answer with a result that is no tool error (`isError`) and no `error`
-  object. An answer over 2 MiB is not read, so its calls count by the status
-  alone. The bodies go on unchanged and a streamed answer keeps streaming,
-  because the gateway reads a copy.
+  object. A tool reply that says MCP is disabled counts as failed. An answer
+  over 2 MiB is not read, so its calls count by the status alone. The bodies
+  go on unchanged because the gateway reads a copy. A streamed answer keeps
+  streaming.
 - The account id is the first 16 hex characters of the HMAC-SHA256 of the
   account key (server and email). The HMAC's key is a random salt that the
   file makes at its first open. So the same account counts as one without its

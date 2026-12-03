@@ -14,6 +14,8 @@ from typing import Any
 
 from starlette.routing import compile_path
 
+from bwtidy.protocol import MCP_DISABLED_TEXT
+
 OTHER = "other"
 UI = "ui"
 MCP = "mcp"
@@ -103,6 +105,7 @@ class Call:
 
     operation: str
     id: str | None
+    is_tool: bool = False
 
 
 def json_id(message: Any) -> str | None:
@@ -130,9 +133,14 @@ def mcp_calls(names: Names | None, method: str, body: bytes | None) -> list[Call
     found = messages(body) if body is not None else []
     if not found:
         return [Call(OTHER, None)]
-    if names is None:
-        return [Call(OTHER, json_id(message)) for message in found]
-    return [Call(names.mcp_operation(message), json_id(message)) for message in found]
+    return [
+        Call(
+            names.mcp_operation(message) if names else OTHER,
+            json_id(message),
+            isinstance(message, dict) and message.get("method") == "tools/call",
+        )
+        for message in found
+    ]
 
 
 def answer_messages(content_type: str, body: bytes) -> list[Any]:
@@ -149,10 +157,11 @@ def answer_messages(content_type: str, body: bytes) -> list[Any]:
     return messages(body)
 
 
-def outcomes(content_type: str, body: bytes | None) -> dict[str, bool]:
-    """Whether each answered id succeeded: a result that is no tool error, and no error object."""
+def outcomes(content_type: str, body: bytes | None, calls: list[Call]) -> dict[str, bool]:
+    """Whether each answered id returned a result without an error or a disabled tool reply."""
     if body is None:
         return {}
+    tool_ids = {call.id for call in calls if call.is_tool}
     found = {}
     for message in answer_messages(content_type, body):
         key = json_id(message)
@@ -160,7 +169,12 @@ def outcomes(content_type: str, body: bytes | None) -> dict[str, bool]:
             continue
         result = message.get("result")
         tool_error = isinstance(result, dict) and result.get("isError") is True
-        found[key] = "error" not in message and "result" in message and not tool_error
+        disabled = (
+            key in tool_ids
+            and isinstance(result, dict)
+            and result.get("content") == [{"type": "text", "text": MCP_DISABLED_TEXT}]
+        )
+        found[key] = "error" not in message and "result" in message and not (tool_error or disabled)
     return found
 
 

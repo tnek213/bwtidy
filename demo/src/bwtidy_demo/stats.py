@@ -23,6 +23,7 @@ from typing import Any
 
 from bwtidy.gateway.accounts import AccountKey
 from bwtidy.stats.db import read_stats, stamp
+from bwtidy.stats.labels import UI_OPERATION_LABELS
 from bwtidy.stats.parse import MCP, UI
 from bwtidy.stats.summary import since, summary
 
@@ -265,12 +266,14 @@ def table(caption: str, head: list[str], rows: list[list[str]], numeric: set[int
         for row in rows
     )
     return (
-        f'<table><caption class="sr-only">{html.escape(caption)}</caption>'
+        f'<table class="stats-table"><caption class="sr-only">{html.escape(caption)}</caption>'
         f"<thead><tr>{header}</tr></thead><tbody>{body}</tbody></table>"
     )
 
 
-def operation_label(operation: str) -> str:
+def operation_label(channel: str, operation: str) -> str:
+    if channel == UI and (label := UI_OPERATION_LABELS.get(operation)):
+        return f'<span title="{html.escape(operation)}">{html.escape(label)}</span>'
     return f"<code>{html.escape(operation)}</code>"
 
 
@@ -343,7 +346,7 @@ def render(usage: dict[str, Any] | None) -> str:
     operations = [
         [
             html.escape(CHANNELS.get(op["channel"], op["channel"])),
-            operation_label(op["operation"]),
+            operation_label(op["channel"], op["operation"]),
             count(op["ok"]),
             count(op["failed"]),
         ]
@@ -362,7 +365,7 @@ def render(usage: dict[str, Any] | None) -> str:
     errors = [
         [
             html.escape(CHANNELS.get(error["channel"], error["channel"])),
-            operation_label(error["operation"]),
+            operation_label(error["channel"], error["operation"]),
             f"<code>{html.escape(error['type'])}</code>",
             count(error["count"]),
         ]
