@@ -571,7 +571,7 @@ Nobody needs one either. A server runs a release, and whoever wants main early
 builds it from the checkout
 ([Build the image yourself](../docs/how-to/run.md#build-the-image-yourself)).
 
-The image builds on Debian 13 (trixie): `python:3.13-slim-trixie` is the base of
+The image builds on Debian 13 (trixie): `python:3.15-slim-trixie` is the base of
 the final stage, `node:26-trixie-slim` of the build stages. The stages
 `frontend`, `docs`, `bitwarden-cli` (`npm ci` in `docker/bitwarden-cli/`) and
 `backend` (the venv) build what the final stage `app` copies: the node binary,

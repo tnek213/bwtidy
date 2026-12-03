@@ -177,7 +177,7 @@ retention and the limits on open accounts.
 ## About the image
 
 There is one variant. It builds on Debian 13 (trixie) from
-`python:3.13-slim-trixie` and holds the official Bitwarden CLI with its own
+`python:3.15-slim-trixie` and holds the official Bitwarden CLI with its own
 Node.js. The container runs as root so that the gateway can start each
 account's worker under that account's own uid.
 [How accounts are kept apart](https://tnek213.github.io/bwtidy/explanation/isolation/)
