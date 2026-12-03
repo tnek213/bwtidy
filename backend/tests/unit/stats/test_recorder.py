@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from bwtidy.mcp.texts import DISABLED
 from bwtidy.stats.parse import MCP, UI, Names
 from bwtidy.stats.recorder import MAX_PENDING, Capacity, Recorder, Seen
 
@@ -82,6 +83,28 @@ def test_an_mcp_answer_not_read_counts_by_its_status(tmp_path: Path):
     assert [(e.operation, e.ok, e.status) for e in events] == [
         ("list_items", True, 200),
         ("list_items", False, 502),
+    ]
+
+
+def test_a_tool_reply_that_mcp_is_disabled_counts_as_failed(tmp_path: Path):
+    stats = recorder(tmp_path)
+    stats.names = NAMES
+    result = {"content": [{"type": "text", "text": DISABLED}], "isError": False}
+    response = json.dumps({"jsonrpc": "2.0", "id": 1, "result": result}).encode()
+    events, _ = stats.rows(
+        [
+            seen(
+                channel=MCP,
+                method="POST",
+                path="/mcp",
+                request_body=call(1),
+                content_type="text/event-stream",
+                response_body=b"event: message\r\ndata: " + response + b"\r\n\r\n",
+            )
+        ]
+    )
+    assert [(event.operation, event.ok, event.status) for event in events] == [
+        ("list_items", False, 200)
     ]
 
 

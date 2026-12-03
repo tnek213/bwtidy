@@ -17,6 +17,10 @@ Changes on main that are not yet in a versioned Docker image.
 
 ### Other changes
 
+- Read the demo's full usage chart legend and plain names for its web UI
+  operations. The usage stats count MCP tool calls refused while MCP is off as
+  failed
+  ([#309](https://github.com/tnek213/bwtidy/pull/309))
 - Modify and share bwtidy under the AGPL version 3 or (at your option) any
   later version. The About page and the image label now say so
   ([#308](https://github.com/tnek213/bwtidy/pull/308))
