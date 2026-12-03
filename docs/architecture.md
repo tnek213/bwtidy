@@ -770,10 +770,14 @@ The other ways in:
       seen (`commit/unread.ts`) and the failed entries reported
       (`commit/autoCommit.ts`). Per browser it holds the layout
       (`theme/layout.tsx`).
-    - The cookies are the color mode (`theme/colorMode.tsx`) and
-      `bwtidy_account` of the gateway as well as `bwtidy_session` of the
-      worker. The tabs of a profile share them, so a tab reloads when another
-      changes the account or logs out.
+    - The cookies are `bwtidy_consent` and the color mode
+      (`theme/colorMode.tsx`) as well as `bwtidy_account` of the gateway
+      and `bwtidy_session` of the worker. The tabs of a profile share them,
+      so a tab reloads when another changes the account or logs out.
+      `GatewaySettings` reads `BWTIDY_COOKIE_NOTICE` and the account API
+      exposes it to the frontend. The browser's account resolution waits
+      for consent before it writes to localStorage or opens an account.
+      See [Browser consent](spec.md#browser-consent).
 
     Drafts and typed secrets stay in their component.
 

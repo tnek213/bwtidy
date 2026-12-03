@@ -94,6 +94,7 @@ class GatewaySettings:
     ## normalized server URLs that skip the public address check (the dev stack's Vaultwarden)
     allowed_servers: frozenset[str] = frozenset()
     secure_cookies: bool = False
+    cookie_notice: bool = True
     static_dir: Path | None = None
     ## the documentation site served at /docs/ (the image's /app/site), None serves none
     docs_dir: Path | None = None
@@ -138,6 +139,7 @@ class GatewaySettings:
             uid_base=env_count("BWTIDY_UID_BASE", DEFAULT_UID_BASE),
             allowed_servers=allowed_servers_from_env(),
             secure_cookies=env_flag("BWTIDY_SECURE_COOKIES"),
+            cookie_notice=os.environ.get("BWTIDY_COOKIE_NOTICE", "1").strip() != "0",
             static_dir=Path(static) if static else None,
             docs_dir=env_path("BWTIDY_DOCS_DIR"),
             version=version_text(env_text("BWTIDY_COMMIT")),

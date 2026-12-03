@@ -200,6 +200,7 @@ services:
       BWTIDY_SESSION_IDLE_TIMEOUT: ${DEMO_SESSION_IDLE:-900}
       ## 1 behind HTTPS (a reverse proxy in front of the edge), empty for plain http on loopback
       BWTIDY_SECURE_COOKIES: ${DEMO_SECURE_COOKIES:-}
+      BWTIDY_COOKIE_NOTICE: ${DEMO_COOKIE_NOTICE:-1}
       ## the public host name, so MCP's host check passes it. Empty passes only loopback names.
       BWTIDY_MCP_HOSTS: ${DEMO_HOST:-}
       ## the usage stats the start page shows (dev/demo.md, Usage stats), on the stats volume:

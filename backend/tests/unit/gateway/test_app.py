@@ -22,7 +22,7 @@ from bwtidy.gateway.settings import GatewaySettings
 from bwtidy.gateway.workers import Worker
 from bwtidy.mcp_token import EXPIRED
 from bwtidy.protocol import ACCOUNT_COOKIE as COOKIE
-from bwtidy.protocol import DELETE_MARKER, PENDING_MARKER
+from bwtidy.protocol import CONSENT_ACCEPTED, CONSENT_COOKIE, DELETE_MARKER, PENDING_MARKER
 from tests.support.gateway_env import (
     ALLOWED,
     EMAIL,
@@ -54,13 +54,64 @@ def test_health_is_answered_by_the_gateway_itself(tmp_path: Path):
         assert env.client.get("/api/health").json() == {"status": "ok", "version": "261030 abc1234"}
 
 
+@pytest.mark.parametrize("cookie_notice", [True, False])
+def test_opening_an_account_requires_consent_only_when_the_notice_is_on(
+    tmp_path: Path, cookie_notice: bool
+):
+    for env in make_env(tmp_path, cookie_notice=cookie_notice, secure_cookies=True):
+        state = env.client.get("/gateway/account")
+        assert "set-cookie" not in state.headers
+        assert state.json()["cookieNotice"] is cookie_notice
+        assert state.json()["secureCookies"] is True
+
+        response = env.open()
+        if cookie_notice:
+            assert response.status_code == 403
+            assert response.json() == {"detail": "Accept cookies to continue."}
+            assert "set-cookie" not in response.headers
+            assert env.open(cookies={CONSENT_COOKIE: "declined"}).status_code == 403
+            response = env.open(cookies={CONSENT_COOKIE: CONSENT_ACCEPTED})
+
+        assert response.status_code == 200
+        assert response.json()["cookieNotice"] is cookie_notice
+        assert COOKIE in response.cookies
+
+
+def test_a_routed_browser_without_consent_cannot_reach_the_worker_or_clear_the_route(
+    tmp_path: Path,
+):
+    for env in make_env(tmp_path, cookie_notice=True):
+        accepted = {CONSENT_COOKIE: CONSENT_ACCEPTED}
+        token = env.cookie(env.open(cookies=accepted))
+        for method, path in (
+            ("DELETE", "/gateway/account"),
+            ("POST", UNLOCK),
+            ("POST", "/api/bw-login/finish"),
+            ("DELETE", "/api/session"),
+        ):
+            response = env.request(method, path, {COOKIE: token}, json={})
+            assert response.status_code == 403
+            assert response.json() == {"detail": "Accept cookies to continue."}
+            assert "set-cookie" not in response.headers
+        assert env.worker_pids() == []
+        assert env.account(token)["account"] is not None
+        response = env.request("DELETE", "/gateway/account", {COOKIE: token, **accepted})
+        assert response.status_code == 204
+        assert COOKIE in response.headers["set-cookie"]
+
+
 def test_a_missing_account_is_404_without_create(env: GatewayEnv):
     response = env.open(create=False)
     assert response.status_code == 404
     assert response.json() == {"exists": False}
     assert COOKIE not in response.cookies
     assert not env.directory().exists()
-    assert env.account(None) == {**NO_ROUTE, "firstRun": True}
+    assert env.account(None) == {
+        **NO_ROUTE,
+        "firstRun": True,
+        "cookieNotice": False,
+        "secureCookies": False,
+    }
 
 
 def test_opening_an_account_starts_no_worker(env: GatewayEnv):
@@ -78,6 +129,8 @@ def test_opening_an_account_starts_no_worker(env: GatewayEnv):
         "pending": False,
         "loggedIn": False,
         "firstRun": True,
+        "cookieNotice": False,
+        "secureCookies": False,
     }
     ## nothing else under /api/ starts a worker, and an unlock has no account to unlock yet
     for method, path in (
@@ -109,6 +162,8 @@ def test_a_pending_directory_goes_when_its_worker_exits(env: GatewayEnv):
         "pending": False,
         "loggedIn": False,
         "firstRun": True,
+        "cookieNotice": False,
+        "secureCookies": False,
     }
     assert env.open(create=False).status_code == 404
     ## the next Log in of the page makes the directory again
@@ -174,7 +229,12 @@ def test_a_worker_exit_with_a_delete_marker_removes_the_account_and_its_backups(
         ## the backups directory goes too, even with a backup in it
         assert not backups.exists()
         ## the routing cookie no longer reaches the account
-        assert env.account(token) == {**NO_ROUTE, "firstRun": True}
+        assert env.account(token) == {
+            **NO_ROUTE,
+            "firstRun": True,
+            "cookieNotice": False,
+            "secureCookies": False,
+        }
 
 
 def test_a_worker_exit_without_a_marker_deletes_nothing(env: GatewayEnv):

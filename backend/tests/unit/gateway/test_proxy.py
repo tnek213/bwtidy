@@ -47,6 +47,8 @@ def test_the_routing_cookie_reaches_the_right_worker(env: GatewayEnv):
         "pending": True,
         "loggedIn": False,
         "firstRun": True,
+        "cookieNotice": False,
+        "secureCookies": False,
     }
 
 

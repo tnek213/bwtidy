@@ -14,6 +14,7 @@
         --text: #1d2330;
         --muted: #4f5869;
         --accent: #175cd3;
+        --button-text: #ffffff;
         --note: #fff4d6;
         --note-text: #5b4300;
         --line: #dde1e8;
@@ -27,6 +28,7 @@
           --text: #e7eaf0;
           --muted: #a9b1c0;
           --accent: #6ea2ff;
+          --button-text: #14171c;
           --note: #3a3016;
           --note-text: #f3dc9b;
           --line: #343b47;
@@ -69,10 +71,16 @@
         border: 0;
         border-radius: 0.5rem;
         background: var(--accent);
-        color: #ffffff;
+        color: var(--button-text);
         font: inherit;
         font-weight: 600;
         cursor: pointer;
+      }
+      .consent button + button {
+        margin-inline-start: 0.5rem;
+        border: 1px solid var(--accent);
+        background: var(--card);
+        color: var(--text);
       }
       .card {
         max-width: 36rem;
@@ -221,9 +229,7 @@
       </p>
       <p class="warning">Never enter your own details, passwords or secrets in the demo.</p>
       $note
-      <form method="post" action="/demo/start">
-        <button type="submit">Start demo</button>
-      </form>
+      $action
     </main>
     $usage
   </body>

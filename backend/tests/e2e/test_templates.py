@@ -21,7 +21,7 @@ from support.api import (
     secret_is,
 )
 from support.elsewhere import elsewhere, trashed_ids
-from support.login import enter_account, log_in, log_out, unlock
+from support.login import enter_account, log_in, log_out, seed_consent, unlock
 from support.pages import (
     add_coordinate,
     add_new_field,
@@ -99,6 +99,7 @@ def no_templates_afterwards(browser: Browser, base_url: str) -> Iterator[None]:
     yield
     context = browser.new_context(base_url=base_url)
     try:
+        seed_consent(context, base_url)
         page = context.new_page()
         enter_account(page)
         log_in(page)
