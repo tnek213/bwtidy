@@ -1,5 +1,19 @@
 # bwtidy
 
+[![CI status][ci-badge]][ci-workflow]
+[![Latest release][release-badge]][releases]
+[![License][license-badge]][license]
+[![Docker image version][docker-badge]][docker-tags]
+
+[ci-badge]: https://github.com/tnek213/bwtidy/actions/workflows/ci.yml/badge.svg
+[ci-workflow]: https://github.com/tnek213/bwtidy/actions/workflows/ci.yml
+[release-badge]: https://img.shields.io/github/v/release/tnek213/bwtidy?include_prereleases
+[releases]: https://github.com/tnek213/bwtidy/releases
+[license-badge]: https://img.shields.io/badge/license-AGPL--3.0--or--later-blue
+[license]: https://github.com/tnek213/bwtidy/blob/main/LICENSE
+[docker-badge]: https://img.shields.io/docker/v/tnek213/bwtidy?sort=semver
+[docker-tags]: https://hub.docker.com/r/tnek213/bwtidy/tags
+
 <!-- intro: the same text in README.md, docs/index.md and
 docker/hub-overview.md -->
 
@@ -114,6 +128,14 @@ without a login.
 - [Explanation](docs/index.md#explanation): how bwtidy works and what it does
   to your vault
 - [Release notes](docs/releases.md): what each version brings
+
+[Automated security checks](SECURITY.md#automated-security-checks) include
+code scanning and dependency updates. They also cover the published image.
+
+GitHub CI runs more than 3,700 automated tests on every pull request across the
+backend and frontend as well as the demo. Before each merge the maintainer
+runs the integration and end-to-end suites as well as the docs screenshot
+suite locally.
 
 ## Contributing
 
