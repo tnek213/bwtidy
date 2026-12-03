@@ -10,6 +10,7 @@ error message.
 import io
 import json
 import zipfile
+import zlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,19 @@ from bwtidy.backups.collect import attachment_members
 from bwtidy.backups.crypto import decrypt_backup
 from bwtidy.backups.files import BackupError
 from bwtidy.protocol import BACKUP_NAME
+
+## what reading or testing a damaged member raises: zlib.error for compressed data that does
+## not inflate, EOFError for data cut short, RuntimeError for an encrypted member and
+## NotImplementedError for a compression method zipfile lacks
+DAMAGED = (
+    zipfile.BadZipFile,
+    KeyError,
+    ValueError,
+    zlib.error,
+    EOFError,
+    RuntimeError,
+    NotImplementedError,
+)
 
 
 def _objects(raw: bytes, *texts: str) -> list[dict[str, Any]]:
@@ -33,6 +47,33 @@ def _objects(raw: bytes, *texts: str) -> list[dict[str, Any]]:
         for key in ("id", *texts):
             if not isinstance(o.get(key), str | None):
                 raise ValueError(f"{key} is not a string")
+    return listed
+
+
+def _items(raw: bytes) -> list[dict[str, Any]]:
+    """An item listing's objects, ValueError when a field the restore reads has the wrong type:
+    the texts, collectionIds a list of strings, attachments a list of objects with a string id
+    and file name."""
+    listed = _objects(raw, "name", "folderId", "organizationId")
+    for item in listed:
+        collection_ids = item.get("collectionIds")
+        if collection_ids is not None and (
+            not isinstance(collection_ids, list)
+            or not all(isinstance(c, str) for c in collection_ids)
+        ):
+            raise ValueError("collectionIds is not a list of strings")
+        attachments = item.get("attachments")
+        if attachments is None:
+            continue
+        if not isinstance(attachments, list):
+            raise ValueError("attachments is not a list")
+        for attachment in attachments:
+            if not isinstance(attachment, dict):
+                raise ValueError("an attachment is not an object")
+            if not isinstance(attachment.get("id"), str):
+                raise ValueError("an attachment id is not a string")
+            if not isinstance(attachment.get("fileName"), str):
+                raise ValueError("an attachment file name is not a string")
     return listed
 
 
@@ -53,12 +94,15 @@ class BackupContents:
         try:
             with zipfile.ZipFile(io.BytesIO(plaintext)) as archive:
                 self._members = set(archive.namelist())
-                items = _objects(archive.read("raw/items.json"))
-                trash = _objects(archive.read("raw/trash.json"))
-                archived = _objects(archive.read("raw/archived.json"))
+                ## the attachments too, so a restore that needs one is refused before it writes
+                if archive.testzip() is not None:
+                    raise ValueError("a member fails its CRC")
+                items = _items(archive.read("raw/items.json"))
+                trash = _items(archive.read("raw/trash.json"))
+                archived = _items(archive.read("raw/archived.json"))
                 self.folder_names = _names(archive, "raw/folders.json")
                 self.collection_names = _names(archive, "raw/collections.json")
-        except (zipfile.BadZipFile, KeyError, ValueError):
+        except DAMAGED:
             raise ValueError(f"the backup {name} is damaged") from None
         self.items: dict[str, dict[str, Any]] = {i["id"]: i for i in items if i.get("id")}
         self.trash: dict[str, dict[str, Any]] = {i["id"]: i for i in trash if i.get("id")}

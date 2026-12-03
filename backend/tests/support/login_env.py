@@ -87,6 +87,9 @@ elif cmd == "login":
         sys.exit(1)
     open(STATE, "w").write(email)
     sys.stdout.write(SUCCESS)
+elif args[:2] == ["--raw", "export"]:
+    ## the export of the fake bw serve's empty vault, which a first login looks through
+    print(json.dumps({{"encrypted": False, "items": []}}))
 elif cmd == "logout":
     if logged_in():
         os.remove(STATE)

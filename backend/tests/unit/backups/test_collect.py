@@ -27,15 +27,18 @@ from bwtidy.backups.collect import (
     create_backup,
     encrypted_size,
     exported_ids,
+    personal_export_items,
     run_bw,
 )
 from bwtidy.backups.crypto import decrypt_backup
 from bwtidy.backups.files import BackupError, fingerprint
+from bwtidy.backups.keeper import BackupKeeper
 from bwtidy.bw.client import BwClient
 from bwtidy.bw.process import stop_bw
 from bwtidy.db import Database
 from bwtidy.protocol import backup_name
 from bwtidy.vault.cache import VaultCache
+from tests.support.cli_state import write_cli_state
 from tests.support.fake_bw import PASSWORD, FakeBwServe
 from tests.support.fake_bw_script import FAKE_BW
 from tests.support.hooks import nothing
@@ -308,6 +311,66 @@ def test_an_archived_item_of_an_account_without_premium_is_backed_up(env: Backup
     assert info.fingerprint == fingerprint(ITEMS, env.bw.folders, [], [ORG], archived=[])
 
 
+TOOL_NOTE = {
+    "id": "tool",
+    "type": 2,
+    "name": "bwtidy",
+    "notes": "first",
+    "organizationId": None,
+    "revisionDate": "2026-10-25T10:00:00.000Z",
+    "archivedDate": "2026-10-25T11:00:00.000Z",
+}
+
+
+def test_a_save_to_the_unlisted_archived_tool_note_is_backed_up(env: BackupRun, tmp_path: Path):
+    """Without premium the cache keeps the archived tool note that bw does not list. A save to
+    it takes it out of the archive, as bw does without premium: the vault then differs from the
+    newest backup, and the background backup holds what was saved among the active items, with
+    the fingerprint the cache has."""
+    env.bw.archived = [dict(TOOL_NOTE)]
+    without_premium(env, [PERSONAL_ITEM, TWIN_ITEM, TOOL_NOTE])
+    cache = VaultCache(env.client, on_load=nothing)
+    keeper = BackupKeeper(
+        env,
+        cache,
+        env.directory,
+        str(env.bw_bin),
+        Database(tmp_path / "db"),
+        queue_in_use=lambda _: None,
+        backup=create_backup,
+    )
+
+    async def go() -> tuple[str | None, str, str, str, str]:
+        await env.unlock()
+        await cache.load()
+        cache.keep_unlisted(await env.client.get_item("tool"))
+        first = await keeper.take_backup()
+        before = keeper.vault_fingerprint()
+        saved = await env.client.put_item("tool", {**TOOL_NOTE, "notes": "second"})
+        assert "archivedDate" not in saved
+        cache.replace_item("tool", saved)
+        env.monkeypatch.setenv("FAKE_BW_EXPORT", json.dumps([PERSONAL_ITEM, TWIN_ITEM, saved]))
+        after = keeper.vault_fingerprint()
+        keeper.start_background_backup()
+        await keeper.wait_for_background_backup()
+        newest = keeper.newest_backup()
+        assert newest is not None
+        assert newest.fingerprint is not None
+        await cache.load()
+        return first.fingerprint, before, after, newest.name, keeper.vault_fingerprint()
+
+    first, before, after, newest, loaded = asyncio.run(go())
+    assert first == before
+    assert after != before
+    with open_backup(env, newest) as archive:
+        assert json.loads(archive.read("raw/archived.json")) == []
+        [note] = [i for i in json.loads(archive.read("raw/items.json")) if i["id"] == "tool"]
+    assert note["notes"] == "second"
+    assert "archivedDate" not in note
+    assert keeper.db.backup_fingerprint(newest) == after == loaded
+    assert cache.unlisted == set()
+
+
 def test_an_archived_item_in_the_trash_of_an_account_without_premium_is_backed_up(
     env: BackupRun, tmp_path: Path
 ):
@@ -317,23 +380,7 @@ def test_an_archived_item_in_the_trash_of_an_account_without_premium_is_backed_u
     env.bw.premium = False
     env.bw.archived = [ARCHIVED_TRASHED_ITEM]
     ## bw syncs every cipher, trash and archive included, into its CLI state by id
-    appdata = tmp_path / "appdata"
-    appdata.mkdir(exist_ok=True)
-    (appdata / "data.json").write_text(
-        json.dumps(
-            {
-                "user-x_ciphers_ciphers": {
-                    ARCHIVED_TRASHED_ITEM["id"]: {
-                        "id": ARCHIVED_TRASHED_ITEM["id"],
-                        "name": "encrypted",
-                        "archivedDate": ARCHIVED_TRASHED_ITEM["archivedDate"],
-                        "deletedDate": ARCHIVED_TRASHED_ITEM["deletedDate"],
-                    }
-                }
-            }
-        )
-    )
-    env.monkeypatch.setenv("BITWARDENCLI_APPDATA_DIR", str(appdata))
+    write_cli_state(tmp_path / "appdata", env.monkeypatch, [ARCHIVED_TRASHED_ITEM])
     info = env.backup()
     assert env.bw.calls("GET", "/object/item/item-archived-trashed") == 1
     with open_backup(env, info.name) as archive:
@@ -816,3 +863,21 @@ def test_an_organization_attachment_without_premium_still_backs_up(env: BackupRu
     assert info.name
     with open_backup(env, info.name) as archive:
         assert "item-attachments/item-org/recovery.txt" in archive.namelist()
+
+
+def test_the_personal_export_items_are_those_of_bw_export_as_json(env: BackupRun):
+    env.monkeypatch.setenv("FAKE_BW_EXPORT", json.dumps([PERSONAL_ITEM, ARCHIVED_ITEM]))
+    env.monkeypatch.setenv("FAKE_BW_KEY", "key-1")
+    items = asyncio.run(personal_export_items(str(env.bw_bin), "key-1"))
+    assert [i["id"] for i in items] == [PERSONAL_ITEM["id"], ARCHIVED_ITEM["id"]]
+    calls = [json.loads(line) for line in env.log.read_text().splitlines()]
+    assert calls == [["--raw", "export", "--format", "json", "--nointeraction"]]
+
+
+def test_a_failed_personal_export_is_a_backup_error_of_its_step(env: BackupRun):
+    env.monkeypatch.setenv("FAKE_BW_KEY", "key-1")
+    env.monkeypatch.setenv("FAKE_BW_FAIL", "export")
+    with pytest.raises(BackupError) as error:
+        asyncio.run(personal_export_items(str(env.bw_bin), "key-1"))
+    assert error.value.step == "personal export"
+    assert "forced failure" in error.value.detail

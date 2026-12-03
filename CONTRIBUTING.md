@@ -114,10 +114,10 @@ into one commit instead, and GitHub signs that commit.
 
 ## License of your contribution
 
-bwtidy is licensed under the GNU Affero General Public License, version 3 only
-(`LICENSE`). By opening a pull request you agree that your contribution is
-published under that same license, and you confirm that you have the right to
-submit it.
+bwtidy is licensed under version 3 of the GNU Affero General Public License,
+or (at your option) any later version (`LICENSE`). By opening a pull request
+you agree that your contribution is published under that same license.
+You confirm that you have the right to submit it.
 
 ## Reporting a bug or asking for a feature
 

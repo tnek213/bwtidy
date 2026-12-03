@@ -141,3 +141,30 @@ def uris_op(env: AppEnv, *uris: tuple[str, int | None], **extra: Any) -> dict[st
         **extra,
     }
     return {"kind": "setUris", "items": [entry]}
+
+
+def damaged_member(plain: bytes, member: str, damage: str) -> bytes:
+    """The backup zip, deflated, with one member damaged: "data" garbles its compressed data,
+    "encrypted" flags it as encrypted, "method" gives it a compression method zipfile lacks."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(plain)) as source, zipfile.ZipFile(buffer, "w") as target:
+        for name in source.namelist():
+            target.writestr(name, source.read(name), compress_type=zipfile.ZIP_DEFLATED)
+    data = bytearray(buffer.getvalue())
+    with zipfile.ZipFile(io.BytesIO(bytes(data))) as archive:
+        info = archive.getinfo(member)
+    encoded = info.filename.encode()
+    local = info.header_offset
+    central = data.index(b"PK\x01\x02")
+    while data[central + 46 : central + 46 + len(encoded)] != encoded:
+        central = data.index(b"PK\x01\x02", central + 4)
+    if damage == "data":
+        start = local + 30 + len(encoded) + len(info.extra)
+        data[start : start + 8] = b"\xff" * 8
+    elif damage == "encrypted":
+        data[local + 6] |= 1
+        data[central + 8] |= 1
+    else:
+        data[local + 8 : local + 10] = (99).to_bytes(2, "little")
+        data[central + 10 : central + 12] = (99).to_bytes(2, "little")
+    return bytes(data)

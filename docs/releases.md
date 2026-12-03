@@ -17,14 +17,44 @@ Changes on main that are not yet in a versioned Docker image.
 
 ### Other changes
 
+- Read the demo's full usage chart legend and plain names for its web UI
+  operations. The usage stats count MCP tool calls refused while MCP is off as
+  failed
+  ([#309](https://github.com/tnek213/bwtidy/pull/309))
+- Modify and share bwtidy under the AGPL version 3 or (at your option) any
+  later version. The About page and the image label now say so
+  ([#308](https://github.com/tnek213/bwtidy/pull/308))
+- See on the Types page when a save is about to take the archived bwtidy note
+  out of the archive, as Bitwarden does for an account without premium, and
+  keep the backups in step with it
+  ([#301](https://github.com/tnek213/bwtidy/pull/301))
+- Refuse the restore of an archived item of an account without premium and
+  ask you to take it out of the archive first. The restore created a second
+  copy of it, or took it out of the archive. A folder that still holds such an
+  item is kept from being deleted, as with premium
+  ([#300](https://github.com/tnek213/bwtidy/pull/300))
+- Keep using your templates and backup settings after you archive the bwtidy
+  note, also for an account without premium
+  ([#276](https://github.com/tnek213/bwtidy/pull/276))
 - Back up archived items in the trash of an account without premium
   ([#222](https://github.com/tnek213/bwtidy/pull/222))
+- Build the image from a checkout made with a restrictive umask and still get
+  RESTORE.md in every backup. The image now sets the mode of every file it
+  copies in ([#297](https://github.com/tnek213/bwtidy/pull/297))
+- Restore a backup into an account without premium with the right pairing and
+  counts. The restore steps find the archived items that bw does not list, or
+  stop with one line when they cannot. They name each attachment of a personal
+  item that needs premium
+  ([#267](https://github.com/tnek213/bwtidy/pull/267))
 - Keep using your templates and backup settings after you archive the bwtidy
   note in another Bitwarden app
   ([#255](https://github.com/tnek213/bwtidy/pull/255))
 - Name `BWTIDY_ALLOWED_SERVERS` and the entry in the error that stops the
   gateway when an entry is not the https URL of a host
   ([#268](https://github.com/tnek213/bwtidy/pull/268))
+- Keep a folder that still holds an archived item in the trash of an account
+  without premium from being deleted
+  ([#281](https://github.com/tnek213/bwtidy/pull/281))
 - Restore changes from older backups after using the
   [legacy archive migration](restore.md#migrate-a-backup-made-before-archived-items-were-kept)
   ([#250](https://github.com/tnek213/bwtidy/pull/250))
@@ -34,13 +64,14 @@ Changes on main that are not yet in a versioned Docker image.
   reason is shown in the app also when the auto-commit hit it. Renew
   premium or move or remove those attachments
   ([#221](https://github.com/tnek213/bwtidy/pull/221))
-- Say that a backup is damaged when one of its listings is malformed, instead
-  of failing the restore with an unexpected error
+- Say that a backup is damaged when one of its listings is malformed or one
+  of its files does not read, instead of failing the restore with an
+  unexpected error. The restore refuses it before anything is written
   ([#269](https://github.com/tnek213/bwtidy/pull/269))
 
 ## 1.0.0-beta.3
 
-2026-11-28 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.3)
+2026-11-27 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.3)
 
 1.0.0-beta.3 is the first release whose image builds Bitwarden's open source
 CLI from source, and it replaces every earlier image. It also holds the

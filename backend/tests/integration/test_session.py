@@ -4,7 +4,7 @@ import secrets
 from pathlib import Path
 
 import pytest
-from support.app import App, Elsewhere, tool_notes
+from support.app import App, Elsewhere, tool_notes, without_premium
 from support.cli import EMAIL, PASSWORD, SERVER, BwCli
 
 from bwtidy.vault.tool_note import (
@@ -165,3 +165,140 @@ def test_second_login_reuses_the_archived_tool_note(app: App, bw_cli: BwCli, tmp
         key = app.session.session_key
         assert key
         bw_cli.run("restore", "item", note_id, session=key)
+
+
+def test_a_login_without_premium_finds_the_unlisted_archived_tool_note(
+    app: App, bw_cli: BwCli, tmp_path: Path
+):
+    """Without premium bw lists no archived item, but bw serve answers the note by id and the
+    personal export holds it. A backup without premium fails on the seeded vault's personal
+    attachments, so premium comes back before the save, which needs a backup."""
+    assert app.login().status_code == 200
+    app.settle()
+    client = app.client
+    stored = client.get("/api/templates").json()
+    note_id = stored["toolNoteId"]
+    assert note_id
+    ## an earlier test of the module may have left templates in the note
+    earlier = stored["templates"]
+    template = {
+        "name": "Unlisted archive",
+        "type": 2,
+        "coordinates": [{"kind": "field", "name": "Shelf label", "fieldType": 0}],
+    }
+    body = {**changes(add_template(template)), "revisionDate": stored["revisionDate"]}
+    assert client.put("/api/templates", json=body).status_code == 202
+    committed = client.post("/api/queue/commit")
+    assert committed.status_code == 200
+    assert committed.json()["failed"] == []
+    app.settle()
+
+    Elsewhere(app, bw_cli, tmp_path).archive(note_id)
+    key = app.session.session_key
+    assert key
+    bw_cli.run("sync", session=key)
+    try:
+        with without_premium(app):
+            saved = client.get("/api/templates").json()
+            assert saved["toolNoteId"] == note_id
+            assert saved["templates"] == [*earlier, template]
+            found = find_tool_note(app.session.cache, app.session.tool_note_id)
+            assert found is not None
+            assert found["id"] == note_id
+            assert found["archivedDate"]
+            password = backup_password(found)
+            same = password is not None and secrets.compare_digest(
+                password.encode(), PASSWORD.encode()
+            )
+            assert same, "backup-password is not the master password"
+            key = app.session.session_key
+            assert key
+            assert tool_notes(bw_cli, key) == [], "the login created a second note"
+
+        saved = client.get("/api/templates").json()
+        assert saved["toolNoteId"] == note_id
+        second = {
+            "name": "Unlisted follow-up",
+            "type": 2,
+            "coordinates": [{"kind": "field", "name": "Shelf location", "fieldType": 0}],
+        }
+        body = {**changes(add_template(second)), "revisionDate": saved["revisionDate"]}
+        assert client.put("/api/templates", json=body).status_code == 202
+        committed = client.post("/api/queue/commit")
+        assert committed.status_code == 200
+        assert committed.json()["failed"] == []
+        updated = client.get("/api/templates").json()
+        assert updated["toolNoteId"] == note_id
+        assert updated["templates"] == [*earlier, template, second]
+
+        key = app.session.session_key
+        assert key
+        bw_cli.run("sync", session=key)
+        note = bw_cli.json("get", "item", note_id, session=key)
+        assert note["archivedDate"], "the save took the note out of the archive"
+        assert note["revisionDate"] == updated["revisionDate"]
+        assert tool_notes(bw_cli, key) == []
+    finally:
+        key = app.session.session_key
+        assert key
+        bw_cli.run("restore", "item", note_id, session=key)
+
+
+def test_a_save_without_premium_takes_the_archived_tool_note_out_of_the_archive(
+    app: App, bw_cli: BwCli, tmp_path: Path
+):
+    """Without premium bw takes an archived item it edits out of the archive and refuses to
+    archive it again, so the save lands and the note is active after it. A backup without
+    premium fails on the seeded vault's personal attachments, so the login's backup with
+    premium after the archiving holds the vault as the write sees it, and the write reuses
+    it."""
+    assert app.login().status_code == 200
+    app.settle()
+    client = app.client
+    note_id = client.get("/api/templates").json()["toolNoteId"]
+    assert note_id
+    Elsewhere(app, bw_cli, tmp_path).archive(note_id)
+    try:
+        assert app.login().status_code == 200
+        app.settle()
+        with without_premium(app):
+            saved = client.get("/api/templates").json()
+            assert saved["toolNoteId"] == note_id
+            assert saved["toolNoteLeavesArchive"] is True
+            template = {
+                "name": "Saved without premium",
+                "type": 2,
+                "coordinates": [{"kind": "field", "name": "Bin label", "fieldType": 0}],
+            }
+            body = {**changes(add_template(template)), "revisionDate": saved["revisionDate"]}
+            assert client.put("/api/templates", json=body).status_code == 202
+            committed = client.post("/api/queue/commit")
+            assert committed.status_code == 200
+            assert committed.json()["failed"] == []
+            updated = client.get("/api/templates").json()
+            assert updated["toolNoteId"] == note_id
+            assert updated["templates"][-1] == template
+            assert updated["toolNoteLeavesArchive"] is False
+            assert app.client.portal is not None
+            note = app.client.portal.call(app.session.client.get_item, note_id)
+            assert not note.get("archivedDate"), "the note is still archived"
+            found = find_tool_note(app.session.cache, app.session.tool_note_id)
+            assert found is not None
+            assert found["id"] == note_id
+            assert note_id in {i["id"] for i in app.session.cache.items}
+            key = app.session.session_key
+            assert key
+            assert [n["id"] for n in tool_notes(bw_cli, key)] == [note_id]
+
+        after = client.get("/api/templates").json()
+        assert after["toolNoteId"] == note_id
+        assert after["templates"][-1] == template
+        key = app.session.session_key
+        assert key
+        assert [n["id"] for n in tool_notes(bw_cli, key)] == [note_id]
+    finally:
+        key = app.session.session_key
+        assert key
+        bw_cli.run("sync", session=key)
+        if bw_cli.json("get", "item", note_id, session=key).get("archivedDate"):
+            bw_cli.run("restore", "item", note_id, session=key)

@@ -105,6 +105,8 @@ class FakeBwServe:
         self.attachment_revisions = False
         ## (method, path) pairs that answer a bw error instead of working
         self.fail_at: set[tuple[str, str]] = set()
+        ## the HTTP status of those errors
+        self.fail_status = 400
         ## seconds every request waits before it is handled, to make calls overlap
         self.delay = 0.0
         ## an unset event makes every request wait until it is set: a bw serve that does not
@@ -144,7 +146,7 @@ class FakeBwServe:
         method, path = request.method, request.url.path
         self.requests.append((method, path))
         if (method, path) in self.fail_at:
-            return fail("forced failure")
+            return fail("forced failure", self.fail_status)
         is_json = request.headers.get("content-type", "").startswith("application/json")
         body = json.loads(request.content) if request.content and is_json else None
         if (method, path) == ("POST", "/unlock"):
@@ -371,13 +373,19 @@ class FakeBwServe:
                 del self.on_server[item_id]
             ## like the real bw serve, a PUT of the item leaves its collections alone
             changes = {k: v for k, v in (body or {}).items() if k != "collectionIds"}
-            ## an archived item stays archived, bw edit item keeps an archivedDate the body lacks
+            ## an archived item stays archived, bw edit item keeps an archivedDate the body lacks.
+            ## Without premium bw takes it out of the archive instead, like every client
             for listed in (self.items, self.archived):
                 for index, item in enumerate(listed):
                     if item.get("id") == item_id:
                         if item.get("deletedDate"):
                             return fail("You may not edit a deleted item.")
                         updated = {**item, **changes, "revisionDate": self._next_revision()}
+                        if item.get("archivedDate") and not self.premium:
+                            updated.pop("archivedDate", None)
+                            del listed[index]
+                            self.items.append(updated)
+                            return ok(updated)
                         if item.get("archivedDate"):
                             updated["archivedDate"] = item["archivedDate"]
                         listed[index] = updated

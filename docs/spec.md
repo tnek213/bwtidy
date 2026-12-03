@@ -719,7 +719,8 @@ A unit test sends markers in all of these and finds none in the file.
   refused MCP token and a 401 without a routing cookie.
 - A UI operation is `METHOD TEMPLATE` with the template of the first worker
   route that takes the request (`PUT /api/items/{item_id}`). It never holds
-  the path. A path that no route takes is `other`.
+  the path. A path that no route takes is `other`. The demo names these
+  operations in its Operations and Errors tables (dev/demo.md, Usage stats).
 - An MCP `POST /mcp` counts each JSON-RPC message of its body, and a batch
   counts each call. A `tools/call` counts by its `params.name` and any other
   message by its method. Each counts so only when the worker registers that
@@ -728,9 +729,10 @@ A unit test sends markers in all of these and finds none in the file.
   MiB is one `other`.
 - ok means a status of 2xx or 3xx. For an MCP call with an id it also means
   an answer with a result that is no tool error (`isError`) and no `error`
-  object. An answer over 2 MiB is not read, so its calls count by the status
-  alone. The bodies go on unchanged and a streamed answer keeps streaming,
-  because the gateway reads a copy.
+  object. A tool reply that says MCP is disabled counts as failed. An answer
+  over 2 MiB is not read, so its calls count by the status alone. The bodies
+  go on unchanged because the gateway reads a copy. A streamed answer keeps
+  streaming.
 - The account id is the first 16 hex characters of the HMAC-SHA256 of the
   account key (server and email). The HMAC's key is a random salt that the
   file makes at its first open. So the same account counts as one without its
@@ -1864,8 +1866,48 @@ it.
   Every user of the note goes through that one lookup. A login creates a note
   only when none of them finds one in either group. Renaming or archiving the
   note in another app would otherwise make the templates vanish. The next
-  login would create a second empty note. bwtidy keeps using an archived note
-  and its writes keep the note archived.
+  login would create a second empty note. bwtidy keeps using an archived note.
+  With premium its writes keep the note archived.
+- For an account without premium bw lists no archived item
+  (`BwClient.list_archived`). A login whose lookup finds no note therefore
+  checks the archived listing first. When it answers an item that is not
+  archived (or answers nothing while the vault lists no active item either),
+  the login gets the remembered id by `GET /object/item/<id>`. If that is no
+  archived personal secure note outside the trash, it reads the personal
+  export (`bw export --format json`) and runs the name and self-name lookups
+  over it. Each candidate counts only once `GET /object/item/<id>` answers it
+  as such a note. An empty answer of the archived listing is asked again
+  while the vault lists active items, as bw serve can answer an empty list
+  right after a sync. Without premium it answers the active items, so only an
+  account with premium answers empty for good.
+- The note found is kept in the cache's archived items, and every load of
+  the cache gets it again by id while no listing has it. A note the lookup
+  finds among the archived items the cache took from bw's CLI state (Backups)
+  is kept the same way, without the export. Only bw serve's
+  answer `Not found.` drops it. Any other error keeps the id and the copy the
+  cache held, so the note stays until a later load gets it.
+- Without premium bw takes an archived item it edits out of the archive, like
+  every client without premium, and refuses to archive it again (`Premium
+  status is required to use this feature.`). So a section save or a backup
+  password write takes the kept note out of the archive. bwtidy lets it: a
+  refused save would block every template, settings and To fill in save, and
+  a refused password write would leave the backups locked to an old password,
+  while an active note loses nothing. The Types page says so before (see [The
+  bwtidy note](explanation/tool-note.md#how-bwtidy-writes-it)), as
+  `GET /api/templates` answers `toolNoteLeavesArchive` true while the note is
+  a kept one. The cache moves bw's answer to the PUT among the active items at
+  once and stops getting it by id.
+- A backup's fingerprint counts the kept note (its id comes along to the
+  backup) next to the listings, as the cache holds it among the archived
+  items. A save to the note then changes the fingerprint like any write. Once
+  it took the note out of the archive the listings hold it, in the cache and
+  in the backup alike, and the background backup holds what was saved.
+- An export that fails stops the login with 409 and its reason, and nothing
+  is created: a second note would hide the templates of the archived one. A
+  get by id that fails with anything but `Not found.` stops the login the
+  same way. The login reads the export only when its lookups find no note. So
+  an account with premium reads it only when the archive is empty and the
+  vault lists no active item either (no note was ever made, or it is gone).
 - The write path refuses every operation that touches the note, at `POST
   /api/queue` too. The answer is 422 `the bwtidy note is managed by bwtidy,
   edit the templates on the Types page`. The only exceptions are bwtidy's own
@@ -2189,13 +2231,20 @@ flowchart TD
   find) fails the backup at the step "archived items", as the backup would
   lack its attachments.
 - The fingerprint counts those items fetched by id not at all, as the
-  cache's listing lacks them too and a backup would never match it. Without
-  premium a client unarchives an item it edits, so they change only by
-  leaving the archive, which the listings see.
+  cache's listings lack them too and a backup would never match it. The cache
+  holds them as well (below) but leaves them out of its fingerprint in the
+  same way. Without premium a client unarchives an item it edits, so they
+  change only by leaving the archive, which the listings see.
 - Without premium bw lists no archived item at all, and `bw export` leaves
   out the trash, so an archived item in the trash is in no listing and no
   export. Its id is then taken from bw's CLI state file, which bw syncs and
-  keeps every cipher in by id, and the item is fetched by id as above.
+  keeps every cipher in by id, and the item is fetched by id as above. The
+  cache does the same on every load, so it holds such an item among the
+  archived items in the trash. The cache also gets every archived item
+  outside the trash that the CLI state names and no listing has. A restore
+  then does not take such an item for gone (Restoring a change log row). With
+  premium the listing already has them all and nothing is fetched. A CLI
+  state that cannot be read leaves the cache with the listings and is logged.
 - A second attachment with the same file name on one item is stored as
   `<attachmentId>-<fileName>`. The id is put in front again while that name is
   taken.
@@ -2299,12 +2348,31 @@ flowchart TD
   accepts a decrypted backup from before that listing was written. It
   validates the legacy ZIP and adds an empty listing to a new ZIP. It
   preserves every original member and leaves the source file intact.
-- `restoreItems` refuses a backup whose listing under `raw/` is not a JSON
-  list of objects with string or null ids and names. It gets the same
-  "damaged" error as a backup that lacks a listing. A malformed backup
-  then gets a clear refusal instead of an internal error. The null id stays
-  valid because the folder listing holds a sentinel without one. A backup
-  without the optional folder or collection listing still reads as before.
+- Every read of a backup refuses a damaged one with the same "damaged" error
+  as a backup that lacks a listing. A damaged backup then gets a clear
+  refusal instead of an internal error. These read a backup:
+    - the restore plan and the write of `restoreItems` and `restoreFolder`
+    - the restore plan of an attachment rename
+    - the diff of a queued restore
+
+  A backup is damaged when one of these holds:
+    - a member does not read or fails its CRC check (an attachment too)
+    - `raw/items.json`, `raw/trash.json` or `raw/archived.json` is missing or
+      not a JSON list of objects
+    - an item's `id`, `name`, `folderId` or `organizationId` is neither a
+      string nor null
+    - an item's `collectionIds` is neither null nor a list of strings
+    - an item's `attachments` is neither null nor a list of objects with a
+      string `id` and `fileName`
+    - `raw/folders.json` or `raw/collections.json` is there but not a list of
+      objects whose `id` and `name` are strings or null
+
+  The null id stays valid because the folder listing holds a sentinel
+  without one. A backup without the optional folder or collection listing
+  still reads as before. The restore does not read
+  `raw/organizations.json`, so it checks nothing there. The CRC check reads
+  every member once per decrypt, so a restore that needs an attachment is
+  refused before it writes anything.
 - The disaster restore needs only age and the official Bitwarden CLI, along
   with a stock `python3` (3.8 or later with the standard library alone) once
   the backup is in the current format. Whoever restores a lost vault has a
@@ -2369,8 +2437,8 @@ and the tests prove that a backup brings the data back.
 
 - An archived item counts as active and one in the trash as in the trash,
   whether it is archived or not. A restore keeps an archived item archived.
-  The PUT and the untrash leave its `archivedDate` as it is, and the plan's
-  text ends in "(it stays archived)".
+  With premium the PUT and the untrash leave its `archivedDate` as it is, and
+  the plan's text ends in "(it stays archived)". Without premium see below.
     - An archived item has a `revisionDate` in `revisionDates` and is checked
       for a conflict like an active one.
     - It is refused (422) when its organization differs from the backup's. A
@@ -2381,7 +2449,16 @@ and the tests prove that a backup brings the data back.
 
   `bw serve` lists an archived item only when it is asked for archived items
   (Backups). Without these listings a restore would take the item for gone and
-  plan it as created anew.
+  plan it as created anew. Without premium no listing has it, so the cache
+  takes it from bw's CLI state (Backups).
+- Without premium a restore that would put back an archived item, in the
+  trash or not, is refused (422) before anything is written. The message
+  names the item and asks to take it out of the archive first. bw's PUT
+  without premium takes the item out of the archive, and bw refuses to
+  archive it again (`Premium status is required to use this feature.`). So
+  the restore could not keep it archived. Out of the archive it is an active
+  item and the restore puts it back. Moving such an item to the trash or
+  leaving it is not refused, as neither writes the item.
 - Whichever of these writes the item, its folder and collections go back by
   name when the vault no longer has their ids. The server refuses a
   `folderId` or a collection id that it does not have. Without this a restore

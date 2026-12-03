@@ -5,6 +5,7 @@ import pytest
 
 import bwtidy.backups.keeper as backup_keeper
 import bwtidy.bw.login as bwlogin
+import bwtidy.session as session_module
 import bwtidy.vault.cache as vault
 from bwtidy import passphrase
 from bwtidy.backups.files import BackupError
@@ -61,3 +62,9 @@ def no_host_bw(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) 
         raise BackupError("session", "a unit test takes no real backup")
 
     monkeypatch.setattr(backup_keeper, "create_backup", no_backup)
+
+    ## a login that looks for an archived tool note bw does not list would run bw export
+    async def empty_export(*args: object, **kwargs: object) -> list[dict]:
+        return []
+
+    monkeypatch.setattr(session_module, "personal_export_items", empty_export)
