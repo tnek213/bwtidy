@@ -134,9 +134,9 @@ without a login.
 
 Copyright (C) 2026 Kent Larsson
 
-bwtidy is free software: you can redistribute it and/or modify it under the
-terms of version 3 of the GNU Affero General Public License as published by
-the Free Software Foundation.
+bwtidy is free software. You can redistribute it or modify it under version 3
+of the GNU Affero General Public License, or (at your option) any later
+version.
 
 bwtidy is distributed in the hope that it will be useful, but WITHOUT ANY
 WARRANTY, without even the implied warranty of MERCHANTABILITY or FITNESS FOR
