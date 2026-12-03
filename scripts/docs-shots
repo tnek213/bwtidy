@@ -12,7 +12,8 @@ wrote during the run (older than the run's start) and prints its name, then scri
 catches an image no page links. A run is partial with -k, -m, a test path
 (tests/e2e/docs/test_x.py), --lf, --sw, --deselect, --ignore or --collect-only: it deletes
 nothing, an image it does not take stays as it was. Either way it then runs scripts/docs-lint.
-Other arguments (--no-reset, -x) go to scripts/e2e. Exits with the first failing code.
+Use --prepared on a stack that is already up and reset. Other arguments (--no-reset, -x)
+also go to scripts/e2e. Exits with the first failing code.
 """
 
 import os

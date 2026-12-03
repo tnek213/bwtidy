@@ -18,7 +18,7 @@ of stacks, also for a list of files. A test path, -k or --root runs one pytest o
 (BWTIDY_STACK, 1 by default), as does a list of files on one stack.
 
 When a stack is not up, it runs scripts/dev-vault up and setup first. The stacks stay
-up afterwards, scripts/dev-vault down stops them all. scripts/ci never runs these tests.
+up afterwards, scripts/dev-vault down stops them all.
 
 --root runs pytest as root in the container, for the tests that switch uids
 (test_gateway.py, which skips otherwise):
@@ -348,6 +348,11 @@ def stack_count(value: str | None) -> int:
     return stacks.default_stacks() if count is None else count
 
 
+def stacks_for(count: int) -> list[int]:
+    """One stack is the one of BWTIDY_STACK, several are 1 to count."""
+    return [stacks.stack_number()] if count == 1 else list(range(1, count + 1))
+
+
 def run_scheduled(todo: list[Job], numbers: list[int], extra: list[str]) -> int:
     started = time.monotonic()
     fresh = [stack for stack in numbers if not stacks.stack_up(stack)]
@@ -382,7 +387,7 @@ def main(args: list[str]) -> int:
         todo = plan(files, count, whole_suite(args))
         if todo is not None:
             extra = [arg for arg in pytest_args(args) if not arg.startswith("tests/")]
-            return run_scheduled(todo, list(range(1, count + 1)), extra)
+            return run_scheduled(todo, stacks_for(count), extra)
     pytest = pytest_args(args)
     if not stacks.stack_up():
         print("integration: the dev stack is not up, starting it", flush=True)

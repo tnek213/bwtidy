@@ -35,6 +35,15 @@ def copies_from_the_build_context(lines: str) -> list[str]:
     return [line for line in copies if "--from=" not in line]
 
 
+def test_the_docs_build_reuses_its_cache_and_stamps_the_commit_after_it():
+    docs = stage("docs")
+    build = docs.index("scripts/docs-site build /site")
+    commit = docs.index('ARG BWTIDY_COMMIT=""')
+    stamp = docs.index("scripts/docs-site stamp /site")
+    assert build < commit < stamp
+    assert "--mount=type=cache,target=/src/.cache,sharing=locked" in docs[:commit]
+
+
 def test_every_copy_from_the_build_context_into_the_images_sets_its_mode():
     ## a checkout made with umask 077 leaves its files 0600, owned by root in the image, which
     ## the workers (the account's uid) and the demo's controller (its own uid) cannot read

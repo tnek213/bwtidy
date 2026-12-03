@@ -24,10 +24,10 @@ The other pages of this guide:
 ```sh
 uv sync --locked --project backend   # backend venv with dev tools
 npm ci --prefix frontend             # frontend dependencies
-scripts/ci                           # every fast check in parallel groups
+scripts/ci                           # fast checks and dev tests that cover the change
 scripts/ci --fix                     # let markdownlint and ruff fix what they can, then check
 scripts/ci --tier quick              # only the checks the change touches
-scripts/ci --tier deep               # the fast checks, then the dev stack suites
+scripts/ci --tier deep               # fast checks, all dev suites and the demo stack test
 scripts/install-hooks                # once: test every push, take the docs screenshots of a UI change
 ```
 
@@ -62,7 +62,7 @@ Every script prints its usage with `--help`.
 
 | Script                  | What it does                                                                                                                                         |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/ci`            | every fast check: lint, format, types, imports, unit tests, docs, build ([Testing](testing.md))                                                      |
+| `scripts/ci`            | fast checks and the integration and e2e files that cover the change ([Testing](testing.md))                                                          |
 | `scripts/dev-vault`     | the worktree's dev stacks: `up`, `setup`, `seed`, `exec`, `reset`, `down` ([The dev vault](dev-vault.md#commands))                                   |
 | `scripts/dev-app`       | starts the stack and the gateway, opens bwtidy at the account form                                                                                   |
 | `scripts/manual`        | tests main by hand: updates it, resets the vault, runs `scripts/dev-app` ([The dev vault](dev-vault.md#testing-by-hand))                             |

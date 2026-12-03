@@ -42,8 +42,9 @@ spec changes.
 
 ## Checks
 
-`scripts/ci --tier normal` runs every fast check. It must pass before every
-commit. Its five groups run side by side:
+`scripts/ci --tier normal` runs every fast check and the integration and e2e
+files that cover the change. It must pass before every commit. Its five fast
+groups run side by side:
 
 - Repo and docs
 - Backend lint and types
@@ -53,10 +54,11 @@ commit. Its five groups run side by side:
 
 `scripts/ci` defaults to the normal tier. `scripts/ci --tier quick` checks only
 what the change from `origin/main` touches. Backend pytest is scoped to the
-mirrored test directories. `scripts/ci --tier deep` adds the integration, e2e
-and docs screenshot suites. `.github/workflows/ci.yml` runs the groups on
-GitHub for every push to main and every pull request. `scripts/ci --fix` lets
-markdownlint and ruff fix what they can.
+mirrored test directories. `scripts/ci --tier deep` runs the full integration
+and e2e suites plus the docs screenshots and the demo stack test. The
+workflow `.github/workflows/ci.yml` runs the fast groups for every push to
+main and every pull request. `scripts/ci --fix` lets markdownlint and ruff
+fix what they can.
 [Testing](dev/testing.md#the-check-tiers) has the path mapping and group
 details.
 
@@ -127,9 +129,9 @@ of the scripts are under `tests/scripts`, the checks on the repo under
 
 While you change code, run only the test that fails (a file path, -k NAME,
 -x, or --lf for the last failures). Run the whole suite once at the end, not
-after every change. Both suites run their whole run on three dev stacks of the
-worktree at once (`--stacks N` sets the number, a test path or `-k` runs on
-one stack) and take about 20 minutes (e2e) and 15 minutes (integration).
+after every change. Both full suites run on up to three dev stacks of the
+worktree. Set the number with `--stacks N`. A test path or `-k` runs on
+one stack by default.
 `scripts/dev-vault down` stops every stack of the worktree (see dev/dev-vault.md,
 "Several stacks").
 

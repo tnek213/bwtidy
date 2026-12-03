@@ -8,6 +8,7 @@
                                   else the command refuses
   scripts/docs-site serve [ARGS]  preview it with `zensical serve`, rebuilt on every change
                                   (ARGS go to zensical, such as --dev-addr localhost:8001)
+  scripts/docs-site stamp DIR     add the commit to a site built without one
 
 The site is zensical.toml at the repo root over the pages in docs/, with the theme overrides in
 overrides/ (its main.html puts the beta disclaimer as a banner above every page, widens the
@@ -98,7 +99,7 @@ from collections.abc import Iterator
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, NamedTuple
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 ## the Dockerfile's docs stage copies this script alone, so it stays free of scripts/devlib
 ROOT = Path(__file__).resolve().parent.parent
@@ -691,6 +692,37 @@ def fill_in_version(docs: Path, version: str) -> bool:
     return True
 
 
+def stamp(site: Path) -> int:
+    """Add the commit to a site built without one, in its restore text and improvement links."""
+    semver = release()
+    version = site_version(semver)
+    if version == semver:
+        return 0
+    old_text = f"Written for bwtidy {semver}."
+    new_text = f"Written for bwtidy {version}."
+    old_query = f"version={quote(semver, safe='')}"
+    new_query = f"version={quote(version, safe='')}"
+    changed = {}
+    restore_count = 0
+    query_count = 0
+    for page in site.rglob("*.html"):
+        text = page.read_text(encoding="utf-8")
+        restore_count += text.count(old_text)
+        query_count += text.count(old_query)
+        filled = text.replace(old_text, new_text).replace(old_query, new_query)
+        if filled != text:
+            changed[page] = filled
+    if restore_count != 1 or not query_count:
+        print(
+            "docs-site: the site does not have the commit-free restore text and improvement links",
+            file=sys.stderr,
+        )
+        return 1
+    for page, text in changed.items():
+        page.write_text(text, encoding="utf-8")
+    return 0
+
+
 class ShellTabsError(Exception):
     """A label of a pair of shell commands that is not where the pair needs it, at line."""
 
@@ -1130,6 +1162,8 @@ def main(args: list[str]) -> int:
         return build(Path(args[1]).absolute() if len(args) == 2 else None)
     if args[:1] == ["serve"]:
         return serve(args[1:])
+    if args[:1] == ["stamp"] and len(args) == 2:
+        return stamp(Path(args[1]).absolute())
     print(__doc__, file=sys.stderr)
     return 2
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """ci: the repo, backend, demo and frontend checks in quick, normal and deep tiers.
 
-  scripts/ci                              check everything fast, in parallel groups
+  scripts/ci                              run the normal tier (fast checks and relevant dev tests)
   scripts/ci --tier quick                 check only what the change from origin/main touches
-  scripts/ci --tier deep                  the normal tier, then integration, e2e and docs shots
+  scripts/ci --tier deep                  fast checks, all dev suites and the demo stack test
   scripts/ci --fix                        let markdownlint and ruff fix what they can first
   scripts/ci --group backend              run one normal tier group
   scripts/ci --changed-groups [REF]       list groups touched since the merge base with REF
@@ -11,14 +11,15 @@
 The normal tier checks the version and its copies, the lock files, the third-party list, Markdown,
 the docs and their links, the generated MCP reference and the docs site. It checks backend lint,
 format, types and import contracts, and runs its unit, script and repo tests. It checks demo lint,
-format, types and tests, and frontend lint, dependencies, exports, build and tests. The deep tier
-adds the three dev stack suites one after another because they share the worktree's stacks.
+format, types and tests, and frontend lint, dependencies, exports, build and tests. It also runs
+integration and e2e files that cover the change. The deep tier runs the full integration, e2e,
+docs screenshot and demo stack suites.
 
 The quick tier compares the working tree with the merge base of HEAD and origin/main. A changed
 area selects its group. Backend source also selects the unit test directory that mirrors its
-package. A shared or unknown path selects the whole normal tier. An empty change runs nothing.
+package. A shared or unknown path selects every fast check. An empty change runs nothing.
 
-The five normal tier groups run side by side. Their output is buffered per group and printed when
+The five fast groups run side by side. Their output is buffered per group and printed when
 the group ends. A failure stops the other groups. Pytest and vitest split the cores when both
 run unless PYTEST_WORKERS or VITEST_MAX_WORKERS says otherwise. Dependencies are installed first.
 
@@ -41,7 +42,7 @@ from multiprocessing.connection import wait
 from pathlib import Path
 from typing import NamedTuple
 
-from devlib import locks, markdownlint, versions
+from devlib import locks, markdownlint, stacks, suite_scope, versions
 from devlib.git import merge_base
 from devlib.paths import ROOT, SCRIPTS
 
@@ -177,11 +178,9 @@ CHECKS = [
     Check("npm test", FRONTEND, npm("test"), env=vitest_env, group="frontend"),
 ]
 
-DEEP_CHECKS = [
-    Check("integration", ROOT, [str(SCRIPTS / "integration")], group="integration"),
-    Check("e2e", ROOT, [str(SCRIPTS / "e2e")], group="e2e"),
-    Check("docs-shots", ROOT, [str(SCRIPTS / "docs-shots")], group="docs-shots"),
-]
+DEMO_STACK_CHECK = Check(
+    "demo-stack", ROOT, [str(SCRIPTS / "demo-stack"), "test"], group="demo-stack"
+)
 
 MARKDOWN_FIX = Check("markdownlint --fix", ROOT, markdownlint.fix)
 
@@ -333,6 +332,66 @@ def scoped_checks(paths: list[str]) -> list[Check]:
         elif check.group in groups or check.label in labels:
             selected.append(check)
     return selected
+
+
+def stack_check(suite: str, args: list[str], stack: int = 1) -> Check:
+    return Check(
+        suite,
+        ROOT,
+        [str(SCRIPTS / suite), *args],
+        env=lambda split: stacks.stack_env(stack),
+        group=suite,
+    )
+
+
+def integration_checks(paths: list[str], count: int, stack: int) -> list[Check]:
+    checks = [stack_check("integration", ["--stacks", str(count), *paths], stack)]
+    gateway = "tests/integration/test_gateway.py"
+    if count == 1 and gateway in paths:
+        checks.append(stack_check("integration", ["--root", gateway], stack))
+    return checks
+
+
+def reset_check(*numbers: int) -> Check:
+    def reset() -> None:
+        stacks.run_stacks([["reset"]], list(numbers))
+
+    return Check("dev-vault reset", ROOT, reset)
+
+
+def dev_phases(
+    selection: suite_scope.Selection, screenshots: bool, available: int
+) -> list[list[tuple[str, list[Check]]]]:
+    """Prepare a stack pool, then run each suite with its own clean vault."""
+    integration = [] if selection.full_integration else sorted(selection.integration)
+    e2e = [] if selection.full_e2e else sorted(selection.e2e)
+    runs_integration = selection.full_integration or bool(integration)
+    runs_e2e = selection.full_e2e or bool(e2e)
+    if not (runs_integration or runs_e2e):
+        return []
+
+    e2e_capacity = max(1, available - runs_integration)
+    e2e_count = min(e2e_capacity, len(e2e) or e2e_capacity) if runs_e2e else 0
+    integration_count = 1 if runs_e2e else min(available, len(integration) or available)
+    integration_stack = e2e_count + 1 if runs_e2e and available > 1 else 1
+    count = integration_stack + integration_count - 1 if runs_integration else e2e_count
+    prepare = [("prepare dev stacks", [reset_check(*range(1, count + 1))])]
+    integration_steps = integration_checks(integration, integration_count, integration_stack)
+    e2e_steps = [stack_check("e2e", ["--prepared", "--stacks", str(e2e_count), *e2e])]
+
+    if screenshots:
+        shots = stack_check("docs-shots", ["--prepared"], integration_stack)
+        integration_steps = [shots, reset_check(integration_stack), *integration_steps]
+    if runs_integration and runs_e2e and available == 1:
+        steps = [*integration_steps, reset_check(1), *e2e_steps]
+        return [prepare, [("dev stacks", steps)]]
+
+    groups = []
+    if runs_integration:
+        groups.append(("docs and integration" if screenshots else "integration", integration_steps))
+    if runs_e2e:
+        groups.append(("e2e", e2e_steps))
+    return [prepare, groups]
 
 
 def nonempty_groups(
@@ -492,10 +551,14 @@ def main(args: list[str]) -> int:
                 run(step, options.fix)
     if not run_groups(groups, options.fix):
         return 1
-    if options.tier == "deep":
-        for name, steps in nonempty_groups(DEEP_CHECKS, ("integration", "e2e", "docs-shots")):
-            if not run_groups([(name, steps)], options.fix):
+    deep = options.tier == "deep"
+    if options.group is None and (deep or options.tier == "normal"):
+        selection = suite_scope.select(None if deep else changed_files())
+        for phase in dev_phases(selection, deep, stacks.default_stacks()):
+            if not run_groups(phase, options.fix):
                 return 1
+    if deep and not run_groups([("demo-stack", [DEMO_STACK_CHECK])], options.fix):
+        return 1
     print(f"ci: all green ({options.tier} tier)")
     return 0
 

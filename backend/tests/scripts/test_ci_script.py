@@ -6,6 +6,7 @@ import time
 
 import pytest
 import yaml
+from devlib import suite_scope
 
 from tests.support.git_repo import cloned, commit, git
 
@@ -19,6 +20,7 @@ def ci(load_script):
 def inline(ci, monkeypatch):
     """Run groups in this process so a test's stand-in checks change its own state."""
     monkeypatch.setattr(ci, "ensure_deps", lambda checks: None)
+    monkeypatch.setattr(ci, "changed_files", lambda: [])
 
     def run(groups, fix):
         return all(ci.run_checks(checks, fix) for _, checks in groups)
@@ -191,16 +193,102 @@ def test_a_markdownlint_finding_fails_ci_with_its_file_line_and_rule(
     assert f"FAILED: markdownlint: {findings}" in capsys.readouterr().err
 
 
-def test_the_deep_tier_runs_the_stack_suites_after_the_normal_groups(ci, monkeypatch):
+def test_normal_runs_the_files_that_cover_a_changed_api(ci, monkeypatch):
     calls = []
     monkeypatch.setattr(ci, "ensure_deps", lambda checks: None)
-    monkeypatch.setattr(
-        ci,
-        "run_groups",
-        lambda groups, fix: calls.append([name for name, _ in groups]) or True,
-    )
+    monkeypatch.setattr(ci.stacks, "default_stacks", lambda: 3)
+    monkeypatch.setattr(ci, "changed_files", lambda: ["backend/src/bwtidy/api/generator.py"])
+    monkeypatch.setattr(ci, "run_groups", lambda groups, fix: calls.append(dict(groups)) or True)
+
+    assert ci.main(["--tier", "normal"]) == 0
+
+    assert list(calls[0]) == list(ci.GROUP_NAMES)
+    assert list(calls[1]) == ["prepare dev stacks"]
+    assert list(calls[2]) == ["integration", "e2e"]
+    [integration] = calls[2]["integration"]
+    [e2e] = calls[2]["e2e"]
+    assert integration.argv[3:] == ["tests/integration/test_generator.py"]
+    assert e2e.argv[4:] == [
+        "tests/e2e/docs/test_reference.py",
+        "tests/e2e/test_accessibility.py",
+        "tests/e2e/test_create_item.py",
+        "tests/e2e/test_generator.py",
+    ]
+    assert integration.env(False)["BWTIDY_STACK"] == "3"
+    assert e2e.env(False)["BWTIDY_STACK"] == "1"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "scripts/dev-vault",
+        "scripts/devlib/stacks.py",
+        "compose.dev.yaml",
+        "backend/src/bwtidy/gateway/app.py",
+        "backend/tests/support/docs_shots.py",
+        "backend/tests/conftest.py",
+    ],
+)
+def test_a_shared_change_selects_both_full_suites(path):
+    selected = suite_scope.select([path])
+    assert selected.full_integration
+    assert selected.full_e2e
+
+
+def test_a_changed_browser_file_is_selected_on_its_own():
+    path = "tests/e2e/test_grid.py"
+    assert suite_scope.select([f"backend/{path}"]) == suite_scope.Selection(e2e={path})
+
+
+def test_a_removed_browser_file_selects_the_whole_suite():
+    selected = suite_scope.select(["backend/tests/e2e/test_removed.py"])
+    assert selected.full_e2e
+    assert not selected.full_integration
+
+
+def test_only_the_needed_stack_is_prepared_for_one_browser_file(ci, monkeypatch):
+    stacks = []
+    monkeypatch.setattr(ci.stacks, "run_stacks", lambda commands, numbers: stacks.extend(numbers))
+    selection = suite_scope.Selection(e2e={"tests/e2e/test_grid.py"})
+    prepare, run = ci.dev_phases(selection, False, 3)
+    [reset] = dict(prepare)["prepare dev stacks"]
+    reset.argv()
+    assert stacks == [1]
+    [e2e] = dict(run)["e2e"]
+    assert e2e.argv[1:] == ["--prepared", "--stacks", "1", "tests/e2e/test_grid.py"]
+
+
+@pytest.mark.parametrize("count", [1, 3])
+def test_the_deep_tier_prepares_one_pool_and_runs_all_four_suites(ci, monkeypatch, count):
+    calls = []
+    resets = []
+    monkeypatch.setattr(ci, "ensure_deps", lambda checks: None)
+    monkeypatch.setattr(ci.stacks, "default_stacks", lambda: count)
+    monkeypatch.setattr(ci.stacks, "run_stacks", lambda commands, numbers: resets.append(numbers))
+    monkeypatch.setattr(ci, "run_groups", lambda groups, fix: calls.append(dict(groups)) or True)
+    monkeypatch.setattr(ci, "changed_files", lambda: pytest.fail("deep used changed paths"))
+
     assert ci.main(["--tier", "deep"]) == 0
-    assert calls == [list(ci.GROUP_NAMES), ["integration"], ["e2e"], ["docs-shots"]]
+
+    assert list(calls[0]) == list(ci.GROUP_NAMES)
+    [prepare] = calls[1]["prepare dev stacks"]
+    prepare.argv()
+    assert resets == [list(range(1, count + 1))]
+    groups = calls[2]
+    if count == 1:
+        [shots, reset, integration, reset_again, e2e] = groups["dev stacks"]
+        reset_again.argv()
+    else:
+        [shots, reset, integration] = groups["docs and integration"]
+        [e2e] = groups["e2e"]
+    reset.argv()
+    assert resets[-1] == [count]
+    assert shots.argv[1:] == ["--prepared"]
+    assert integration.argv[1:] == ["--stacks", "1"]
+    assert shots.env(False)["BWTIDY_STACK"] == integration.env(False)["BWTIDY_STACK"] == str(count)
+    assert e2e.argv[1:] == ["--prepared", "--stacks", str(max(1, count - 1))]
+    [demo] = calls[3]["demo-stack"]
+    assert demo.argv[1:] == ["test"]
 
 
 def test_pytest_and_vitest_split_the_cores_unless_the_caller_chooses(ci, monkeypatch):

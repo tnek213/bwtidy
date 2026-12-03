@@ -17,8 +17,7 @@ taken from the environment: DEMO_MAX=1 scripts/demo-stack up.
 
 test runs demo/tests/stack/test_demo_stack.py with pytest: a visitor's whole demo through
 the edge, every refused route, that no bwtidy container reaches the internet and that the
-end of a demo deletes the account. The stack stays up afterwards, down removes it. scripts/ci
-never runs these tests.
+end of a demo deletes the account. The stack stays up afterwards, down removes it.
 """
 
 import os

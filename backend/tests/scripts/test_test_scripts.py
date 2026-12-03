@@ -223,6 +223,27 @@ def test_e2e_runs_several_stacks_with_xdist_by_file(e2e):
     assert e2e.stacks_for(3) == [1, 2, 3]
 
 
+def test_e2e_uses_a_prepared_stack_without_starting_or_resetting_it(monkeypatch, e2e):
+    monkeypatch.setenv("BWTIDY_STACK", "2")
+    monkeypatch.setattr(stacks, "stack_up", lambda stack: stack == 2)
+    monkeypatch.setattr(e2e, "prepare", lambda *args: pytest.fail("prepared the stack again"))
+
+    def app_port(stack, name):
+        assert stack == 2
+        raise SystemExit("reached the prepared stack")
+
+    monkeypatch.setattr(stacks, "app_port", app_port)
+    with pytest.raises(SystemExit, match="reached the prepared stack"):
+        e2e.main(["--prepared", "tests/e2e/test_grid.py"])
+
+
+def test_e2e_reports_a_prepared_stack_that_is_down(monkeypatch, e2e):
+    monkeypatch.setenv("BWTIDY_STACK", "2")
+    monkeypatch.setattr(stacks, "stack_up", lambda stack: False)
+    with pytest.raises(SystemExit, match="prepared stack 2 is down"):
+        e2e.main(["--prepared", "tests/e2e/test_grid.py"])
+
+
 def test_e2e_passes_one_url_or_all_of_them(monkeypatch, e2e):
     monkeypatch.setenv(e2e.URLS_VAR, "stale")
     one = e2e.pytest_env(["http://127.0.0.1:1"])
@@ -576,6 +597,15 @@ def test_several_stacks_schedule_the_suite_with_the_other_arguments(monkeypatch,
     assert runs == [(integration.jobs(integration.suite_files()), [1, 2, 3], ["--durations=30"])]
 
 
+def test_one_scheduled_stack_is_the_one_picked_for_integration(monkeypatch, integration):
+    runs = []
+    monkeypatch.setenv("BWTIDY_STACK", "2")
+    monkeypatch.setattr(integration, "run_scheduled", lambda *args: runs.append(args) or 0)
+    assert integration.main(["--stacks", "1"]) == 0
+    _, numbers, _ = runs[0]
+    assert numbers == [2]
+
+
 @pytest.mark.parametrize(
     ("log", "message"),
     [
@@ -643,6 +673,7 @@ class ShotsRun:
         self.images = tmp_path / "images"
         self.images.mkdir()
         self.commands: list[list[str]] = []
+        self.environments: list[dict[str, str] | None] = []
         self.e2e_code = e2e_code
         self.writes = writes
         monkeypatch.setattr(docs_shots, "IMAGES", self.images)
@@ -658,6 +689,7 @@ class ShotsRun:
 
     def run(self, command, **kwargs):
         self.commands.append(command)
+        self.environments.append(kwargs.get("env"))
         if command[0].endswith("/e2e"):
             staging = Path(kwargs["env"]["BWTIDY_DOCS_SHOTS_DIR"])
             assert staging.parent == self.images
@@ -671,6 +703,16 @@ class ShotsRun:
 
     def entries(self) -> list[str]:
         return sorted(p.name for p in self.images.iterdir())
+
+
+def test_docs_shots_reuses_the_picked_prepared_stack(monkeypatch, tmp_path, docs_shots):
+    shots = ShotsRun(monkeypatch, tmp_path, docs_shots)
+    monkeypatch.setenv("BWTIDY_STACK", "2")
+    assert docs_shots.main(["--prepared", "-k", "more_menu"]) == 0
+    assert shots.commands[0][1:] == ["tests/e2e/docs", "--prepared", "-k", "more_menu"]
+    environment = shots.environments[0]
+    assert environment is not None
+    assert environment["BWTIDY_STACK"] == "2"
 
 
 def test_docs_shots_leaves_the_images_as_they_were_when_the_e2e_run_fails(
