@@ -177,7 +177,7 @@ retention and the limits on open accounts.
 ## About the image
 
 There is one variant. It builds on Debian 13 (trixie) from
-`python:3.13-slim-trixie` and holds the official Bitwarden CLI with its own
+`python:3.15-slim-trixie` and holds the official Bitwarden CLI with its own
 Node.js. The container runs as root so that the gateway can start each
 account's worker under that account's own uid.
 [How accounts are kept apart](https://tnek213.github.io/bwtidy/explanation/isolation/)
@@ -213,7 +213,7 @@ License, or (at your option) any later version. The full text is in
 The container image includes the open source build of the Bitwarden CLI.
 Bitwarden, Inc. licenses it separately under GPL-3.0. The image builds it from
 Bitwarden's source (<https://github.com/bitwarden/clients>) at the tag
-`cli-v2026.11.0`. The CLI bundles Bitwarden's SDK (also GPL-3.0) from
+`cli-v2026.11.1`. The CLI bundles Bitwarden's SDK (also GPL-3.0) from
 <https://github.com/bitwarden/sdk-internal>. The file `SOURCE` beside the CLI
 in the image names the commit of each.
 
