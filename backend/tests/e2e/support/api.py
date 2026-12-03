@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from playwright.sync_api import APIRequestContext, APIResponse, Browser
 
-from support.login import enter_account, log_in
+from support.login import enter_account, log_in, seed_consent
 from support.pages import TIMEOUT, grid
 
 ## a commit waits for a running background backup (about 18 s on the dev vault) and may take its own
@@ -97,6 +97,7 @@ def app_api(browser: Browser, base_url: str) -> Generator[Api]:
     context = browser.new_context(base_url=base_url)
     context.set_default_timeout(TIMEOUT)
     try:
+        seed_consent(context, base_url)
         page = context.new_page()
         enter_account(page)
         log_in(page)

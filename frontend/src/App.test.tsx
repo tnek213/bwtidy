@@ -773,3 +773,59 @@ test('opening Types moves the current mark from Vault to Types', async () => {
   expect(vault).not.toHaveClass(CURRENT_NAV_CLASS)
   expect(screen.getAllByRole('button', { current: 'page' })).toHaveLength(1)
 })
+
+test('accepting the cookie notice remembers the choice and opens the account form', async () => {
+  mockFetch({
+    'GET /gateway/account': () => jsonResponse(200, {
+      account: null, running: false, cookieNotice: true, secureCookies: true,
+    }),
+  })
+  const cookie = vi.spyOn(document, 'cookie', 'set')
+  try {
+    renderWithQuery(<App />)
+    const accept = await screen.findByRole('button', { name: 'Accept' })
+    expect(screen.getByRole('heading', { name: 'Cookie notice' })).toBeVisible()
+    expect(screen.queryByLabelText(/Email/)).not.toBeInTheDocument()
+    expect(cookie).not.toHaveBeenCalled()
+
+    fireEvent.click(accept)
+
+    expect(await screen.findByLabelText(/Email/)).toBeVisible()
+    expect(cookie).toHaveBeenCalledExactlyOnceWith(
+      'bwtidy_consent=accepted; Path=/; Max-Age=31536000; SameSite=Lax; Secure',
+    )
+    expect(document.cookie).toContain('bwtidy_consent=accepted')
+    expect(localStorage.length).toBe(0)
+  } finally {
+    cookie.mockRestore()
+    document.cookie = 'bwtidy_consent=; Path=/; Max-Age=0'
+  }
+})
+
+test('declining prevents login and storage even when the gateway knows the account', async () => {
+  const fetchMock = mockFetch({
+    'GET /gateway/account': () => jsonResponse(200, {
+      account: { server: SERVER, email: EMAIL }, running: true, cookieNotice: true,
+    }),
+  })
+  const cookie = vi.spyOn(document, 'cookie', 'set')
+  const storage = vi.spyOn(Storage.prototype, 'setItem')
+  try {
+    renderWithQuery(<ColorModeProvider><App /></ColorModeProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Decline' }))
+    expect(screen.getByRole('status')).toHaveTextContent('bwtidy cannot log you in without cookies.')
+    expect(screen.queryByRole('button', { name: /Color mode:/ })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Master password')).not.toBeInTheDocument()
+    expect(cookie).not.toHaveBeenCalled()
+    expect(storage).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    const change = screen.getByRole('button', { name: 'Change answer' })
+    expect(change).toHaveFocus()
+    fireEvent.click(change)
+    expect(screen.getByRole('button', { name: 'Accept' })).toHaveFocus()
+  } finally {
+    cookie.mockRestore()
+    storage.mockRestore()
+  }
+})

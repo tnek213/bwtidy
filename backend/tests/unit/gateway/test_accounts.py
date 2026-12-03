@@ -186,6 +186,8 @@ def test_the_directory_name_comes_from_the_host_port_and_lowercased_email(
         "pending": False,
         "loggedIn": False,
         "firstRun": True,
+        "cookieNotice": False,
+        "secureCookies": False,
     }
     assert env.click(env.cookie(response)).status_code == 200
     assert env.directory(host_dir).is_dir()
@@ -221,6 +223,8 @@ def test_the_state_reads_whether_the_cli_is_logged_in_from_the_workers_file(env:
         "pending": False,
         "loggedIn": False,
         "firstRun": True,
+        "cookieNotice": False,
+        "secureCookies": False,
     }
     ## the file is the only source: without one, or with other content, logged out
     (path / "app" / LOGIN_STATE_FILE).unlink()

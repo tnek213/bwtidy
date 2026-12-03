@@ -17,6 +17,10 @@ Changes on main that are not yet in a versioned Docker image.
 
 ### Other changes
 
+- Choose whether bwtidy and its demo may store cookies and remember choices
+  in your browser before you log in. Set `BWTIDY_COOKIE_NOTICE=0` to skip the
+  question
+  ([#239](https://github.com/tnek213/bwtidy/pull/239))
 - Read the demo's full usage chart legend and plain names for its web UI
   operations. The usage stats count MCP tool calls refused while MCP is off as
   failed

@@ -20,6 +20,8 @@ interface GatewayState {
   loggedIn?: boolean
   // No account ever got past its first login, on this gateway.
   firstRun?: boolean
+  cookieNotice?: boolean
+  secureCookies?: boolean
 }
 
 // The browser's account. running false: no worker runs, the page shows the unlock or the
@@ -33,7 +35,12 @@ export interface ReadyAccount {
 
 // none: the account form, ready: the account is chosen, busy: switching account,
 // single: a backend without a gateway, which needs no account.
-export type AccountState = { kind: 'none'; error?: string } | ReadyAccount | { kind: 'busy' } | { kind: 'single' }
+export type AccountState =
+  | { kind: 'none'; error?: string }
+  | ReadyAccount
+  | { kind: 'busy' }
+  | { kind: 'single' }
+  | { kind: 'consent'; secure: boolean }
 
 export const accountQueryKey = ['gatewayAccount'] as const
 
@@ -43,6 +50,18 @@ const firstRunQueryKey = [accountQueryKey[0], 'firstRun'] as const
 
 // The account in use, opened again by itself when its worker is gone.
 export const ACCOUNT_KEY = 'bwtidy.account'
+
+const ACCEPTED_COOKIE = 'bwtidy_consent=accepted'
+const ONE_YEAR = 365 * 24 * 60 * 60
+
+function hasConsent(): boolean {
+  return document.cookie.split(';').some((cookie) => cookie.trim() === ACCEPTED_COOKIE)
+}
+
+export function acceptCookies(secure: boolean): boolean {
+  document.cookie = `${ACCEPTED_COOKIE}; Path=/; Max-Age=${ONE_YEAR}; SameSite=Lax${secure ? '; Secure' : ''}`
+  return hasConsent()
+}
 
 function isAccount(value: unknown): value is Account {
   return (
@@ -144,6 +163,9 @@ async function resolveAccount(queryClient: QueryClient): Promise<AccountState> {
       return { kind: 'single' }
     }
     throw caught
+  }
+  if (state.cookieNotice === true && !hasConsent()) {
+    return { kind: 'consent', secure: state.secureCookies === true }
   }
   // So the first page shows the notice at once, not a moment after the form.
   queryClient.setQueryData(firstRunQueryKey, state.firstRun === true)

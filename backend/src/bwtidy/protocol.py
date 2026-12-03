@@ -12,6 +12,9 @@ from datetime import UTC, datetime
 ACCOUNT_COOKIE = "bwtidy_account"
 ## the session cookie, set by the worker at the unlock
 SESSION_COOKIE = "bwtidy_session"
+CONSENT_COOKIE = "bwtidy_consent"
+CONSENT_ACCEPTED = "accepted"
+CONSENT_REQUIRED = "Accept cookies to continue."
 
 ## a request the page sends on its own (a poll), which never counts as user activity
 BACKGROUND_HEADER = "X-Bwtidy-Background"
