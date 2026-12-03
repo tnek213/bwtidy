@@ -155,7 +155,7 @@ counts what is used and what fails in a SQLite file of its own
 (`BWTIDY_STATS_DB`). bwtidy never sends that file anywhere. With the stats
 off there is no file and nothing is counted.
 
-What the file keeps comes only from bwtidy's code:
+What the file keeps:
 
 - A request that reaches an account's worker is kept with its time and an
   opaque id of the account (never its email). It also has the channel (web
@@ -169,6 +169,12 @@ What the file keeps comes only from bwtidy's code:
 - A sample every minute holds how many accounts are open and how many may be
   open at once. It also holds how many were turned away since the sample
   before.
+- The demo counts start page views per UTC day. A reload or a bot that
+  receives the page adds one view. The count holds nothing about the viewer.
+
+In the demo's **Usage** section you can open **Extra** to see start page
+views and demos started. The weekly chart and its table show the same counts
+from Monday to Sunday in UTC.
 
 The file never keeps any of these:
 

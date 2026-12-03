@@ -66,6 +66,7 @@ MIGRATIONS: list[Migration] = [
         "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
         "INSERT INTO settings (key, value) VALUES ('salt', lower(hex(randomblob(32))))",
     ),
+    ("CREATE TABLE demo_views (day TEXT PRIMARY KEY NOT NULL, count INTEGER NOT NULL)",),
 ]
 
 
@@ -210,6 +211,7 @@ def write(
     events: Iterable[Event],
     errors: Iterable[ErrorSeen],
     samples: Iterable[Sample],
+    views: Sequence[tuple[str, int]] = (),
 ) -> None:
     """One batch in one transaction. An error seen again counts up and moves its last_seen."""
     conn.execute("BEGIN IMMEDIATE")
@@ -255,6 +257,12 @@ def write(
             'INSERT INTO capacity (at, active, "limit", waiting, extra) VALUES (?, ?, ?, ?, ?)',
             [(s.at, s.active, s.limit, s.waiting, s.extra) for s in samples],
         )
+        if views:
+            conn.executemany(
+                "INSERT INTO demo_views (day, count) VALUES (?, ?)"
+                " ON CONFLICT (day) DO UPDATE SET count = count + excluded.count",
+                views,
+            )
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")

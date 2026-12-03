@@ -93,6 +93,7 @@ class Recorder:
         self._salt = b""
         self._seen: list[Seen] = []
         self._samples: list[db.Sample] = []
+        self._views: dict[str, int] = {}
         ## one writer at a time on the connection: the flush thread, the roll-up, the close
         self._lock = threading.Lock()
         ## so a failure that repeats is logged once, until a write succeeds again
@@ -149,28 +150,33 @@ class Recorder:
             )
         )
 
-    def take(self) -> tuple[list[Seen], list[db.Sample]]:
+    def demo_view(self) -> None:
+        day = self._now().astimezone(UTC).date().isoformat()
+        self._views[day] = self._views.get(day, 0) + 1
+
+    def take(self) -> tuple[list[Seen], list[db.Sample], dict[str, int]]:
         """What was seen and sampled since the last take, in the event loop's thread."""
         seen, self._seen = self._seen, []
         samples, self._samples = self._samples, []
         self._dropped = False
-        return seen, samples
+        views, self._views = self._views, {}
+        return seen, samples, views
 
     def flush(self) -> None:
         """Write what was seen and sampled, from the event loop's thread."""
         self.write(*self.take())
 
-    def write(self, seen: list[Seen], samples: list[db.Sample]) -> None:
+    def write(self, seen: list[Seen], samples: list[db.Sample], views: dict[str, int]) -> None:
         """Turn the requests into rows and write them in one transaction. Any failure is logged
         in one line, by its type and SQLite's text only, and drops the rows."""
-        if not seen and not samples:
+        if not seen and not samples and not views:
             return
         try:
             events, errors = self.rows(seen)
             with self._lock:
                 if self._conn is None:
                     return
-                db.write(self._conn, events, errors, samples)
+                db.write(self._conn, events, errors, samples, list(views.items()))
         except Exception as error:
             if not self._failing:
                 text = str(error) if isinstance(error, sqlite3.Error) else ""

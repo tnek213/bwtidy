@@ -1,6 +1,4 @@
-// The chart of the start page's Usage section (dev/demo.md, Usage stats): the active demo
-// sessions per hour with the capacity line and the hours when visitors were turned away. The
-// numbers and tables are in the page already, this only adds the picture.
+// The Usage charts draw the numbers that the start page already provides in tables.
 (function () {
   "use strict";
   var box = document.getElementById("usage-chart");
@@ -98,24 +96,67 @@
     };
   }
 
-  function draw(usage) {
-    var found = series(usage.demo);
+  function trafficOptions(width, weeks) {
+    var opts = options(width, []);
+    function bar(label, name, align) {
+      var fill = color(name);
+      return {
+        label: label,
+        stroke: fill,
+        fill: fill,
+        width: 0,
+        paths: uPlot.paths.bars({ align: align, size: [0.35, 24] }),
+        points: { show: false },
+      };
+    }
+    opts.scales.x = { time: false, range: [-0.5, weeks.length - 0.5] };
+    opts.axes[0] = Object.assign({}, opts.axes[0], {
+      incrs: [1, 2, 4, 8, 13, 26, 52, 104, 208, 416],
+      space: 85,
+      values: function (u, ticks) {
+        return ticks.map(function (tick) {
+          return weeks[tick] ? weeks[tick].week : "";
+        });
+      },
+    });
+    opts.axes[1].incrs = opts.axes[1].incrs.concat([200, 500, 1000, 2000, 5000, 10000]);
+    opts.series = [
+      {
+        label: "Week (UTC)",
+        value: function (u, index) {
+          return index == null ? "" : "Week of " + weeks[index].week;
+        },
+      },
+      bar("Start page views", "--chart-active", -1),
+      bar("Demos started", "--chart-away", 1),
+    ];
+    return opts;
+  }
+
+  function draw(target, data, chartOptions, details) {
     var plot = null;
+    var width = 0;
     function render() {
+      width = target.clientWidth;
+      if (!width) {
+        return;
+      }
       if (plot) {
         plot.destroy();
       }
-      plot = new uPlot(options(box.clientWidth, found.counts), found.data, box);
+      plot = new uPlot(chartOptions(width), data, target);
     }
-    box.hidden = false;
-    render();
-    var width = box.clientWidth;
-    window.addEventListener("resize", function () {
-      if (box.clientWidth !== width) {
-        width = box.clientWidth;
+    function fit() {
+      if (target.clientWidth !== width) {
         render();
       }
-    });
+    }
+    target.hidden = false;
+    render();
+    window.addEventListener("resize", fit);
+    if (details) {
+      details.addEventListener("toggle", fit);
+    }
     if (window.matchMedia) {
       var dark = window.matchMedia("(prefers-color-scheme: dark)");
       if (dark.addEventListener) {
@@ -130,7 +171,22 @@
     })
     .then(function (usage) {
       if (usage && usage.demo) {
-        draw(usage);
+        var found = series(usage.demo);
+        draw(box, found.data, function (width) {
+          return options(width, found.counts);
+        });
+        var weeks = usage.demo.traffic.weeks;
+        var traffic = document.getElementById("traffic-chart");
+        if (traffic && weeks.length) {
+          var data = [
+            weeks.map(function (week, index) { return index; }),
+            weeks.map(function (week) { return week.views; }),
+            weeks.map(function (week) { return week.starts; }),
+          ];
+          draw(traffic, data, function (width) {
+            return trafficOptions(width, weeks);
+          }, document.getElementById("usage-extra"));
+        }
       }
     })
     .catch(function () {});

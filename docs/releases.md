@@ -17,6 +17,9 @@ Changes on main that are not yet in a versioned Docker image.
 
 ### Other changes
 
+- See weekly start page views and demos started in the demo's Extra usage
+  section. The demo stores only daily counts of start page views
+  ([#318](https://github.com/tnek213/bwtidy/pull/318))
 - Choose whether bwtidy and its demo may store cookies and remember choices
   in your browser before you log in. Set `BWTIDY_COOKIE_NOTICE=0` to skip the
   question

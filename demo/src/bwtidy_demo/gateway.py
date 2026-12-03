@@ -693,7 +693,7 @@ class Demo:
             else:
                 action = template("consent_form.html")
             head, usage = await self.usage_section()
-            return HTMLResponse(
+            page = HTMLResponse(
                 self.start_page.substitute(
                     note=f'<p class="note" role="status">{text}</p>' if text else "",
                     idle=duration(self.settings.idle_timeout),
@@ -704,6 +704,9 @@ class Demo:
                 ),
                 headers={"Cache-Control": "no-store"},
             )
+            if self.gateway.recorder is not None:
+                self.gateway.recorder.demo_view()
+            return page
 
         @router.get(STATS_PATH, include_in_schema=False)
         async def usage() -> Response:

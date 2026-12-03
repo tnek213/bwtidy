@@ -987,6 +987,10 @@ operations work and when it was full.
 
 What the demo adds to bwtidy's stats (`bwtidy_demo/stats.py`):
 
+- Each render of the start page adds one to the UTC day's count in
+  `demo_views`. This includes refreshes and bots. The recorder writes only the
+  day and count. It keeps nothing about the viewer.
+
 - The account of an event is the vault's four-word id
   (`create_gateway_app(stats_account=...)`), not bwtidy's opaque id. The id
   names a vault that is gone once its demo ended.
@@ -1015,14 +1019,16 @@ HTML itself, so it works without JavaScript:
   often, never its frames. Both tables show plain Web UI operation names
   with the route in the tooltip. MCP rows use tool or method names. A tool
   call refused because MCP is off counts as failed.
-- The line "The demo counts anonymous usage (sessions, operations, errors)
-  and shows it here. It stores no addresses and nothing you type."
+- The closed **Extra** section shows today's counts and totals for start
+  page views and demos started. The chart and its table group those counts
+  by UTC week from Monday to Sunday. Weeks without traffic show zero. Views
+  count from when tracking begins. Starts count as far back as the stored
+  capacity samples.
 
-`GET /demo/stats.json` answers what the panel shows: `summary(conn, 200)` of
-`bwtidy.stats.summary` plus the key `demo` with the demo's totals (`vaults_started`,
-`turned_away`, the waits), `today` and the `hours` of the chart. Both read one
-summary that the wrapper keeps for 60 seconds, so reloads never reach the
-database more than once a minute. Neither holds a vault id, a visitor's own
+`GET /demo/stats.json` answers what the panel shows. It adds a `demo` key to
+`summary(conn, 200)` with the demo totals and `today` alongside the `hours`
+and `traffic` for the charts. The HTML and JSON use the same summary cached
+for 60 seconds. Neither holds a vault id, a visitor's own
 timeline, a frame or a fingerprint. A read that fails shows "The usage numbers
 cannot be shown right now." on the start page and answers 503, a start still
 works. With `BWTIDY_STATS` off the page has no Usage section and the route
