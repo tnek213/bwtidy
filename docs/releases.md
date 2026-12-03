@@ -67,7 +67,7 @@ Changes on main that are not yet in a versioned Docker image.
 
 ## 1.0.0-beta.3
 
-2026-11-28 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.3)
+2026-11-27 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.3)
 
 1.0.0-beta.3 is the first release whose image builds Bitwarden's open source
 CLI from source, and it replaces every earlier image. It also holds the
