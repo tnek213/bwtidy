@@ -1,6 +1,7 @@
 """The gateway's settings from environment variables, read once at startup."""
 
 import os
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -9,6 +10,7 @@ from bwtidy.config import (
     DEFAULT_IDLE_EXIT,
     MAX_PORT,
     Policy,
+    SettingsError,
     env_count,
     env_flag,
     env_path,
@@ -16,7 +18,7 @@ from bwtidy.config import (
     env_text,
     version_text,
 )
-from bwtidy.gateway.accounts import normalize_server
+from bwtidy.gateway.accounts import AccountError, normalize_server
 from bwtidy.protocol import ACCOUNTS_DIR, STATS_FILE
 
 DEFAULT_ACCOUNTS_DIR = Path(ACCOUNTS_DIR)
@@ -27,6 +29,8 @@ RUN_DIR = ".run"
 DEFAULT_UID_BASE = 70000
 ## how long the gateway waits for a started worker's /api/health before it kills it
 DEFAULT_START_TIMEOUT = 60.0
+## the user info of a URL, also in an entry urlsplit cannot parse, kept out of every message
+USER_INFO_RE = re.compile(r"^([^/?#]*//)?[^/?#]*@")
 ## new accounts waiting for their first login, and workers running or starting (docs/spec.md,
 ## Gateway): anyone who reaches the gateway can create an account without credentials
 DEFAULT_MAX_PENDING = 2
@@ -53,6 +57,24 @@ PASSED_ON = (
 def default_worker_bin() -> Path:
     """The bwtidy entry point next to the gateway's own Python, the same venv."""
     return Path(sys.executable).parent / "bwtidy"
+
+
+def allowed_servers_from_env() -> frozenset[str]:
+    """The normalized servers of BWTIDY_ALLOWED_SERVERS, SettingsError naming a bad entry."""
+    servers = set()
+    for entry in (env_text("BWTIDY_ALLOWED_SERVERS") or "").split(","):
+        if not entry.strip():
+            continue
+        try:
+            servers.add(normalize_server(entry)[0])
+        except (AccountError, ValueError) as error:
+            reason = error if isinstance(error, AccountError) else "It is not a valid URL."
+            shown = USER_INFO_RE.sub(r"\1***@", entry.strip())
+            raise SettingsError(
+                f"BWTIDY_ALLOWED_SERVERS cannot take {shown!r}: {reason}"
+                " Each entry is the https URL of a host only."
+            ) from None
+    return frozenset(servers)
 
 
 def passed_on_from_env() -> dict[str, str]:
@@ -105,7 +127,6 @@ class GatewaySettings:
         Policy.from_env()
         env_seconds("BWTIDY_IDLE_EXIT", DEFAULT_IDLE_EXIT)
         static = env_text("BWTIDY_STATIC_DIR")
-        allowed = env_text("BWTIDY_ALLOWED_SERVERS") or ""
         return cls(
             host=os.environ.get("BWTIDY_HOST", "127.0.0.1"),
             port=env_count("BWTIDY_PORT", 8000, most=MAX_PORT),
@@ -115,9 +136,7 @@ class GatewaySettings:
             backups_root=env_path("BWTIDY_BACKUPS_ROOT"),
             ## every worker uid is above the base, so a base below 1 could hand root to a worker
             uid_base=env_count("BWTIDY_UID_BASE", DEFAULT_UID_BASE),
-            allowed_servers=frozenset(
-                normalize_server(server)[0] for server in allowed.split(",") if server.strip()
-            ),
+            allowed_servers=allowed_servers_from_env(),
             secure_cookies=env_flag("BWTIDY_SECURE_COOKIES"),
             static_dir=Path(static) if static else None,
             docs_dir=env_path("BWTIDY_DOCS_DIR"),

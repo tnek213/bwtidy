@@ -11,7 +11,7 @@
 ARG BWTIDY_IMAGE=docker.io/tnek213/bwtidy:latest
 
 ## the same uv as the normal Dockerfile, pinned the same way
-FROM ghcr.io/astral-sh/uv:0.13@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
+FROM ghcr.io/astral-sh/uv:0.13@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
 
 FROM ${BWTIDY_IMAGE}
 
@@ -35,8 +35,9 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
         /src/demo \
     && /app/backend/.venv/bin/python -c "import bwtidy_demo.gateway, bwtidy_demo.controller, bwtidy_demo.init"
 
-## the vault every visitor gets, imported by the controller
-COPY dev/fixture-personal.json /app/demo/fixture-personal.json
+## the vault every visitor gets, imported by the controller as its own user. The mode is set here,
+## as a checkout made with umask 077 leaves the file 0600.
+COPY --chmod=0644 dev/fixture-personal.json /app/demo/fixture-personal.json
 
 ## the controller's own user (dev/demo.md, Controller): fixed ids that init gives the secrets'
 ## group and the ledger to (bwtidy_demo.init), below bwtidy's accounts (BWTIDY_UID_BASE, 70000)

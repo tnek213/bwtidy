@@ -1,12 +1,17 @@
 """What a worker with the stats on reports to the gateway: its names, and an exception's type and
 frames inside the package with its 500, never its text or its locals."""
 
+from pathlib import Path
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from bwtidy.config import env_seconds
+from bwtidy.gateway.proxy import HEALTH_PATHS
+from bwtidy.main import create_app
 from bwtidy.protocol import STATS_ERROR_HEADER, STATS_NAMES_PATH
+from bwtidy.stats.labels import UI_OPERATION_LABELS
 from bwtidy.stats.parse import Names, error_report
 from bwtidy.stats.report import report_to_gateway
 
@@ -67,3 +72,21 @@ def test_the_names_are_the_api_routes_the_tools_and_the_mcp_methods():
     assert {"initialize", "tools/call", "notifications/initialized"} <= set(report["methods"])
     names = Names.from_report(report)
     assert names.ui_operation("GET", "/api/items/x") == "GET /api/items/{item_id}"
+
+
+def test_every_recordable_worker_route_has_a_plain_name(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    monkeypatch.setenv("BWTIDY_STATS_REPORT", "1")
+    monkeypatch.setenv("BWTIDY_DATA_DIR", str(tmp_path))
+    client = TestClient(create_app(start_bw_serve=False))
+    response = client.get(STATS_NAMES_PATH)
+    assert response.status_code == 200
+    operations = {
+        f"{method} {route['path']}"
+        for route in response.json()["routes"]
+        if route["path"] not in HEALTH_PATHS
+        for method in route["methods"]
+    }
+    assert operations == UI_OPERATION_LABELS.keys()
+    assert all(label.strip() and "/" not in label for label in UI_OPERATION_LABELS.values())

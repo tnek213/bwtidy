@@ -102,7 +102,7 @@ jobs:
             org.opencontainers.image.source=https://github.com/tnek213/bwtidy
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
             org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
-            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
       # signed SLSA provenance on GitHub and next to the image on Docker Hub: anyone can check that
       # an image was built by this workflow from a given commit (gh attestation verify, dev/release.md)
       # v4.2.2

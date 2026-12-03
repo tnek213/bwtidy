@@ -3,13 +3,14 @@
 import json
 import logging
 import sqlite3
+from collections.abc import Awaitable, Callable
 from typing import Any
 
-from bwtidy.bw import BwClient
+from bwtidy.bw import BwClient, BwError, BwNotFound, BwUnavailable
 from bwtidy.db import TOOL_NOTE_ID, Database
 from bwtidy.sections import SECTIONS_VERSION, dump_sections
 from bwtidy.sections.note import expected_name
-from bwtidy.vault.cache import VaultCache
+from bwtidy.vault.cache import VaultCache, list_until
 
 log = logging.getLogger(__name__)
 
@@ -21,6 +22,13 @@ SECURE_NOTE = 2
 HIDDEN_FIELD = 1
 NOT_PERSONAL = (
     "the bwtidy note is not a personal secure note any more, move it back to your personal vault"
+)
+
+## the login's error when bw serve failed to answer an item that may be the archived tool note
+GET_FAILED = (
+    "bwtidy cannot find its note: Bitwarden lists no archived items for this account and bw "
+    "serve failed to answer an item that may be the note ({reason}). bwtidy created no new "
+    "note. Try to log in again"
 )
 
 
@@ -75,6 +83,16 @@ class ToolNoteId:
             log.warning("Could not save the setting %s: %s", TOOL_NOTE_ID, error)
 
 
+def _candidates(items: list[dict[str, Any]], last: str | None) -> list[dict[str, Any]]:
+    """The personal secure notes of the list that can be the tool note, in the lookup's order:
+    the remembered id, then the name bwtidy, then a note that names itself."""
+    notes = [i for i in items if _personal_note(i)]
+    by_id = [i for i in notes if last and i.get("id") == last]
+    by_name = [i for i in notes if i.get("name") == TOOL_NOTE_NAME]
+    by_own_name = [i for i in notes if claims_own_name(i)]
+    return [*by_id, *by_name, *by_own_name]
+
+
 def find_tool_note(cache: VaultCache, remembered: ToolNoteId) -> dict[str, Any] | None:
     """The tool note in the active cache first, then the archived cache.
 
@@ -82,19 +100,10 @@ def find_tool_note(cache: VaultCache, remembered: ToolNoteId) -> dict[str, Any] 
     bwtidy, then a note that names itself (see claims_own_name). Remember the id of the first
     match so a later rename cannot lose it. Return None when neither list has a match.
     """
-    last = remembered.last_found
     for items in (cache.items, cache.archived):
-        note = None
-        if last:
-            note = next((i for i in items if i.get("id") == last and _personal_note(i)), None)
-        if note is None:
-            note = next(
-                (i for i in items if i.get("name") == TOOL_NOTE_NAME and _personal_note(i)),
-                None,
-            )
-        if note is None:
-            note = next((i for i in items if _personal_note(i) and claims_own_name(i)), None)
-        if note is not None:
+        found = _candidates(items, remembered.last_found)
+        if found:
+            note = found[0]
             if note.get("id"):
                 remembered.last_found = note["id"]
             return note
@@ -129,16 +138,93 @@ def new_tool_note(password: str) -> dict[str, Any]:
     }
 
 
+## the personal export's items, the archived ones among them (a ToolNoteError when it fails)
+PersonalExport = Callable[[], Awaitable[list[dict[str, Any]]]]
+
+
+def _eligible_archived(item: dict[str, Any]) -> bool:
+    return _personal_note(item) and bool(item.get("archivedDate")) and not item.get("deletedDate")
+
+
+async def _get_archived(client: BwClient, item_id: str) -> dict[str, Any] | None:
+    """The item by id when it is an archived personal secure note outside the trash, None
+    when it is not or bw serve knows no such item.
+
+    Any other error of bw serve raises ToolNoteError: taking it for a missing note would make
+    the login create a second one.
+    """
+    try:
+        item = await client.get_item(item_id)
+    except BwNotFound:
+        return None
+    except BwUnavailable:
+        raise
+    except BwError as error:
+        log.warning("Could not get the item %s to look for the bwtidy note: %s", item_id, error)
+        raise ToolNoteError(GET_FAILED.format(reason=error)) from None
+    return item if item.get("id") == item_id and _eligible_archived(item) else None
+
+
+async def _archive_unlisted(client: BwClient, cache: VaultCache) -> bool:
+    """Whether the archived listing can lack an archived item: bw answered archived=true
+    with items that are not archived (an account without premium), or answered nothing
+    while the vault lists no active item either.
+
+    Right after a sync bw serve can answer an empty list for a moment (list_items_settled).
+    Without premium it answers the active items, so while the vault lists some an empty
+    answer is asked again before it counts as an empty archive.
+    """
+    answer = await list_until(client.archived_answer, lambda found: bool(found) or not cache.items)
+    if not answer:
+        return not cache.items
+    return not all(i.get("archivedDate") for i in answer)
+
+
+async def _find_unlisted(
+    client: BwClient, cache: VaultCache, remembered: ToolNoteId, personal_export: PersonalExport
+) -> dict[str, Any] | None:
+    """The archived tool note that no listing holds: by the remembered id first, then by the
+    lookup's order over the personal export, each candidate got by id to make sure it is an
+    archived note outside the trash."""
+    if remembered.last_found:
+        note = await _get_archived(client, remembered.last_found)
+        if note is not None:
+            return note
+    active = {i.get("id") for i in cache.items}
+    exported = [i for i in await personal_export() if i.get("id") not in active]
+    for candidate in _candidates(exported, None):
+        note = await _get_archived(client, candidate["id"])
+        if note is not None:
+            return note
+    return None
+
+
 async def ensure_tool_note(
-    client: BwClient, cache: VaultCache, remembered: ToolNoteId, password: str
+    client: BwClient,
+    cache: VaultCache,
+    remembered: ToolNoteId,
+    password: str,
+    personal_export: PersonalExport,
 ) -> dict[str, Any]:
     """Return the tool note from the loaded cache, creating it in bw serve when missing.
 
-    Create a note only when neither the active nor the archived lookup finds one. The id of
-    the note is remembered either way.
+    Create a note only when neither the active nor the archived lookup finds one. When bw
+    lists no archived item (an account without premium) the archived note is looked for by
+    the remembered id and in the personal export first, and kept in the cache across loads.
+    A failed export, or a get by id that fails for another reason than an unknown id, raises
+    ToolNoteError and creates nothing. The id of the note is remembered either way.
     """
     remembered.keep(cache)
     note = find_tool_note(cache, remembered)
+    if note is not None and note.get("id") in cache.from_state:
+        ## found through bw's CLI state, which the fingerprint leaves out, while bwtidy's saves
+        ## to the note must change it
+        cache.keep_unlisted(note)
+    if note is None and await _archive_unlisted(client, cache):
+        note = await _find_unlisted(client, cache, remembered, personal_export)
+        if note is not None:
+            cache.keep_unlisted(note)
+            log.info("Found the archived bwtidy note that bw does not list")
     if note is None:
         note = await client.create_item(new_tool_note(password))
         cache.items.append(note)

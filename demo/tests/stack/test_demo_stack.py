@@ -8,7 +8,8 @@ that the pool refills, and that the edge and DEMO_MAX limit the starts.
 
 The tests run in the order of the file and share the stack: the two visitors are module
 fixtures, a late test starts the stack again with DEMO_MAX=1 and puts the defaults back, and
-the last one makes the stack anew over volumes of root, as an older version left them.
+a late one makes the stack anew over volumes of root, as an older version left them, and the
+last one makes the edge anew from a copy of its files that only their owner may read.
 A failure here is never a reason to weaken a test (dev/demo.md, Two guarantees).
 """
 
@@ -864,3 +865,30 @@ def test_a_stack_over_a_ledger_and_secrets_of_root_still_works():
         assert visitor.end().status_code == 303
         assert users(visitor.email) == {visitor.email: False}
     assert account_dirs() == []
+
+
+## --- a checkout with restrictive modes
+
+
+def test_the_edge_starts_from_a_checkout_with_restrictive_modes(tmp_path: Path):
+    ## as git leaves the files with umask 077: only their owner on the host may read them
+    edge = tmp_path / "demo" / "edge"
+    edge.mkdir(parents=True)
+    modes = {"Dockerfile": 0o600, "default.conf.template": 0o600, "15-trusted-proxies.sh": 0o700}
+    for name, mode in modes.items():
+        copy = edge / name
+        copy.write_bytes((ROOT / "demo" / "edge" / name).read_bytes())
+        copy.chmod(mode)
+    image = docker("inspect", container("edge"), "--format", "{{.Config.Image}}")
+    docker("build", "--quiet", "--file", str(edge / "Dockerfile"), "--tag", image, str(tmp_path))
+    stack(
+        "compose", "up", "--detach", "--wait", "--no-build", "--no-deps", "--force-recreate", "edge"
+    )
+    files = [
+        "/etc/nginx/templates/default.conf.template",
+        "/docker-entrypoint.d/15-trusted-proxies.sh",
+    ]
+    found = in_container("edge", "stat", "-c", "%a %u %g", *files).stdout.split("\n")
+    assert found[:2] == ["644 0 0", "755 0 0"]
+    with browser() as client:
+        assert client.get("/api/health").status_code == 200

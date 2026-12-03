@@ -9,11 +9,11 @@
   scripts/demo-stack -h | --help       print this and start nothing
 
 up builds the normal image from this worktree (the Dockerfile's target app), the demo image on
-top of it (demo/Dockerfile) and starts the stack on a free port of 127.0.0.1, in a compose
-project and with images of this worktree alone. A second up keeps the port and changes the
-stack in place, --no-build skips the two builds. The DEMO_ settings of compose.demo.yaml
-(DEMO_MAX, DEMO_POOL_READY, DEMO_START_RATE and the others) are taken from the environment:
-DEMO_MAX=1 scripts/demo-stack up.
+top of it (demo/Dockerfile) and the edge's image (demo/edge/Dockerfile), and starts the stack on
+a free port of 127.0.0.1, in a compose project and with images of this worktree alone. A second
+up keeps the port and changes the stack in place, --no-build skips the builds. The DEMO_
+settings of compose.demo.yaml (DEMO_MAX, DEMO_POOL_READY, DEMO_START_RATE and the others) are
+taken from the environment: DEMO_MAX=1 scripts/demo-stack up.
 
 test runs demo/tests/stack/test_demo_stack.py with pytest: a visitor's whole demo through
 the edge, every refused route, that no bwtidy container reaches the internet and that the

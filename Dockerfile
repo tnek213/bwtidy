@@ -2,7 +2,7 @@
 
 ## every image by tag and digest, so a rebuild starts from the same base (scripts/update-deps
 ## refreshes the digests, Dependabot proposes new ones)
-FROM ghcr.io/astral-sh/uv:0.13@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
+FROM ghcr.io/astral-sh/uv:0.13@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
 
 FROM node:26-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS node
 
@@ -164,9 +164,8 @@ COPY --from=bitwarden-cli /usr/local/lib/bitwarden-cli/node_modules /usr/local/l
 
 ## bw exits once it has answered instead of 2 s later (see the file). exec keeps the pid, so a
 ## SIGTERM to bw reaches node. The workers run bw as the account's uid, hence the file modes.
-COPY docker/unref-share-timers.js /usr/local/lib/bwtidy/
-RUN chmod 644 /usr/local/lib/bwtidy/unref-share-timers.js \
-    && printf '#!/bin/sh\nexec /usr/local/bin/node --require %s %s "$@"\n' \
+COPY --chmod=0644 docker/unref-share-timers.js /usr/local/lib/bwtidy/
+RUN printf '#!/bin/sh\nexec /usr/local/bin/node --require %s %s "$@"\n' \
         /usr/local/lib/bwtidy/unref-share-timers.js \
         /usr/local/lib/bitwarden-cli/node_modules/@bitwarden/cli/build/bw.js > /usr/local/bin/bw \
     && chmod 755 /usr/local/bin/bw \
@@ -181,8 +180,10 @@ COPY --from=backend /app/backend/.venv /app/backend/.venv
 ## one command, not the venv's bin on PATH, so python3 (the health check's) stays the image's own.
 RUN ln -s /app/backend/.venv/bin/bwtidy /usr/local/bin/bwtidy
 COPY --from=frontend /src/frontend/dist /app/static
-## every backup holds it as RESTORE.md (collect.RESTORE_DOC)
-COPY docs/restore.md /app/docs/restore.md
+## every backup holds it as RESTORE.md (collect.RESTORE_DOC). The worker that reads it runs as
+## the account's uid. Every file the app stage copies from the build context gets its mode here, as
+## a checkout made with umask 077 leaves them 0600.
+COPY --chmod=0644 docs/restore.md /app/docs/restore.md
 COPY --from=docs /site /app/site
 
 ENV BWTIDY_HOST=0.0.0.0 \

@@ -394,6 +394,7 @@ The usage stats in `stats/`, beside `config.py` and kept only with
 
 - `stats/db.py` the gateway's stats file with `MIGRATIONS` as well as the writes
   and the retention.
+- `stats/labels.py` the plain names for worker routes in the demo tables.
 - `stats/parse.py` what the gateway reads of a request and checks against the
   worker's names. That is the route templates and the JSON-RPC methods and tool
   names as well as the outcomes and the error report.
@@ -412,6 +413,8 @@ Talking to bw in `bw/`:
 - `bw/login.py` `BwLogin`, the CLI login in a pseudo-terminal for the web UI and
   the CLI's logout.
 - `bw/revision.py` `same_revision`, the one comparison of two revisionDates.
+- `bw/cli_state.py` `cli_archived_trash_ids`, the one read of bw's CLI state file:
+  the ids of the archived items in the trash, which bw lists only with premium.
 
 The vocabulary in `items/`:
 

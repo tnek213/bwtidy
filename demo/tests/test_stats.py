@@ -222,7 +222,7 @@ def seed(env: Env, now: datetime) -> None:
     at = db.stamp(max(now - timedelta(minutes=5), midnight))
     events = [
         db.Event(at, "a", "ui", "GET /api/grid", True, 200, 30, "test"),
-        db.Event(at, "a", "ui", "PUT /api/items/{item_id}", False, 500, 40, "test"),
+        db.Event(at, "a", "ui", "POST /api/mcp", False, 500, 40, "test"),
         db.Event(at, "b", "mcp", "list_items", True, 200, 20, "test"),
         db.Event(at, "b", "mcp", "list_items", True, 200, 20, "test"),
         db.Event(at, "b", "mcp", "tools/list", True, 200, 5, "test"),
@@ -234,7 +234,7 @@ def seed(env: Env, now: datetime) -> None:
             "KeyError",
             json.dumps([["items/edit.py", "apply", 12]]),
             "ui",
-            "PUT /api/items/{item_id}",
+            "POST /api/mcp",
             "test",
         )
     ]
@@ -304,12 +304,13 @@ def test_the_start_page_renders_the_numbers_and_tables_without_javascript(
     assert cells(usage, "Operations by channel") == [
         ["MCP", "list_items", "2", "0"],
         ["MCP", "tools/list", "1", "0"],
-        ["Web UI", "GET /api/grid", "1", "0"],
-        ["Web UI", "PUT /api/items/{item_id}", "0", "1"],
+        ["Web UI", "Load the vault grid", "1", "0"],
+        ["Web UI", "Turn MCP on or off", "0", "1"],
     ]
     assert cells(usage, "Errors by operation") == [
-        ["Web UI", "PUT /api/items/{item_id}", "KeyError", "1"]
+        ["Web UI", "Turn MCP on or off", "KeyError", "1"]
     ]
+    assert usage.count('<span title="POST /api/mcp">Turn MCP on or off</span>') == 2
     ## no frame, no fingerprint, no account
     assert "items/edit.py" not in page
     assert "f" * 64 not in page
@@ -329,6 +330,18 @@ def test_an_empty_database_shows_zeros_and_says_so(env: Env):
     assert "No operations yet." in usage
     assert "No errors so far." in usage
     assert "No hours sampled yet." in usage
+
+
+def test_the_chart_legend_wraps_without_the_stats_table_rules(env: Env):
+    page = env.request("GET", "/demo").text
+    assert ".chart .u-legend {" in page
+    assert "flex-wrap: wrap;" in page
+    assert ".chart .u-legend .u-series {" in page
+    assert ".usage .stats-table th," in page
+    assert "\n      table {" not in page
+    assert "\n      th," not in page
+    script = (STATIC / "usage.js").read_text()
+    assert 'new Date(v * 1000).toISOString().slice(0, 16).replace("T", " ")' in script
 
 
 def test_the_start_page_keeps_its_notes_with_the_usage(env: Env):

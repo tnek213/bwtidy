@@ -228,8 +228,9 @@ logged out, the way `setup` does), `bw` (a session of it for a module) and
 `app` (the single-user backend for a module, with the auto-commit of the test
 stacks). The package `integration/support` holds the helpers the files share,
 imported by module (`support.cli`: `BwCli` and the dev credentials,
-`support.app`: `App`, `Elsewhere` and `wait_until_listed`, `support.vault`: the
-`Vault`, `support.restorer`). A test never imports `conftest`.
+`support.app`: `App`, `Elsewhere`, `wait_until_listed` and `without_premium`,
+`support.vault`: the `Vault`, `support.restorer`). A test never imports
+`conftest`.
 
 - A test that writes to the vault undoes every change at the end of the
   module. `test_writes.py` does so with a PUT of the original item, a restore
@@ -247,6 +248,14 @@ imported by module (`support.cli`: `BwCli` and the dev credentials,
   `wait_until_listed(app, item_id)` from `support.app` (`tests/integration/support/app.py`)
   first: it syncs and waits until bw serve lists the item. A sync followed by
   `cache.load` needs no such wait.
+- Vaultwarden gives every account premium and a running bw serve keeps the
+  premium flags it has read. A test of an account without premium runs inside
+  `with without_premium(app):` from `support.app`. It ends the session and
+  starts bw serve again on CLI state without premium. After the new login it
+  checks that bw serve no longer takes `archived=true` (`archive_listed`).
+  The end of the block brings premium back the same way. Each side is a new
+  login, so a session key taken before the block is stale (`Elsewhere` reads
+  the current one).
 
 `test_gateway.py` starts the real gateway (docs/spec.md, Gateway) on a
 free port and logs two accounts in through it, each worker as its own uid.
@@ -696,7 +705,8 @@ installs it again once its lock file changed), the tag and the commit in
 `docker/bitwarden-cli/source.json` (`git ls-remote` of the tag `cli-vVERSION`
 for the version `package.json` pins, an error when Bitwarden has no such tag)
 and the version in the docs that state it, the digest of each image that the
-`Dockerfile`, `demo/Dockerfile` and `compose.demo.yaml` name (its tag stays) and
+`Dockerfile`, `demo/Dockerfile`, `demo/edge/Dockerfile` and `compose.demo.yaml`
+name (its tag stays) and
 the commit SHA of each action to the newest release tag of its major version.
 Then it runs `scripts/third-party` and the version check, prints what changed
 per ecosystem and lists the updates beyond the ranges (new majors, newer image
@@ -788,10 +798,11 @@ about three minutes and about 1 GB of RAM, on a stack of its own beside the
 dev stacks. `scripts/demo-stack down` removes it. `scripts/ci` never runs
 it, so run it after a change to `demo/`, `compose.demo.yaml` or the gateway.
 
-`backend/tests/repo/test_demo_stack_files.py` reads `compose.demo.yaml` and
-`demo/Dockerfile` alone, in `scripts/ci`: the internal networks, the one
-published port, the one allowed server, the dropped capabilities, the
-controller's own user, the Vaultwarden version of the dev stack and that the
+`backend/tests/repo/test_demo_stack_files.py` reads `compose.demo.yaml`,
+`demo/Dockerfile` and `demo/edge/Dockerfile` alone, in `scripts/ci`: the
+internal networks, the one published port, the one allowed server, the dropped
+capabilities, the controller's own user, the Vaultwarden version of the dev
+stack, that the edge's files are built in with their own modes and that the
 normal image holds no demo code.
 
 ## Smoke test on a real account
