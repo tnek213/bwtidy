@@ -19,7 +19,7 @@ Changes on main that are not yet in a versioned Docker image.
 
 - Modify and share bwtidy under the AGPL version 3 or (at your option) any
   later version. The About page and the image label now say so
-  ([#235](https://github.com/tnek213/bwtidy/pull/235))
+  ([#308](https://github.com/tnek213/bwtidy/pull/308))
 - See on the Types page when a save is about to take the archived bwtidy note
   out of the archive, as Bitwarden does for an account without premium, and
   keep the backups in step with it
