@@ -76,8 +76,9 @@ export default function AboutPage() {
         )}
         <Section id="about-license" title="License">
           <Prose>
-            Copyright (C) 2026 Kent Larsson. bwtidy is free software under the GNU Affero General Public License,
-            version 3 only. The full text is in <External href={LICENSE_URL}>LICENSE</External>.
+            Copyright (C) 2026 Kent Larsson. bwtidy is free software under version 3 of the GNU Affero General
+            Public License, or (at your option) any later version. The full text is in{' '}
+            <External href={LICENSE_URL}>LICENSE</External>.
           </Prose>
           <Prose>
             bwtidy is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY, without even the implied
