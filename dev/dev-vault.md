@@ -38,6 +38,10 @@ in `backend/`).
 - Vaultwarden serves HTTPS on its container port 443 with a self-signed
   certificate that `up` writes to `.dev-vault/`. bw 2026.10.0 and the web vault
   refuse any server URL that is not `https://`.
+- `up` gives `cert.pem` the mode 0644 and `key.pem` the mode 0600 whatever
+  the umask, also for a pair it reuses. Every account worker runs as its own
+  uid and reads the certificate for `NODE_EXTRA_CA_CERTS`. Only Vaultwarden
+  reads the key. A pair that belongs to another user keeps its modes.
 - Inside the stack the server is `https://vaultwarden`. That is also its
   `DOMAIN`, so attachment links work from the app container. The app container
   trusts the certificate through `NODE_EXTRA_CA_CERTS`.
