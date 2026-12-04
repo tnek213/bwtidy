@@ -12,11 +12,18 @@ PROJECT = "bwtidy-demo-my-tree-1"
 
 def test_the_project_and_the_images_are_the_worktrees_own():
     assert demo.project_name(ROOT) == PROJECT
-    assert demo.base_image(ROOT) == f"{PROJECT}-base:local"
-    assert demo.demo_image(ROOT) == f"{PROJECT}:local"
-    assert demo.edge_image(ROOT) == f"{PROJECT}-edge:local"
+    assert demo.base_image(ROOT) == f"{PROJECT}:base"
+    assert demo.demo_image(ROOT) == f"{PROJECT}:demo"
+    assert demo.edge_image(ROOT) == f"{PROJECT}:edge"
     assert demo.project_name(Path("/work/---")) == "bwtidy-demo-root"
     assert demo.project_name(Path("/a/tree")) != demo.project_name(Path("/b/other"))
+
+
+@pytest.mark.parametrize("suffix", ["base", "edge", "demo"])
+def test_the_images_differ_from_those_of_a_worktree_named_with_a_role_suffix(suffix):
+    trees = [Path("/work/demo-check"), Path(f"/work/demo-check-{suffix}")]
+    names = [f(tree) for tree in trees for f in (demo.base_image, demo.demo_image, demo.edge_image)]
+    assert len(set(names)) == len(names)
 
 
 def test_compose_names_the_project_the_file_and_no_env_file_of_the_worktree():
@@ -53,9 +60,9 @@ def test_the_environment_sets_the_stacks_own_values_and_passes_the_settings_on()
         "DOCKER_CONFIG": "/tmp/config",
         "DEMO_MAX": "1",
         "DEMO_START_RATE": "1r/s",
-        "BWTIDY_IMAGE": f"{PROJECT}-base:local",
-        "DEMO_IMAGE": f"{PROJECT}:local",
-        "DEMO_EDGE_IMAGE": f"{PROJECT}-edge:local",
+        "BWTIDY_IMAGE": f"{PROJECT}:base",
+        "DEMO_IMAGE": f"{PROJECT}:demo",
+        "DEMO_EDGE_IMAGE": f"{PROJECT}:edge",
         "DEMO_BIND": "127.0.0.1",
         "DEMO_PORT": "4321",
         "DEMO_PUBLIC_BRIDGE": demo.public_bridge(ROOT),
@@ -96,7 +103,7 @@ def test_the_demo_image_is_built_on_the_normal_image_of_the_worktree():
         "--build-arg",
         "BWTIDY_COMMIT=261126 abc1234",
         "--tag",
-        f"{PROJECT}-base:local",
+        f"{PROJECT}:base",
         str(ROOT),
     ]
     assert on_top == [
@@ -105,9 +112,9 @@ def test_the_demo_image_is_built_on_the_normal_image_of_the_worktree():
         "--file",
         str(ROOT / "demo/Dockerfile"),
         "--build-arg",
-        f"BWTIDY_IMAGE={PROJECT}-base:local",
+        f"BWTIDY_IMAGE={PROJECT}:base",
         "--tag",
-        f"{PROJECT}:local",
+        f"{PROJECT}:demo",
         str(ROOT),
     ]
     ## the edge's files come from the worktree into an image of its own, never mounted
@@ -117,7 +124,7 @@ def test_the_demo_image_is_built_on_the_normal_image_of_the_worktree():
         "--file",
         str(ROOT / "demo/edge/Dockerfile"),
         "--tag",
-        f"{PROJECT}-edge:local",
+        f"{PROJECT}:edge",
         str(ROOT),
     ]
 
@@ -145,7 +152,7 @@ def test_up_builds_the_three_images_then_starts_the_stack_and_waits(ran):
     assert len(commands) == 4
     for _, env in ran:
         assert env["DEMO_PORT"] == "7777"
-        assert env["BWTIDY_IMAGE"] == f"{PROJECT}-base:local"
+        assert env["BWTIDY_IMAGE"] == f"{PROJECT}:base"
 
 
 def test_up_without_a_build_only_starts_the_stack(ran):
@@ -164,8 +171,8 @@ def test_down_removes_the_volumes_and_the_three_images(ran):
             "image",
             "rm",
             "--force",
-            f"{PROJECT}:local",
-            f"{PROJECT}-base:local",
-            f"{PROJECT}-edge:local",
+            f"{PROJECT}:demo",
+            f"{PROJECT}:base",
+            f"{PROJECT}:edge",
         ],
     ]

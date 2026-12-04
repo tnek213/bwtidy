@@ -832,6 +832,13 @@ never share one) and
 runs `demo/tests/stack/test_demo_stack.py` against it. `scripts/ci` never
 runs it: the file skips without `DEMO_STACK=1`.
 
+The three images share the name of the compose project
+(`bwtidy-demo-WORKTREE`) and the tag names the role: `base` for the normal
+image, `demo` and `edge`. A role in the tag keeps the images of a worktree
+apart from those of a worktree whose name ends in a role, such as `demo-check`
+and `demo-check-base`. Build, compose and `down` use these same names, and
+`down` removes only the three images of its own worktree.
+
 ```sh
 scripts/demo-stack test            # up, then the tests, about three minutes
 scripts/demo-stack test -k edge    # pytest arguments pass through
