@@ -1,7 +1,10 @@
+import shlex
 import subprocess
 
 import pytest
 from devlib import gateway, health
+
+from bwtidy.gateway.settings import PASSED_ON
 
 
 @pytest.fixture
@@ -128,3 +131,11 @@ def test_the_backend_log_gets_a_header_and_the_output(monkeypatch, tmp_path, cap
     log = (tmp_path / ".dev-vault" / "backend.log").read_text()
     assert "scripts/dev-app" in log
     assert log.endswith("hello\n")
+
+
+def test_the_gateway_and_its_workers_write_no_bytecode_into_the_worktree():
+    ## the workers import bwtidy from the mounted worktree as their own uids, so the variable
+    ## must reach them through the gateway's environment
+    words = shlex.split(gateway.BACKEND)
+    assert "PYTHONDONTWRITEBYTECODE=1" in words[words.index("export") :]
+    assert "PYTHONDONTWRITEBYTECODE" in PASSED_ON

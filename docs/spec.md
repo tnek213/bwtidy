@@ -276,6 +276,8 @@ behind some of them:
   `BWTIDY_BW_BIN` is passed on so that an operator can run a Bitwarden CLI of
   their own, mounted into the container, at their own risk. When it is unset
   the worker runs the image's `bw`.
+  `PYTHONDONTWRITEBYTECODE` is passed on so that a worker started from a
+  mounted checkout (the dev stack) writes no bytecode there as its own uid.
 
 ### Account key
 
