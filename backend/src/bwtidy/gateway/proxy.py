@@ -18,7 +18,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from bwtidy.gateway.accounts import AccountError, AccountKey, LimitError, check_server
 from bwtidy.gateway.workers import Unanswered, Worker, WorkerStartError
 from bwtidy.mcp_token import bearer
-from bwtidy.protocol import ACCOUNT_COOKIE, STATS_ERROR_HEADER, WORKER_GONE
+from bwtidy.protocol import ACCOUNT_COOKIE, CONSENT_REQUIRED, STATS_ERROR_HEADER, WORKER_GONE
 
 if TYPE_CHECKING:
     from bwtidy.gateway.app import Gateway
@@ -96,6 +96,8 @@ class ProxyMiddleware:
         key = self.gateway.route(request.cookies.get(ACCOUNT_COOKIE))
         if key is None:
             return no_account()
+        if self.gateway.needs_consent(request):
+            return JSONResponse({"detail": CONSENT_REQUIRED}, status_code=403)
         if method != "POST" or path not in START_PATHS:
             return self.gateway.workers.get(key) or no_account()
         if path == BW_LOGIN_PATH:

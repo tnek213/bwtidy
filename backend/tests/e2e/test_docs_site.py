@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
-from playwright.sync_api import Locator, Page, Request, Response, expect
+from playwright.sync_api import BrowserContext, Locator, Page, Request, Response, expect
 
 from bwtidy.version import semver
 
@@ -29,7 +29,8 @@ IMPROVE_PAGES = [
 TRANSPARENT = "rgba(0, 0, 0, 0)"
 
 
-def test_the_docs_home_shows_without_a_login(page: Page):
+def test_the_docs_home_shows_without_a_login(fresh_context: BrowserContext):
+    page = fresh_context.new_page()
     page.goto("/docs/")
     expect(page.get_by_role("heading", name="bwtidy documentation", level=1)).to_be_visible()
     expect(page).to_have_title("Home - bwtidy")

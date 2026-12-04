@@ -19,6 +19,17 @@ from bwtidy.gateway.settings import (
 from tests.support.gateway_env import make_env
 
 
+@pytest.mark.parametrize(("value", "enabled"), [(None, True), ("1", True), ("0", False)])
+def test_the_cookie_notice_is_on_unless_disabled(
+    monkeypatch: pytest.MonkeyPatch, value: str | None, enabled: bool
+):
+    if value is None:
+        monkeypatch.delenv("BWTIDY_COOKIE_NOTICE", raising=False)
+    else:
+        monkeypatch.setenv("BWTIDY_COOKIE_NOTICE", value)
+    assert GatewaySettings.from_env().cookie_notice is enabled
+
+
 def test_the_mcp_hosts_are_passed_on_to_the_workers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):

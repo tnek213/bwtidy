@@ -78,6 +78,8 @@ def test_a_login_click_starts_the_worker_and_is_passed_on(env: GatewayEnv):
         "pending": True,
         "loggedIn": False,
         "firstRun": True,
+        "cookieNotice": False,
+        "secureCookies": False,
     }
     ## the running worker gets the next requests, a click starts no second one
     assert env.session(token).json()["pid"] == pid

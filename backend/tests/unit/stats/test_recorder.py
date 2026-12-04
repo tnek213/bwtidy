@@ -148,7 +148,7 @@ def test_more_than_the_pending_limit_is_dropped_with_one_line(
     caplog.set_level(logging.WARNING)
     for _ in range(MAX_PENDING + 5):
         stats.seen(seen())
-    seen_now, _ = stats.take()
+    seen_now, _, _ = stats.take()
     assert len(seen_now) == MAX_PENDING
     assert caplog.text.count("dropped") == 1
 

@@ -423,7 +423,7 @@ account directory. So `ROOT` can be any mount apart from the account data.
   ...}` from the gateway and never from a worker.
 - `GET /gateway/account` answers what the page needs before a worker runs,
   for the browser's routing cookie. The answer is `{account: {server, email},
-  running, exists, pending, loggedIn, firstRun}`.
+  running, exists, pending, loggedIn, firstRun, cookieNotice, secureCookies}`.
     - `running` says that the account's worker runs and its `/api/health`
       answers 200.
     - `exists` says that the account directory exists, and `pending` that it
@@ -435,8 +435,10 @@ account directory. So `ROOT` can be any mount apart from the account data.
       and no `.pending`. The SQLite file must be a regular file and not itself
       a symlink, and only its existence counts. `firstRun` is the same for
       every browser (see The account form).
-    - Without a routing cookie `account` is null and the rest is false, apart
-      from `firstRun`. `account` stays after the worker exited.
+    - `cookieNotice` is true unless `BWTIDY_COOKIE_NOTICE=0`. `secureCookies`
+      follows `BWTIDY_SECURE_COOKIES`. Both values apply to every browser.
+    - Without a routing cookie `account` is null and the flags about its
+      worker and directory are false. `account` stays after the worker exited.
 - `POST /gateway/account {server, email, create}` validates and sets the
   routing cookie and answers like the `GET`. It starts no worker and makes no
   directory. A missing directory answers 404 `{"exists": false}` unless
@@ -449,6 +451,19 @@ account directory. So `ROOT` can be any mount apart from the account data.
   still has `.pending` is stopped (SIGTERM). The answer then waits until the
   worker exited and its directory is gone. So the account form can offer to
   create the account again at once.
+
+### Browser consent
+
+The [cookie notice](reference/configuration.md#cookie-notice) applies before
+the page opens an account or writes to browser storage. The form and the
+app bar both wait for consent. Accept sets `bwtidy_consent=accepted` with
+Path=/ and SameSite=Lax for one year. It is Secure when
+`BWTIDY_SECURE_COOKIES=1`. The demo sets the same cookie on acceptance.
+
+With the notice on, `POST /gateway/account` and `DELETE /gateway/account`
+answer 403 with `Accept cookies to continue.` unless the request has that
+cookie. A request to a worker using a routing cookie gets the same refusal
+before it reaches the worker. Requests using MCP tokens are unaffected.
 
 ### Workers
 
@@ -697,7 +712,7 @@ sees the requests of every account and the workers' cap.
 variables. Nothing leaves the machine because bwtidy never sends the stats
 anywhere.
 
-Only what comes from the code is kept. That is the route templates and the
+Worker events and errors keep the route templates and the
 MCP tool and method names as well as the exception types and code locations.
 Nothing that a person typed or a vault holds is kept, and none of these is
 ever in the file:
@@ -763,6 +778,10 @@ A unit test sends markers in all of these and finds none in the file.
   wrapper's own numbers as JSON in the sample's `extra`. A wrapper that counts
   sessions gives the sessions started since the last sample as `sessions`.
   The summary adds them up.
+- The demo adds one view for each `GET /demo` that renders its start page.
+  The `demo_views` table holds only the UTC day and its count. No address or
+  other information about the viewer is stored. The counts stay separate
+  from operation events and are kept for good.
 - A request only notes itself in RAM. At most every 5 seconds the notes
   become rows, written in one transaction in a thread. A write that fails
   drops its rows and logs one line until a write succeeds again. That line
@@ -821,6 +840,7 @@ A unit test sends markers in all of these and finds none in the file.
   steps is that the rolled-up days and the errors are kept for good. So a
   release that keeps a new number migrates the file instead of starting it
   over. The next step is one more tuple in the list.
+- Version 2 adds the `demo_views` table (see Usage stats).
 
 ## Session and access
 

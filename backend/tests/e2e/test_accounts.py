@@ -23,6 +23,7 @@ from support.login import (
     log_in,
     log_out,
     open_account,
+    seed_consent,
     unlock,
     web_login,
     web_login_done,
@@ -54,6 +55,7 @@ def new_context(browser: Browser, base_url: str) -> Iterator[Any]:
             base_url=base_url, viewport={"width": 1600, "height": 900}, **options
         )
         context.set_default_timeout(TIMEOUT)
+        seed_consent(context, base_url)
         contexts.append(context)
         return context
 
@@ -265,7 +267,7 @@ def test_switch_account_shows_the_form(unlocked_page: Page):
 
 
 def test_a_returning_user_types_only_the_master_password(unlocked_page: Page, new_context):
-    ## the browser was closed: its localStorage stays, the cookies (no Max-Age) are gone
+    ## The browser was closed: localStorage and consent stay, the session cookies are gone.
     state = unlocked_page.context.storage_state()
     page = new_context(storage_state={"cookies": [], "origins": state["origins"]}).new_page()
     page.goto("/")

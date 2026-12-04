@@ -80,12 +80,14 @@ anything but what it is meant to call.
    `bwtidy_demo/templates/start.html`), on the same origin as bwtidy: what the
    demo is, that the vault is deleted when the session ends (with the idle
    timeout and `DEMO_SESSION_MAX` in minutes), never to enter one's own
-   details, and one Start demo button. It has no input field. The button is a
-   plain HTML form that POSTs to `/demo/start`: both cookies are
-   SameSite=Strict, so the browser must get them in an answer to a same-site
-   navigation, never a cross-site one. A start whose `Sec-Fetch-Site` is
-   neither `same-origin` nor `none` answers 403 and takes no vault, so another
-   site cannot use up the pool.
+   details. The first visit shows Accept and Decline in a plain HTML form.
+   Accept posts to `/demo/consent` and redirects back with the same
+   `bwtidy_consent` cookie that bwtidy reads. Decline shows a message and a
+   link to change the answer. It stores nothing. With consent or with
+   `DEMO_COOKIE_NOTICE=0`, a plain HTML form offers Start demo and posts to
+   `/demo/start`. The two login cookies are SameSite=Strict, so they are set
+   on a same-site navigation. Both POSTs answer 403 for a cross-site
+   request. A start without consent also gets 403 when the notice is on.
 2. `POST /demo/start` first ends the demo of the browser's routing cookie,
    if it has a live one, as End demo does. It then asks the controller for a
    ready vault (`POST /take` with the controller token): its server
@@ -901,6 +903,7 @@ default. A `.env` beside the compose file or the environment changes it:
 | `DEMO_PUBLIC_BRIDGE`                                                     | `br-bwtidy-demo`                  | the bridge name of the network `public`, at most 15 characters (Limit the way out) |
 | `DEMO_HOST`                                                              | empty                             | the public host name, for MCP's host check (`BWTIDY_MCP_HOSTS`)                    |
 | `DEMO_SECURE_COOKIES`                                                    | empty                             | `1` behind HTTPS (`BWTIDY_SECURE_COOKIES`)                                         |
+| `DEMO_COOKIE_NOTICE`                                                     | `1`                               | `0` skips the demo's cookie notice (`BWTIDY_COOKIE_NOTICE`)                        |
 | `DEMO_POOL_READY`, `DEMO_MAX`                                            | 2, 6                              | the pool and the visitors at once                                                  |
 | `DEMO_MAX_PENDING`                                                       | 2                                 | starts in flight (`BWTIDY_MAX_PENDING`)                                            |
 | `DEMO_SESSION_IDLE`, `DEMO_SESSION_MAX`                                  | 900, 2700                         | seconds, the idle end and the hard maximum                                         |
@@ -984,6 +987,10 @@ operations work and when it was full.
 
 What the demo adds to bwtidy's stats (`bwtidy_demo/stats.py`):
 
+- Each render of the start page adds one to the UTC day's count in
+  `demo_views`. This includes refreshes and bots. The recorder writes only the
+  day and count. It keeps nothing about the viewer.
+
 - The account of an event is the vault's four-word id
   (`create_gateway_app(stats_account=...)`), not bwtidy's opaque id. The id
   names a vault that is gone once its demo ended.
@@ -1012,14 +1019,16 @@ HTML itself, so it works without JavaScript:
   often, never its frames. Both tables show plain Web UI operation names
   with the route in the tooltip. MCP rows use tool or method names. A tool
   call refused because MCP is off counts as failed.
-- The line "The demo counts anonymous usage (sessions, operations, errors)
-  and shows it here. It stores no addresses and nothing you type."
+- The closed **Extra** section shows today's counts and totals for start
+  page views and demos started. The chart and its table group those counts
+  by UTC week from Monday to Sunday. Weeks without traffic show zero. Views
+  count from when tracking begins. Starts count as far back as the stored
+  capacity samples.
 
-`GET /demo/stats.json` answers what the panel shows: `summary(conn, 200)` of
-`bwtidy.stats.summary` plus the key `demo` with the demo's totals (`vaults_started`,
-`turned_away`, the waits), `today` and the `hours` of the chart. Both read one
-summary that the wrapper keeps for 60 seconds, so reloads never reach the
-database more than once a minute. Neither holds a vault id, a visitor's own
+`GET /demo/stats.json` answers what the panel shows. It adds a `demo` key to
+`summary(conn, 200)` with the demo totals and `today` alongside the `hours`
+and `traffic` for the charts. The HTML and JSON use the same summary cached
+for 60 seconds. Neither holds a vault id, a visitor's own
 timeline, a frame or a fingerprint. A read that fails shows "The usage numbers
 cannot be shown right now." on the start page and answers 503, a start still
 works. With `BWTIDY_STATS` off the page has no Usage section and the route

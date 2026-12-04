@@ -101,6 +101,71 @@ def samples(env: Env) -> list[dict[str, Any]]:
 ## --- what the wrapper records
 
 
+def test_only_gets_that_render_the_start_page_count_as_views(env: Env):
+    now = MIDNIGHT
+    env.gateway.recorder._now = lambda: now
+    headers = {"User-Agent": "visitor-agent", "X-Forwarded-For": "192.0.2.1"}
+    assert env.request("GET", "/demo", headers=headers).status_code == 200
+    env.call(env.gateway.recorder.flush)
+    assert env.request("GET", "/demo?note=full", headers=headers).status_code == 200
+    env.request("HEAD", "/demo", headers=headers)
+    assert env.request("GET", "/api/health", headers=headers).status_code == 200
+    env.call(env.gateway.recorder.flush)
+
+    assert [row[1] for row in rows(env, "PRAGMA table_info(demo_views)")] == ["day", "count"]
+    assert rows(env, "SELECT * FROM demo_views") == [("2026-11-28", 2)]
+    assert rows(env, "SELECT * FROM events") == []
+    assert rows(env, "SELECT * FROM daily") == []
+    now += timedelta(days=1)
+    assert env.request("GET", "/demo", headers=headers).status_code == 200
+    env.call(env.gateway.recorder.flush)
+    assert rows(env, "SELECT * FROM demo_views ORDER BY day") == [
+        ("2026-11-28", 2),
+        ("2026-11-29", 1),
+    ]
+
+
+def test_weekly_traffic_starts_with_data_and_fills_empty_weeks(env: Env):
+    now = datetime(2027, 1, 16, tzinfo=UTC)
+    env.demo.usage._now = lambda: now
+    conn = db.open_stats(env.root / "stats.db")
+    try:
+        db.write(
+            conn,
+            [],
+            [],
+            [
+                db.Sample("2026-12-20T23:59:59Z", 0, 6, 0, '{"sessions": 0}'),
+                db.Sample("2026-12-27T23:59:59Z", 1, 6, 0, '{"sessions": 2}'),
+                db.Sample("2027-01-04T00:00:00Z", 1, 6, 0, '{"sessions": 3}'),
+                db.Sample("2027-01-16T00:00:00Z", 1, 6, 0, '{"sessions": 1}'),
+            ],
+            [("2027-01-04", 5), ("2027-01-05", 2), ("2027-01-16", 4)],
+        )
+    finally:
+        conn.close()
+    usage = env.request("GET", "/demo/stats.json").json()["demo"]
+    assert usage["traffic"] == {
+        "views": 11,
+        "starts": 6,
+        "views_today": 4,
+        "weeks": [
+            {"week": "2026-12-21", "views": 0, "starts": 2},
+            {"week": "2026-12-28", "views": 0, "starts": 0},
+            {"week": "2027-01-04", "views": 7, "starts": 3},
+            {"week": "2027-01-11", "views": 4, "starts": 1},
+        ],
+    }
+    assert usage["today"]["vaults_started"] == 1
+    page = section(env.request("GET", "/demo").text)
+    assert cells(page, stats.WEEKLY_TITLE) == [
+        ["2026-12-21", "0", "2"],
+        ["2026-12-28", "0", "0"],
+        ["2027-01-04", "7", "3"],
+        ["2027-01-11", "4", "1"],
+    ]
+
+
 def test_events_carry_the_vault_id_and_samples_the_demos_numbers(env: Env):
     wait_for(lambda: env.demo.counters.status is not None, "the controller's counts")
     cookies = env.start()
@@ -299,6 +364,11 @@ def test_the_start_page_renders_the_numbers_and_tables_without_javascript(
     assert values["succeeded"] == ("80%", "80% today")
     ## the samples of the last hours may lie before midnight UTC
     assert values["demo vaults used"] == ("3", vaults_today)
+    assert values["Demos started"] == ("3", f"All time · {vaults_today}")
+    assert values["Start page views"] == ("0", "All time · 0 today")
+    extra = '<details id="usage-extra">\n    <summary>Extra</summary>'
+    assert usage.index(extra) > usage.index("Errors by operation")
+    assert cells(usage, stats.WEEKLY_TITLE) == [["2026-11-23", "0", "3"]]
     assert "Turned away because the demo was full: 3" in usage
     assert "14 s on average and 18 s at most" in usage
     assert cells(usage, "Operations by channel") == [

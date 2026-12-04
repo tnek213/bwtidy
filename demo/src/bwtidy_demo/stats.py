@@ -7,7 +7,7 @@ and the controller's ready and building vaults and DEMO_MAX.
 
 The panel under the start page and GET /demo/stats.json show aggregates only: no vault id, no
 visitor's own timeline, no frames and no fingerprints. Both read one summary, made at most once
-per CACHE_SECONDS, so reloads never reach the database more often.
+per CACHE_SECONDS. A start page render also adds one to the recorder's UTC day count.
 """
 
 import asyncio
@@ -17,7 +17,7 @@ import math
 import sqlite3
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +44,7 @@ STATIC = {
     "usage.js": "text/javascript; charset=utf-8",
 }
 LINE = (
-    "The demo counts anonymous usage (sessions, operations, errors) and shows it here. "
+    "The demo counts start page views and anonymous usage. "
     "It stores no addresses and nothing you type."
 )
 UNAVAILABLE = "The usage numbers cannot be shown right now."
@@ -166,11 +166,48 @@ def hours(conn: sqlite3.Connection, now: datetime) -> list[dict[str, Any]]:
     ]
 
 
+def traffic(conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
+    """Page views and starts from the capacity samples still held, grouped by UTC week."""
+    day = now.astimezone(UTC).date()
+    current_week = day - timedelta(days=day.weekday())
+    rows = conn.execute(
+        "SELECT day, count, 0 FROM demo_views WHERE day <= ?"
+        " UNION ALL"
+        f" SELECT substr(at, 1, 10), 0, sum({number('sessions')})"
+        " FROM capacity WHERE at < ? GROUP BY substr(at, 1, 10)"
+        f" HAVING sum({number('sessions')}) > 0",
+        (day.isoformat(), (day + timedelta(days=1)).isoformat()),
+    )
+    by_week: dict[date, tuple[int, int]] = {}
+    views_today = 0
+    for date_text, views, starts in rows:
+        viewed = date.fromisoformat(date_text)
+        if viewed == day:
+            views_today += views
+        monday = viewed - timedelta(days=viewed.weekday())
+        week_views, week_starts = by_week.get(monday, (0, 0))
+        by_week[monday] = week_views + views, week_starts + starts
+
+    weeks = []
+    week = min(by_week, default=current_week + timedelta(weeks=1))
+    while week <= current_week:
+        views, starts = by_week.get(week, (0, 0))
+        weeks.append({"week": week.isoformat(), "views": views, "starts": starts})
+        week += timedelta(weeks=1)
+    return {
+        "views": sum(views for views, _ in by_week.values()),
+        "starts": sum(starts for _, starts in by_week.values()),
+        "views_today": views_today,
+        "weeks": weeks,
+    }
+
+
 def read_usage(path: Path, now: datetime) -> dict[str, Any]:
     """What /demo/stats.json answers and the panel shows: bwtidy's summary of the last DAYS days
     and the demo's own numbers. It never holds a vault id."""
     conn = read_stats(path)
     try:
+        conn.execute("BEGIN")
         found = summary(conn, DAYS, now)
         return {
             **found,
@@ -179,6 +216,7 @@ def read_usage(path: Path, now: datetime) -> dict[str, Any]:
                 "today": today(conn, now),
                 "chart_days": CHART_DAYS,
                 "hours": hours(conn, now),
+                "traffic": traffic(conn, now),
             },
         }
     finally:
@@ -275,6 +313,42 @@ def operation_label(channel: str, operation: str) -> str:
     if channel == UI and (label := UI_OPERATION_LABELS.get(operation)):
         return f'<span title="{html.escape(operation)}">{html.escape(label)}</span>'
     return f"<code>{html.escape(operation)}</code>"
+
+
+WEEKLY_TITLE = "Start page views and demos started per week"
+
+
+def render_traffic(traffic: dict[str, Any], starts_today: int) -> str:
+    figures = tile(
+        count(traffic["views"]),
+        "Start page views",
+        f"All time · {count(traffic['views_today'])} today",
+    ) + tile(
+        count(traffic["starts"]),
+        "Demos started",
+        f"All time · {count(starts_today)} today",
+    )
+    weekly_table = table(
+        WEEKLY_TITLE,
+        ["Week of (UTC)", "Start page views", "Demos started"],
+        [
+            [html.escape(row["week"]), count(row["views"]), count(row["starts"])]
+            for row in traffic["weeks"]
+        ],
+        {1, 2},
+    )
+    return f"""<details id="usage-extra">
+    <summary>Extra</summary>
+    <div class="tiles traffic-tiles">{figures}</div>
+    <h3>{WEEKLY_TITLE}</h3>
+    <div id="traffic-chart" class="chart" aria-hidden="true" hidden></div>
+    <p>Start page views count from when tracking began.
+      Demos started go back as far as the stored samples.</p>
+    <details>
+      <summary>The chart as a table</summary>
+      {weekly_table if traffic["weeks"] else "<p>No start page views or demos started yet.</p>"}
+    </details>
+  </details>"""
 
 
 def render(usage: dict[str, Any] | None) -> str:
@@ -393,6 +467,7 @@ def render(usage: dict[str, Any] | None) -> str:
   <h3>Errors</h3>
   <p>Per operation, the type of an error bwtidy did not expect and how often it happened.</p>
   {errors_table}
+  {render_traffic(demo["traffic"], day["vaults_started"])}
 </section>
 <script src="/demo/static/uplot/uPlot.iife.min.js" defer></script>
 <script src="/demo/static/usage.js" defer></script>"""

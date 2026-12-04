@@ -20,7 +20,7 @@ from playwright.sync_api import Browser, BrowserContext, Page, Playwright, expec
 from support.api import Api, app_api
 from support.elsewhere import active_ids, last_change_id, put_back
 from support.fixture import load_fixture_items, secrets_of
-from support.login import enter_account, log_in
+from support.login import enter_account, log_in, seed_consent
 from support.mcp import McpCall, create_mcp_token, mcp_caller
 from support.pages import TIMEOUT, grid
 
@@ -87,13 +87,19 @@ def browser(playwright: Playwright) -> Iterator[Browser]:
 
 
 @pytest.fixture
-def context(browser: Browser, base_url: str) -> Iterator[BrowserContext]:
+def fresh_context(browser: Browser, base_url: str) -> Iterator[BrowserContext]:
     """A fresh browser context per test: no cookie, no localStorage from another test."""
     context = browser.new_context(base_url=base_url, viewport={"width": 1600, "height": 900})
     context.set_default_timeout(TIMEOUT)
     expect.set_options(timeout=TIMEOUT)
     yield context
     context.close()
+
+
+@pytest.fixture
+def context(fresh_context: BrowserContext, base_url: str) -> BrowserContext:
+    seed_consent(fresh_context, base_url)
+    return fresh_context
 
 
 @pytest.fixture
