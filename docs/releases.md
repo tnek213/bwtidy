@@ -19,7 +19,7 @@ Changes on main that are not yet in a versioned Docker image.
 
 - Run an image with Debian's security fixes for the password tools (shadow)
   and the zstd library, which its base image does not have yet
-  ([#303](https://github.com/tnek213/bwtidy/pull/303))
+  ([#324](https://github.com/tnek213/bwtidy/pull/324))
 - See weekly start page views and demos started in the demo's Extra usage
   section. The demo stores only daily counts of start page views
   ([#318](https://github.com/tnek213/bwtidy/pull/318))
