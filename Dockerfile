@@ -168,15 +168,24 @@ RUN apt-get update \
 COPY --from=bitwarden-cli /usr/local/bin/node /usr/local/bin/node
 COPY --from=bitwarden-cli /usr/local/lib/bitwarden-cli/node_modules /usr/local/lib/bitwarden-cli/node_modules
 
+## a COPY --chmod into a directory it creates gives that directory the file's mode under a recent
+## BuildKit (0644, which only root can enter), so every directory such a COPY writes into is made
+## here with its own mode first
+RUN mkdir -p -m 0755 /usr/local/lib/bwtidy /app/docs
+
 ## bw exits once it has answered instead of 2 s later (see the file). exec keeps the pid, so a
-## SIGTERM to bw reaches node. The workers run bw as the account's uid, hence the file modes.
+## SIGTERM to bw reaches node. The workers run bw as the account's uid, hence the file modes and
+## the second bw --version as a user that is not root.
 COPY --chmod=0644 docker/unref-share-timers.js /usr/local/lib/bwtidy/
 RUN printf '#!/bin/sh\nexec /usr/local/bin/node --require %s %s "$@"\n' \
         /usr/local/lib/bwtidy/unref-share-timers.js \
         /usr/local/lib/bitwarden-cli/node_modules/@bitwarden/cli/build/bw.js > /usr/local/bin/bw \
     && chmod 755 /usr/local/bin/bw \
     && bw --version \
-    && rm -rf /root/.config
+    && home="$(mktemp -d)" \
+    && chown 65534:65534 "$home" \
+    && setpriv --reuid=65534 --regid=65534 --clear-groups env HOME="$home" bw --version \
+    && rm -rf /root/.config "$home"
 
 ## the gateway makes one directory per account in here, owned by the account's uid
 RUN mkdir -p /data/accounts
@@ -188,7 +197,7 @@ RUN ln -s /app/backend/.venv/bin/bwtidy /usr/local/bin/bwtidy
 COPY --from=frontend /src/frontend/dist /app/static
 ## every backup holds it as RESTORE.md (collect.RESTORE_DOC). The worker that reads it runs as
 ## the account's uid. Every file the app stage copies from the build context gets its mode here, as
-## a checkout made with umask 077 leaves them 0600.
+## a checkout made with umask 077 leaves them 0600. Its directory is made above.
 COPY --chmod=0644 docs/restore.md /app/docs/restore.md
 COPY --from=docs /site /app/site
 

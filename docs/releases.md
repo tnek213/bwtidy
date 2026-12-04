@@ -8,7 +8,9 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- Log in and run the demo on the image again. In 1.0.0-beta.4 the Bitwarden
+  CLI failed for every user but root, so every login and every demo vault
+  failed with it ([#342](https://github.com/tnek213/bwtidy/pull/342))
 
 ## 1.0.0-beta.4
 

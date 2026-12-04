@@ -36,7 +36,9 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     && /app/backend/.venv/bin/python -c "import bwtidy_demo.gateway, bwtidy_demo.controller, bwtidy_demo.init"
 
 ## the vault every visitor gets, imported by the controller as its own user. The mode is set here,
-## as a checkout made with umask 077 leaves the file 0600.
+## as a checkout made with umask 077 leaves the file 0600. The directory is made first, as a COPY
+## --chmod that creates it gives it the file's mode under a recent BuildKit.
+RUN mkdir -m 0755 /app/demo
 COPY --chmod=0644 dev/fixture-personal.json /app/demo/fixture-personal.json
 
 ## the controller's own user (dev/demo.md, Controller): fixed ids that init gives the secrets'
