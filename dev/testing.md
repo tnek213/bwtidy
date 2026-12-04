@@ -459,6 +459,11 @@ leaves the gateways running, stop them as
 [The gateway in the dev stack](dev-vault.md#the-gateway-in-the-dev-stack)
 says.
 
+Chromium cancels every download when `TMPDIR` holds a `..` component. So
+`scripts/e2e` gives pytest the canonical path of the same directory in
+`TMPDIR` and leaves an unset `TMPDIR` unset. `scripts/docs-shots` runs the
+tests through `scripts/e2e` and gets the same.
+
 Every test opens its account through the account form. A worker starts again
 at the unlock after every log out. Use `--no-reset` when the tests before
 leave the vault as it was. Use `--prepared` when the stack is already up and
