@@ -17,6 +17,9 @@ Changes on main that are not yet in a versioned Docker image.
 
 ### Other changes
 
+- Run the image's Bitwarden CLI with node-forge 1.4.4, which fixes a flaw in
+  how node-forge 1.4.0 verifies signatures
+  ([#302](https://github.com/tnek213/bwtidy/pull/302))
 - See weekly start page views and demos started in the demo's Extra usage
   section. The demo stores only daily counts of start page views
   ([#318](https://github.com/tnek213/bwtidy/pull/318))

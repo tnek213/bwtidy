@@ -877,6 +877,14 @@ version, its build bundles no module under `bitwarden_license/` and its
 commit of the bundled SDK and that every WebAssembly file of the build is the
 SDK's.
 
+`docker/bitwarden-cli/package.json` also holds an `overrides` entry that sets
+node-forge to 1.4.4. The CLI 2026.11.1 depends on node-forge 1.4.0 exactly,
+which has a flaw in how it verifies signatures (CVE-2026-85393). The override
+goes once `@bitwarden/cli` itself depends on node-forge 1.4.4 or later.
+`tests/repo/test_locks.py` checks that the lock file installs such a version.
+`--cli-pin` and the workflow of Dependabot's pull requests change only the
+CLI's version, so they keep the entry.
+
 After a change to the dependencies (`npm install` in `frontend/`, `uv add` or
 `uv lock` in `backend/`), run `scripts/third-party` and commit the
 `frontend/src/about/thirdParty.json` it writes: the About page lists every
