@@ -87,7 +87,7 @@ def test_a_second_up_keeps_the_running_port(monkeypatch):
 
 
 def test_the_demo_image_is_built_on_the_normal_image_of_the_worktree():
-    base, on_top, edge = demo.build_commands(ROOT, "261126 abc1234")
+    base, on_top, edge = demo.build_commands(ROOT, "261126 abc1234", {})
     assert base == [
         "docker",
         "build",
@@ -122,6 +122,31 @@ def test_the_demo_image_is_built_on_the_normal_image_of_the_worktree():
     ]
 
 
+@pytest.mark.parametrize("unset", [{}, {"BWTIDY_KROKI_URL": ""}])
+def test_without_a_kroki_url_the_normal_image_keeps_the_dockerfiles_default(unset):
+    base, _, _ = demo.build_commands(ROOT, "261126 abc1234", unset)
+    assert not any("BWTIDY_KROKI_URL" in arg for arg in base)
+
+
+def test_a_kroki_url_of_the_environment_goes_to_the_normal_images_build_only():
+    environ = {"BWTIDY_KROKI_URL": "https://renderer.example"}
+    base, on_top, edge = demo.build_commands(ROOT, "261126 abc1234", environ)
+    assert base == [
+        "docker",
+        "build",
+        "--target",
+        "app",
+        "--build-arg",
+        "BWTIDY_COMMIT=261126 abc1234",
+        "--build-arg",
+        "BWTIDY_KROKI_URL=https://renderer.example",
+        "--tag",
+        f"{PROJECT}-base:local",
+        str(ROOT),
+    ]
+    assert [on_top, edge] == demo.build_commands(ROOT, "261126 abc1234", {})[1:]
+
+
 @pytest.fixture
 def ran(monkeypatch):
     """Every command up and down run, with the environment each got."""
@@ -146,6 +171,16 @@ def test_up_builds_the_three_images_then_starts_the_stack_and_waits(ran):
     for _, env in ran:
         assert env["DEMO_PORT"] == "7777"
         assert env["BWTIDY_IMAGE"] == f"{PROJECT}-base:local"
+
+
+def test_up_builds_on_the_kroki_server_of_the_environment(ran, monkeypatch):
+    monkeypatch.setenv("BWTIDY_KROKI_URL", "https://renderer.example")
+    demo.up(ROOT)
+    base = ran[0][0]
+    assert base[base.index("BWTIDY_COMMIT=261126 abc1234") + 1 :][:2] == [
+        "--build-arg",
+        "BWTIDY_KROKI_URL=https://renderer.example",
+    ]
 
 
 def test_up_without_a_build_only_starts_the_stack(ran):

@@ -825,7 +825,10 @@ starts the stack on a free port of 127.0.0.1 (in a compose project, with
 images and a public bridge named after the worktree, so several worktrees
 never share one) and
 runs `demo/tests/stack/test_demo_stack.py` against it. `scripts/ci` never
-runs it: the file skips without `DEMO_STACK=1`.
+runs it: the file skips without `DEMO_STACK=1`. The normal image's build
+renders the docs' diagrams on the Kroki server that `BWTIDY_KROKI_URL` of the
+environment names, the Dockerfile's default when it is unset or empty
+([Diagrams](release.md#diagrams)).
 
 ```sh
 scripts/demo-stack test            # up, then the tests, about three minutes
