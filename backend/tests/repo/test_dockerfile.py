@@ -54,3 +54,38 @@ def test_every_copy_from_the_build_context_into_the_images_sets_its_mode():
         assert re.match(r"COPY --chmod=0(644|755) ", line), line
     assert "COPY --chmod=0644 docs/restore.md /app/docs/restore.md" in copies
     assert "COPY --chmod=0644 dev/fixture-personal.json /app/demo/fixture-personal.json" in copies
+
+
+def copies_with_a_mode_and_the_directories_made_before(text: str) -> list[tuple[str, set[str]]]:
+    """Each COPY --chmod with the directories that a `mkdir -m 0755` above it makes."""
+    made: set[str] = set()
+    copies = []
+    for instruction in re.split(r"(?<!\\)\n", text):
+        words = instruction.replace("\\\n", " ").split()
+        if words[:1] == ["RUN"] and "mkdir" in words and "0755" in words:
+            made |= {word for word in words if word.startswith("/")}
+        elif words[:1] == ["COPY"] and any(word.startswith("--chmod=") for word in words):
+            copies.append((words[-1], set(made)))
+    return copies
+
+
+def test_every_copy_with_a_mode_goes_into_a_directory_made_0755_before_it():
+    ## a COPY --chmod=0644 that creates its directory gives the directory 0644 under a recent
+    ## BuildKit, so only root can enter it and bw failed for every worker of 1.0.0-beta.4
+    demo = (ROOT / "demo" / "Dockerfile").read_text()
+    copies = copies_with_a_mode_and_the_directories_made_before(stage("app"))
+    copies += copies_with_a_mode_and_the_directories_made_before(demo)
+    assert len(copies) == 3
+    for destination, made in copies:
+        directory = Path(destination) if destination.endswith("/") else Path(destination).parent
+        assert str(directory) in made, destination
+
+
+def test_the_image_build_runs_bw_as_a_user_that_is_not_root():
+    ## the workers run bw as the account's uid, so a build whose bw only root can run fails
+    app = stage("app")
+    wrapper = app[app.index("> /usr/local/bin/bw") :]
+    wrapper = wrapper[: wrapper.index("\n\n")]
+    assert 'chown 65534:65534 "$home"' in wrapper
+    setpriv = "setpriv --reuid=65534 --regid=65534 --clear-groups"
+    assert f'{setpriv} env HOME="$home" bw --version' in wrapper
