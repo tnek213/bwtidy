@@ -1,6 +1,6 @@
 # How accounts are kept apart
 
-Several Bitwarden accounts can share one bwtidy. Plain Linux file
+Several vault accounts can share one bwtidy. Plain Linux file
 permissions keep each account apart from the others. Every account gets a
 Linux user id (uid) of its own, and its worker runs as that uid.
 

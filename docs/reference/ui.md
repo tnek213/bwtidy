@@ -72,7 +72,7 @@ coordinate and how many items have a value in it.
   shows what you type.
 - For the `organization` of a personal item you pick the organization and at
   least one of its collections. An organization without collections cannot
-  take an item, so create a collection in Bitwarden first.
+  take an item, so create a collection in another vault app first.
 - For the `organization` of an organization item the only choice is Personal
   vault. bwtidy then makes a personal copy and moves the item to the trash.
   Its attachments are copied. Its passkeys and password history stay with
@@ -453,7 +453,7 @@ generator and Delete data. Display holds the first three settings below.
 - Delete my data deletes every backup, the Change log and the decided queue
   entries. The settings, the MCP token and the templates stay.
 - Delete my account deletes the same and also the settings and the MCP token.
-  It then logs out of Bitwarden and removes the account from bwtidy.
+  It then logs the CLI out and removes the account from bwtidy.
 
 Both Delete buttons ask you to type your email first. While edits are pending
 they ask whether to write them first or drop them.
@@ -510,7 +510,7 @@ the short commit faintly after the title (`7db8830`).
 
 ## Login pages
 
-The account form, the Bitwarden login and the unlock come before the app (see
+The account form, the vault login and the unlock come before the app (see
 [Logging in](../explanation/login.md)). Until someone has logged in with any
 account they show a note "Before you start" above the form. It links to the
 beta caution in the README on GitHub and to the Works for me discussion. The
@@ -519,8 +519,8 @@ never shows again. It comes back only when every account is deleted, as on a
 fresh start.
 
 The eye at the end of the master password field shows what you type until
-the form is sent. Under the unlock and the Bitwarden login the page names the
-account with Switch account to pick another one. The Bitwarden login shows
+the form is sent. Under the unlock and the vault login the page names the
+account with Switch account to pick another one. The vault login shows
 the account's server and email read-only.
 
 ![The account form with the server and email filled in and Continue outlined](../images/tutorial-account-form.png)
@@ -563,7 +563,7 @@ browser's color scheme. The choice is kept in this browser.
 
 Log out asks first. By default it ends the bwtidy session and keeps the
 Bitwarden CLI logged in. With "Also log out of Bitwarden" checked it logs the
-CLI out too. The next login then runs the Bitwarden login again and
+CLI out too. The next login then runs the vault login again and
 bitwarden.com may email a new device code. Only a running session can log
 the CLI out. When the session already ended the page asks you to unlock
 first. bwtidy tries to write your unsaved changes before you are logged out.

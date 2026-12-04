@@ -22,13 +22,13 @@ accepted proposals are written to your vault.
 
 Before each write of your changes bwtidy saves a backup of the whole vault.
 The backup is an age-encrypted ZIP stored in bwtidy's backups volume. You can
-restore it with standard tools. Your vault stays on your Bitwarden or
-Vaultwarden server. bwtidy reads and writes vault data through Bitwarden's
-official CLI.
+restore it with standard tools. Your vault stays on your server. bwtidy reads
+and writes vault data through Bitwarden's official CLI.
 
 bwtidy is for people who want their Bitwarden or Vaultwarden vault to follow
 standards they define themselves. It helps them apply those standards
-consistently across the vault.
+consistently across the vault. The rest of the docs call it "your vault" and
+the Bitwarden or Vaultwarden server it is on "your server".
 
 <!-- end of intro -->
 
@@ -71,9 +71,9 @@ New to bwtidy? [Run it](how-to/run.md) first and then follow
   secret values. You review each proposal and choose whether to accept it. Only
   accepted proposals are written to your vault.
 - **No telemetry.** bwtidy sends no telemetry to its author or anyone else. Its
-  vault connection is to your Bitwarden or Vaultwarden server.
+  vault connection is to your server.
 
-```graphviz alt="bwtidy runs in one container on your machine. Your edits in the web UI and the proposals of an AI agent over MCP wait in its queue, and the agent sees no secret values. You approve each proposal in the web UI before it is written. Before each write bwtidy saves an encrypted backup to its backups volume and then writes through the Bitwarden CLI to your Bitwarden or Vaultwarden server."
+```graphviz alt="bwtidy runs in one container on your machine. Your edits in the web UI and the proposals of an AI agent over MCP wait in its queue, and the agent sees no secret values. You approve each proposal in the web UI before it is written. Before each write bwtidy saves an encrypted backup to its backups volume and then writes through the Bitwarden CLI to your server."
 digraph {
   nodesep=0.3
   ranksep=0.4
@@ -92,7 +92,7 @@ digraph {
     }
     backups [label="Backups volume" shape=cylinder]
   }
-  server [label="Bitwarden or\nVaultwarden\nserver" shape=cylinder fillcolor="#e3f2fd" color="#1565c0"]
+  server [label="Your server" shape=cylinder fillcolor="#e3f2fd" color="#1565c0"]
   {rank=same; you; agent}
   you -> ui [label="edit and\napprove"]
   agent -> queue [label="propose\nover MCP"]

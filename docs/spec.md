@@ -75,7 +75,7 @@ behind them:
 
 ## Worker mode
 
-Several Bitwarden accounts use one bwtidy URL, and each is fully separated
+Several vault accounts use one bwtidy URL, and each is fully separated
 from the others (see [How accounts are kept apart](explanation/isolation.md)).
 There are only a few accounts, so isolation and simple code matter more than
 scale.
@@ -126,7 +126,7 @@ end-to-end tests run the gateway. These are the settings:
   true`. Without these settings `accountFixed` is left out.
 - `BWTIDY_EXIT_AFTER_SESSION=1` makes the worker exit right after its session
   ended. It also exits when no session started within `BWTIDY_IDLE_EXIT`
-  seconds of its start (default 600) while no Bitwarden login runs. A login
+  seconds of its start (default 600) while no vault login runs. A login
   counts until it finishes or is dropped. The exit is a clean shutdown with
   exit code 0, so nothing of the vault stays in RAM between sessions. A new
   login that replaces a running session does not make the worker exit.
@@ -157,10 +157,10 @@ Every backend writes `bw-login-state` in `BWTIDY_DATA_DIR`. The file holds one
 line (`logged in` or `logged out`) with mode 0600. It is swapped in atomically
 and only when it differs from what this process wrote last.
 
-The file notes what `GET /api/session` and the start of a Bitwarden login find,
+The file notes what `GET /api/session` and the start of a vault login find,
 and nothing when `bw status` gave no answer. It also notes a `bw login` or `bw
 logout` that exits 0 and every successful unlock. The reason is that the
-gateway shows the unlock or the Bitwarden login before a worker runs. It never
+gateway shows the unlock or the vault login before a worker runs. It never
 asks a worker that does not run. This file, the MCP token hash and the delete
 marker are all the gateway reads from an account.
 
@@ -204,7 +204,7 @@ later. The login would then find the vault locked or answer 200 on a locked
 ### Bounded stops
 
 The exit and a SIGTERM end within a bounded time, also when `bw serve` or the
-Bitwarden server does not answer. Each call to `bw serve` waits up to 120
+vault server does not answer. Each call to `bw serve` waits up to 120
 seconds. With `bw serve` frozen, an end that waited the full 120 seconds per
 call would exit the worker minutes late.
 
@@ -338,7 +338,7 @@ ACCOUNTS_DIR/HOST/EMAIL/
 └── .pending             until the first unlock
 ```
 
-- The gateway makes the directory as root at the account's first Bitwarden
+- The gateway makes the directory as root at the account's first vault
   login, not when the account form opens the account. The account's uid and
   gid own everything in it with mode 0700 (the gid is the uid). The accounts
   directory and the host directories have mode 0711. So a worker can enter
@@ -443,7 +443,7 @@ account directory. So `ROOT` can be any mount apart from the account data.
   routing cookie and answers like the `GET`. It starts no worker and makes no
   directory. A missing directory answers 404 `{"exists": false}` unless
   `create` is true. Then the cookie is set for the account without a
-  directory, which its first Bitwarden login makes. A server, an email or a
+  directory, which its first vault login makes. A server, an email or a
   directory that the gateway refuses gets 422. The browser's old routing
   cookie is forgotten.
 - `DELETE /gateway/account` (204) forgets the routing cookie, while the
@@ -478,7 +478,7 @@ before it reaches the worker. Requests using MCP tokens are unaffected.
   its way out. The gateway waits up to 30 seconds outside the lock for it to
   go and then starts a new one. When the old worker is still there after
   that the answer is 503.
-- The start of a Bitwarden login of an account without a directory first
+- The start of a vault login of an account without a directory first
   makes the directory with `.pending`, after the server's address check. An
   unlock of an account without a directory answers 401 `{"detail": "No
   account"}`. The answer is 503 `{"detail": ...}` when the worker cannot be
@@ -548,7 +548,7 @@ gets SIGTERM and is killed when it still runs 120 seconds later.
 The gateway decides where a request goes by its path and then by its routing
 cookie or its token. The sections below give the details.
 
-```graphviz alt="The gateway answers a health check, its own account routes, the routers a wrapper passes in, the documentation site and the static files itself. A request to /mcp or below goes to the worker of the account whose unexpired token it carries when that worker runs, or else gets a 401 or a 503. A request under /api/ needs a routing cookie that names an account, or it gets 401 No account. An unlock or a Bitwarden login first makes sure the account's worker runs and answers, starting or replacing it, and may be refused with 401, 422, 429 or 503. Any other request goes to the running worker, or gets 401 No account when none runs."
+```graphviz alt="The gateway answers a health check, its own account routes, the routers a wrapper passes in, the documentation site and the static files itself. A request to /mcp or below goes to the worker of the account whose unexpired token it carries when that worker runs, or else gets a 401 or a 503. A request under /api/ needs a routing cookie that names an account, or it gets 401 No account. An unlock or a vault login first makes sure the account's worker runs and answers, starting or replacing it, and may be refused with 401, 422, 429 or 503. Any other request goes to the running worker, or gets 401 No account when none runs."
 digraph {
   nodesep=0.35
   ranksep=0.35
@@ -920,7 +920,7 @@ session and its end.
 - The CLI must be logged in before anything can be unlocked. `bw serve` does
   not even start while it is not. So `GET /api/session` always carries
   `bwLogin` with `loggedIn`, `server` and `email`. The frontend shows a
-  Bitwarden login instead of the unlock while `loggedIn` is false.
+  vault login instead of the unlock while `loggedIn` is false.
     - `loggedIn` comes from the status of `bw serve` when it answers and knows
       a server. Otherwise it comes from `bw status`.
     - `server` and `email` are what the CLI reports. Otherwise they are
@@ -928,7 +928,7 @@ session and its end.
     - While the account's worker does not run the page asks no worker.
       `loggedIn` is then the gateway's, and the server and email are the
       account's.
-- bwtidy saves no server or email. The Bitwarden login form prefills them
+- bwtidy saves no server or email. The vault login form prefills them
   from the browser's localStorage. It takes the last values typed
   (`bwtidy.accountForm`) or else the account in use (`bwtidy.account`), and
   otherwise what the session sends. A worker's fixed account always comes
@@ -1019,7 +1019,7 @@ Behind the gateway the page first needs the browser's account (see Gateway).
   without the gateway answers 404 to the `GET`, and the frontend goes
   straight to the session.
 - Neither the form nor the page starts a worker. With an account the page
-  shows the Bitwarden login or the unlock. It goes by `GET /api/session` while
+  shows the vault login or the unlock. It goes by `GET /api/session` while
   the account's worker runs (`running`) and by the gateway's `loggedIn`
   otherwise.
 - The first-run notice ("Before you start", see [Login
@@ -1037,19 +1037,19 @@ Behind the gateway the page first needs the browser's account (see Gateway).
 - After a failed unlock or login the page asks the gateway again, since the
   click may have started the worker. An unlock that failed for a reason other
   than the password asks for the session again. So a CLI that turned out to
-  be logged out shows the Bitwarden login.
+  be logged out shows the vault login.
 - The account in use is remembered in localStorage. The gateway may not know
   the browser's account because it restarted or the browser was closed. Then
   the app posts `/gateway/account` with the remembered account by itself and
   shows the unlock, so a returning user types only the master password. A 404
   then forgets the account and shows the form.
 - The worker exits with its session. So after a Log out the app opens the
-  account again before it shows the unlock or the Bitwarden login. A 401 `No
+  account again before it shows the unlock or the vault login. A 401 `No
   account` from the gateway on any request opens it again too. Three requests
   are tried once more after such a reopen when they found no worker (401 `No
   account` or 502 from a worker on its way out). They are the unlock, the
-  start of a Bitwarden login and the log out of Bitwarden. Nothing starts a
-  worker for the log out of Bitwarden.
+  start of a vault login and the CLI logout. Nothing starts a worker for
+  the CLI logout.
 - Switch account ends the session with `DELETE /api/session`, which commits
   the unsaved edits first. It then calls `DELETE /gateway/account`, forgets
   the remembered account and shows the account form. A reload then stays on
@@ -2053,7 +2053,7 @@ them.
 - A write through `POST /api/operations` adds nothing. Adding never fails the
   write it follows, and a list that cannot be queued is only logged.
 - After every load of the vault in RAM the list is pruned. These are dropped:
-    - a column that has a value now, filled in bwtidy or in any Bitwarden app
+    - a column that has a value now, filled in bwtidy or in any vault app
     - a column that the item no longer has as a secret
     - an entry with no column left
     - an item that is gone or in the trash
@@ -2101,7 +2101,7 @@ note with only `backup-password` reads as a list of one. A note with neither
 reads as an empty list.
 
 - Every write of the list makes both fields hidden whatever type they had. A
-  field turned into a text field in Bitwarden would show the master password
+  field turned into a text field in a vault app would show the master password
   in the grid and to MCP. An unlock that finds one of them not hidden writes
   the list again for that reason alone.
 - The write first reads the note fresh from `bw serve`. When the note is no
@@ -2696,7 +2696,7 @@ the Change log page. These are the rules behind them:
 ### Password managers
 
 Password managers are invited only on the account form, the unlock and the
-Bitwarden login. That holds for Bitwarden and 1Password as well as LastPass,
+vault login. That holds for Bitwarden and 1Password as well as LastPass,
 Dashlane and the browser's own manager. Inside the app every input edits
 vault data. So every other input carries `autocomplete="off"` and the opt-out
 attributes that the managers honor:
@@ -2800,7 +2800,7 @@ keep. Both act on the logged in account alone.
 - "Delete my data" removes every backup (the newest one too) and every change
   log row. It also removes the backup fingerprints and every queue entry that
   is no longer pending.
-- "Delete my account" does all of that and then logs out of Bitwarden. The
+- "Delete my account" does all of that and then logs the CLI out. The
   gateway then deletes the account directory and its directory under the
   backups root (see Gateway).
 - With pending entries the caller chooses. Write first commits the pending UI
@@ -3834,7 +3834,7 @@ UI does with it:
 
 ## Development and tests
 
-Development and tests never touch anyone's vault on a Bitwarden server or the
+Development and tests never touch anyone's real vault or the
 host's Bitwarden CLI state. They run against a dev stack with a seeded
 synthetic vault and never run the backend on the host. The developer guide
 (`dev/README.md` in the repository) describes this along with the suites, the

@@ -213,7 +213,7 @@ off.
 
 Each Unlock or Log in starts the account's worker when it is not running.
 Anyone who reaches the page can try one. The worker exits again when no
-session starts within 10 minutes (`BWTIDY_IDLE_EXIT`) and no Bitwarden login
+session starts within 10 minutes (`BWTIDY_IDLE_EXIT`) and no vault login
 runs. A login for a new account beyond `BWTIDY_MAX_PENDING` says so. So does
 an unlock or a login beyond `BWTIDY_MAX_WORKERS`.
 

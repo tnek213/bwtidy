@@ -29,7 +29,7 @@ few to the bwtidy note (see
 ## What a write does
 
 A write first syncs with the server so that bwtidy sees changes made in
-other Bitwarden apps. It then checks each edit against the item as it is
+other vault apps. It then checks each edit against the item as it is
 now. An edit fails as a conflict when its item changed elsewhere since you
 made it, and nothing of that edit is written. The other edits go on without
 it. Such a change gives the item a new revision date or changes its folder,
@@ -79,7 +79,7 @@ such as taking a backup or writing 3 of 5 changes.
 
 ## Trash, never delete
 
-Deleting an item moves it to the trash, where any Bitwarden app can restore
+Deleting an item moves it to the trash, where any vault app can restore
 it. A change of an item's type creates a new item and moves the old one to
 the trash. Taking an item out of an organization does the same. In both
 cases the passkeys and password history stay with the old item.

@@ -1,12 +1,12 @@
 # How bwtidy uses the Bitwarden CLI
 
-bwtidy never talks to your Bitwarden server itself. Every read and every
+bwtidy never talks to your server itself. Every read and every
 write of your vault goes through the official Bitwarden CLI
 (`@bitwarden/cli`) in the version that the image carries. Bitwarden's own code
 decrypts and encrypts your vault. The server sees a CLI client like
 any other.
 
-```mermaid alt="The account's worker reaches the Bitwarden CLI in two ways. A long-running bw serve takes the reads and writes, and single bw commands run the login and the backups. Both share the CLI state in the account's bw directory and send requests to your Bitwarden server."
+```mermaid alt="The account's worker reaches the Bitwarden CLI in two ways. A long-running bw serve takes the reads and writes, and single bw commands run the login and the backups. Both share the CLI state in the account's bw directory and send requests to your server."
 flowchart LR
   Worker["Account's worker"]
   subgraph CLI["Bitwarden CLI"]
@@ -15,7 +15,7 @@ flowchart LR
     Commands["Single bw commands<br/>login, logout and backups"]
   end
   State[("CLI state in the<br/>account's bw directory")]
-  Server["Your Bitwarden server"]
+  Server["Your server"]
   Worker --> Serve
   Worker --> Commands
   CLI --- State

@@ -54,7 +54,7 @@ Changes on main that are not yet in a versioned Docker image.
   item that needs premium
   ([#267](https://github.com/tnek213/bwtidy/pull/267))
 - Keep using your templates and backup settings after you archive the bwtidy
-  note in another Bitwarden app
+  note in another vault app
   ([#255](https://github.com/tnek213/bwtidy/pull/255))
 - Name `BWTIDY_ALLOWED_SERVERS` and the entry in the error that stops the
   gateway when an entry is not the https URL of a host

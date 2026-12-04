@@ -34,13 +34,13 @@ accepted proposals are written to your vault.
 
 Before each write of your changes bwtidy saves a backup of the whole vault.
 The backup is an age-encrypted ZIP stored in bwtidy's backups volume. You can
-restore it with standard tools. Your vault stays on your Bitwarden or
-Vaultwarden server. bwtidy reads and writes vault data through Bitwarden's
-official CLI.
+restore it with standard tools. Your vault stays on your server. bwtidy reads
+and writes vault data through Bitwarden's official CLI.
 
 bwtidy is for people who want their Bitwarden or Vaultwarden vault to follow
 standards they define themselves. It helps them apply those standards
-consistently across the vault.
+consistently across the vault. The rest of the docs call it "your vault" and
+the Bitwarden or Vaultwarden server it is on "your server".
 
 <!-- end of intro -->
 
@@ -89,7 +89,7 @@ here only to say which vaults bwtidy works with.
   secret values. You review each proposal and choose whether to accept it. Only
   accepted proposals are written to your vault.
 - **No telemetry.** bwtidy sends no telemetry to its author or anyone else. Its
-  vault connection is to your Bitwarden or Vaultwarden server.
+  vault connection is to your server.
 
 [Explanation](docs/index.md#explanation) says how each part works.
 

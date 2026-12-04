@@ -183,6 +183,16 @@ what happened in one run.
   top to bottom. Numbers stay only in a tutorial or a how-to, where the reader
   keeps their place while clicking through the app.
 
+### Bitwarden and Vaultwarden
+
+The shared introduction names both products and says that "your vault" and
+"your server" mean them. Elsewhere the docs say "your vault", "your server",
+"the vault login" and "a vault app". A product's name stays where the text
+depends on it: the Bitwarden CLI, licensing, premium rules, a difference
+between bitwarden.com and Vaultwarden, the export format and released notes.
+`docs/explanation/overview.md` and a page a reader may land on directly name
+both products once near the start when what they say holds only for them.
+
 ### Markdown and markdownlint
 
 markdownlint checks every Markdown file of the repo against the settings in
