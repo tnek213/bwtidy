@@ -418,21 +418,27 @@ GRAPHVIZ_PAGE = '# Run\n\nThe flow:\n\n```graphviz alt="Two boxes"\ndigraph { a 
 
 
 class FakeKroki:
-    """A local HTTP server that answers like Kroki: SVG for every POST, or the status set."""
+    """A local HTTP server that answers like Kroki: SVG for every POST, or the status set.
+
+    Each status of first answers one request, with the text "Error STATUS", before status does."""
 
     def __init__(self) -> None:
         self.requests: list[tuple[str, str]] = []
         self.status = 200
         self.answer = SVG
+        self.first: list[int] = []
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self) -> None:
                 body = self.rfile.read(int(self.headers["Content-Length"])).decode()
                 fake.requests.append((self.path, body))
-                data = fake.answer.encode()
-                self.send_response(fake.status)
-                kind = "image/svg+xml" if fake.status == 200 else "text/plain"
+                status, data = fake.status, fake.answer.encode()
+                if fake.first:
+                    status = fake.first.pop(0)
+                    data = f"Error {status}".encode()
+                self.send_response(status)
+                kind = "image/svg+xml" if status == 200 else "text/plain"
                 self.send_header("Content-Type", kind)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
@@ -452,7 +458,15 @@ class FakeKroki:
 
 
 @pytest.fixture
-def kroki(monkeypatch, docs_site):
+def waits(monkeypatch, docs_site) -> list[float]:
+    """The seconds the build waits between tries, recorded instead of waited."""
+    waited: list[float] = []
+    monkeypatch.setattr(docs_site.time, "sleep", waited.append)
+    return waited
+
+
+@pytest.fixture
+def kroki(monkeypatch, docs_site, waits):
     fake = FakeKroki()
     monkeypatch.setenv(docs_site.KROKI_URL, fake.url)
     yield fake
@@ -921,9 +935,70 @@ def test_kroki_answering_an_error_fails_the_build(repo, monkeypatch, capsys, kro
     err = capsys.readouterr().err
     assert "docs-site: docs/how-to/run.md:5: Kroki could not render the graphviz diagram" in err
     assert "answered 400: Error 400: Syntax error in graph (line: 1)" in err
+    assert len(kroki.requests) == 1
+    assert "trying again" not in err
 
 
-def test_an_unreachable_kroki_fails_the_build(repo, monkeypatch, capsys, docs_site):
+def test_a_transient_kroki_error_recovers_without_losing_the_diagram(
+    repo, monkeypatch, capsys, tmp_path, kroki, waits, docs_site
+):
+    kroki.first = [500]
+    kept = build_with_diagrams(repo, monkeypatch, tmp_path, docs_site, GRAPHVIZ_PAGE)
+    assert kroki.requests == [("/graphviz/svg", "digraph { a -> b }\n")] * 2
+    assert waits == [docs_site.KROKI_RETRY_DELAYS[0]]
+    text = (kept / "how-to" / "run.md").read_text()
+    match = re.search(r"!\[Two boxes\]\((diagram-[0-9a-f]+\.png)\)", text)
+    assert match, text
+    assert white((pixels(kept / "how-to" / match[1]))[0][0])
+    err = capsys.readouterr().err
+    assert "docs-site: docs/how-to/run.md:5: " in err
+    assert "answered 500: Error 500, trying again in 2 s" in err
+
+
+@pytest.mark.parametrize("status", [429, 502, 503, 504])
+def test_each_transient_status_is_tried_again(
+    repo, monkeypatch, tmp_path, kroki, status, docs_site
+):
+    kroki.first = [status, status]
+    build_with_diagrams(repo, monkeypatch, tmp_path, docs_site, GRAPHVIZ_PAGE)
+    assert len(kroki.requests) == 3
+
+
+def test_a_persistent_kroki_error_fails_the_build_after_the_last_try(
+    repo, monkeypatch, capsys, kroki, waits, docs_site
+):
+    kroki.status = 503
+    kroki.answer = "Service Unavailable"
+    write(repo, "docs/how-to/run.md", GRAPHVIZ_PAGE)
+    fake_zensical(monkeypatch, {"index.html": f"<body>{BANNER}</body>"}, docs_site)
+    assert docs_site.build(None) == 1
+    tries = len(docs_site.KROKI_RETRY_DELAYS) + 1
+    assert len(kroki.requests) == tries
+    assert waits == list(docs_site.KROKI_RETRY_DELAYS)
+    err = capsys.readouterr().err
+    assert "docs-site: docs/how-to/run.md:5: Kroki could not render the graphviz diagram" in err
+    assert f"answered 503: Service Unavailable ({tries} tries)" in err
+    assert not (repo / ".cache" / "kroki").exists() or not any(
+        (repo / ".cache" / "kroki").glob("*.png")
+    )
+
+
+def test_a_diagram_kroki_refuses_after_a_transient_error_fails_at_once(
+    repo, monkeypatch, capsys, kroki, docs_site
+):
+    kroki.first = [500]
+    kroki.status = 400
+    kroki.answer = "Error 400: Syntax error in graph (line: 1)"
+    write(repo, "docs/how-to/run.md", GRAPHVIZ_PAGE)
+    fake_zensical(monkeypatch, {"index.html": f"<body>{BANNER}</body>"}, docs_site)
+    assert docs_site.build(None) == 1
+    assert len(kroki.requests) == 2
+    err = capsys.readouterr().err
+    assert "docs/how-to/run.md:5: Kroki could not render the graphviz diagram" in err
+    assert "answered 400: Error 400: Syntax error in graph (line: 1)\n" in err
+
+
+def test_an_unreachable_kroki_fails_the_build(repo, monkeypatch, capsys, waits, docs_site):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -934,6 +1009,8 @@ def test_an_unreachable_kroki_fails_the_build(repo, monkeypatch, capsys, docs_si
     err = capsys.readouterr().err
     assert "docs-site: docs/how-to/run.md:5: Kroki could not render the graphviz diagram" in err
     assert f"http://127.0.0.1:{port}/graphviz/svg could not be reached" in err
+    assert f"({len(docs_site.KROKI_RETRY_DELAYS) + 1} tries)" in err
+    assert waits == list(docs_site.KROKI_RETRY_DELAYS)
 
 
 def test_bwtidy_kroki_url_picks_the_server(monkeypatch, docs_site):

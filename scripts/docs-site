@@ -75,10 +75,14 @@ names neither an installed font nor a generic family. The PNG is named after a h
 the source and the converter's settings, and kept under that hash in .cache/kroki/ at the repo
 root, so a later build finds it there and makes no request. resvg writes the PNGs into a temp
 directory inside that cache, so each one is renamed into place on the same filesystem and a failed
-conversion leaves nothing. A server that cannot be reached or answers with an error fails the
-build, naming the page, the line and the server's message. Docs without a diagram build without
-any request. `serve` shows a diagram as its code block, as zensical.toml has SuperFences take a
-fence whose info string holds an option it does not know (relaxed_headers).
+conversion leaves nothing. A server that cannot be reached or answers a status of
+KROKI_TRANSIENT (busy, timed out or failed for a moment) gets the request again after each delay
+of KROKI_RETRY_DELAYS, noting each new try on stderr. When every try fails, the build fails,
+naming the page, the line, the server's last message and the number of tries. Another error (such
+as 400 for a syntax error) fails it at once, naming the page, the line and the server's message.
+Docs without a diagram build without any request. `serve` shows a diagram as its code block, as
+zensical.toml has SuperFences take a fence whose info string holds an option it does not know
+(relaxed_headers).
 """
 
 import hashlib
@@ -92,6 +96,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import urllib.error
 import urllib.request
@@ -167,6 +172,11 @@ KROKI_TYPES = (
 KROKI_URL = "BWTIDY_KROKI_URL"
 KROKI_DEFAULT = "https://kroki.io"
 KROKI_TIMEOUT = 60
+## the seconds to wait before each new try after a transient error, so a diagram gets
+## len + 1 tries in all
+KROKI_RETRY_DELAYS = (2, 5, 10)
+## the statuses of a server that is busy or failed for a moment, not of a diagram it refuses
+KROKI_TRANSIENT = frozenset({408, 429, 500, 502, 503, 504})
 ## relative to ROOT, read at build time
 KROKI_CACHE = Path(".cache") / "kroki"
 ## Mermaid writes its labels as HTML in foreignObject elements, which resvg leaves out, unless
@@ -949,9 +959,10 @@ def diagram_key(kind: str, source: str) -> str:
 
 
 class KrokiError(Exception):
-    def __init__(self, message: str, reached: bool) -> None:
+    def __init__(self, message: str, reached: bool, transient: bool) -> None:
         super().__init__(message)
         self.reached = reached
+        self.transient = transient
 
 
 def fetch_svg(kind: str, source: str) -> bytes:
@@ -972,10 +983,34 @@ def fetch_svg(kind: str, source: str) -> bytes:
             return response.read()
     except urllib.error.HTTPError as error:
         message = error.read().decode("utf-8", errors="replace").strip() or str(error.reason)
-        raise KrokiError(f"{url} answered {error.code}: {message}", reached=True) from None
+        transient = error.code in KROKI_TRANSIENT
+        raise KrokiError(
+            f"{url} answered {error.code}: {message}", reached=True, transient=transient
+        ) from None
     except (OSError, http.client.HTTPException) as error:
         reason = error.reason if isinstance(error, urllib.error.URLError) else error
-        raise KrokiError(f"{url} could not be reached: {reason}", reached=False) from None
+        raise KrokiError(
+            f"{url} could not be reached: {reason}", reached=False, transient=True
+        ) from None
+
+
+def fetch_svg_with_retries(kind: str, source: str, place: str) -> bytes:
+    """fetch_svg, tried again after each transient error as KROKI_RETRY_DELAYS says."""
+    for delay in KROKI_RETRY_DELAYS:
+        try:
+            return fetch_svg(kind, source)
+        except KrokiError as error:
+            if not error.transient:
+                raise
+            print(f"docs-site: {place}: {error}, trying again in {delay} s", file=sys.stderr)
+            time.sleep(delay)
+    try:
+        return fetch_svg(kind, source)
+    except KrokiError as error:
+        tries = len(KROKI_RETRY_DELAYS) + 1
+        raise KrokiError(
+            f"{error} ({tries} tries)", reached=error.reached, transient=error.transient
+        ) from None
 
 
 def convert(svgs: dict[str, bytes], cache: Path) -> dict[str, str]:
@@ -1064,7 +1099,7 @@ def render_diagrams(docs: Path) -> list[str]:
     svgs = {}
     for key, (kind, source, place) in wanted.items():
         try:
-            svgs[key] = fetch_svg(kind, source)
+            svgs[key] = fetch_svg_with_retries(kind, source, place)
         except KrokiError as error:
             problems.append(f"{place}: Kroki could not render the {kind} diagram, {error}")
             if not error.reached:
