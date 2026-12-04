@@ -148,7 +148,7 @@ def test_a_kroki_url_of_the_environment_goes_to_the_normal_images_build_only():
         "--build-arg",
         "BWTIDY_KROKI_URL=https://renderer.example",
         "--tag",
-        f"{PROJECT}-base:local",
+        f"{PROJECT}:base",
         str(ROOT),
     ]
     assert [on_top, edge] == demo.build_commands(ROOT, "261126 abc1234", {})[1:]
