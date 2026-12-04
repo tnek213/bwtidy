@@ -842,6 +842,15 @@ does the same in `tools/markdownlint/` for its markdownlint check
 `docker/bitwarden-cli/`, `tools/markdownlint/`) with its `package.json` every
 time.
 
+The demo's project installs bwtidy from `../backend` as an editable package
+(`demo/pyproject.toml`), so the demo tests import the backend source of the
+checkout. A backend edit reaches them on the next run without a new install,
+also when the version stays the same. A plain path dependency would keep its
+first copy of the package until the version changes.
+`tests/repo/test_demo_backend_source.py` checks this with a backend edit
+between two locked syncs. The demo image takes bwtidy from the normal image it
+builds on (`demo/Dockerfile`) and never installs it from `../backend`.
+
 Each dependency is declared with a compatible range in npm's caret sense
 (AGENTS.md, Checks), which `tests/repo/test_dependency_ranges.py` checks for
 `backend/pyproject.toml`. `scripts/update-deps` updates everything within the
