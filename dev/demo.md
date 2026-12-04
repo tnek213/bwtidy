@@ -534,12 +534,17 @@ starts. `demo/edge/15-trusted-proxies.sh` runs before that and writes the
 real-ip config (Behind a reverse proxy). It
 proxies everything to `demo:8000` with the `Host` header the browser sent
 (the cookies, the redirects and MCP's host check go by it), and applies the
-limits above with `limit_req`, keyed by the client's address. `/mcp` is not
-buffered in either direction and may stay open for an hour, as MCP over
-streamable HTTP answers with a stream of events. bwtidy uses no WebSocket.
+limits above with `limit_req`, keyed by the client's address. The answers of
+`/mcp` are not buffered and may stay open for an hour, as MCP over streamable
+HTTP answers with a stream of events. bwtidy uses no WebSocket.
 The edge keeps no access log (`access_log off`): the usage stats count what
 the demo needs to know without an address or a path of anyone's. Its error log
 stays.
+
+A request to `/mcp` is buffered so that the edge reads its whole body before
+the demo answers. Unbuffered, the edge would close a kept-alive connection
+after an answer that came before the body (such as a 401 without a token).
+The client's next request on that connection would then get no answer.
 
 The template and the script are built into the edge's own image
 (`demo/edge/Dockerfile`, from nginx), not mounted from the checkout, so a

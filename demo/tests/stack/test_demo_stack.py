@@ -18,12 +18,14 @@ import http.client
 import json
 import os
 import re
+import socket
 import subprocess
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import BinaryIO
 from urllib.parse import urlsplit
 
 import httpx2 as httpx
@@ -308,6 +310,17 @@ def raw(method: str, path: str, headers: dict[str, str], body: bytes = b"") -> t
         return response.status, response.read().decode()
     finally:
         connection.close()
+
+
+def read_answer(replies: BinaryIO) -> tuple[bytes, dict[str, str]]:
+    """The status line and the headers of one answer on a raw connection, its body skipped."""
+    status = replies.readline()
+    headers = {}
+    while (line := replies.readline()) not in (b"\r\n", b""):
+        name, _, value = line.decode().partition(":")
+        headers[name.strip().lower()] = value.strip()
+    replies.read(int(headers.get("content-length", "0")))
+    return status, headers
 
 
 ## --- the networks
@@ -756,6 +769,31 @@ def test_the_edge_refuses_a_large_body():
     with browser() as client:
         response = client.post("/api/session/heartbeat", content=b"x" * (2 * 1024 * 1024))
     assert response.status_code == 413
+
+
+def test_the_edge_keeps_the_connection_after_an_answer_that_came_before_the_body():
+    address = urlsplit(URL)
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).encode()
+    head = (
+        "POST /mcp HTTP/1.1\r\n"
+        f"Host: {address.netloc}\r\n"
+        "Accept: application/json, text/event-stream\r\n"
+        "Content-Type: application/json\r\n"
+        f"Content-Length: {len(body)}\r\n\r\n"
+    ).encode()
+    with socket.create_connection((address.hostname or "", address.port or 80), 30) as conn:
+        replies = conn.makefile("rb")
+        ## the demo refuses a request without a token by its headers alone: the body comes late
+        conn.sendall(head)
+        time.sleep(0.5)
+        conn.sendall(body)
+        status, headers = read_answer(replies)
+        assert status.startswith(b"HTTP/1.1 401 "), status
+        assert headers.get("connection") == "keep-alive", headers
+        ## the connection the edge kept answers the next request
+        conn.sendall(head + body)
+        status, _ = read_answer(replies)
+        assert status.startswith(b"HTTP/1.1 401 "), status
 
 
 def test_the_edge_limits_mcp_requests_per_address():
