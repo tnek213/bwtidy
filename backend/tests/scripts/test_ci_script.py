@@ -291,19 +291,115 @@ def test_the_deep_tier_prepares_one_pool_and_runs_all_four_suites(ci, monkeypatc
     assert demo.argv[1:] == ["test"]
 
 
-def test_pytest_and_vitest_split_the_cores_unless_the_caller_chooses(ci, monkeypatch):
+BOTH = {"pytest", "frontend"}
+
+
+@pytest.mark.parametrize(
+    ("groups", "busy", "memory", "expected"),
+    [
+        (BOTH, 0, None, (6, 6)),
+        (BOTH, 0, 64_000, (6, 6)),
+        ## another suite keeps half the cores busy
+        (BOTH, 6, None, (3, 3)),
+        ## a full machine still leaves a quarter of the cores to the tests
+        (BOTH, 12, None, (1, 1)),
+        ## half the memory that six workers of each need beside the reserve
+        (BOTH, 0, 1536 + 2304, (3, 3)),
+        (BOTH, 0, 1000, (1, 1)),
+        ({"pytest"}, 0, None, (12, 12)),
+        ({"pytest"}, 0, 1536 + 1024, (4, 12)),
+        ({"pytest"}, 10, None, (3, 3)),
+        ({"frontend"}, 0, None, (12, 12)),
+        ({"frontend"}, 0, 1536 + 1024, (12, 2)),
+        ({"frontend", "repo", "demo"}, 4, 1536 + 2048, (8, 4)),
+    ],
+)
+def test_the_test_groups_fit_the_free_cores_and_memory(ci, groups, busy, memory, expected):
+    assert ci.worker_counts(groups, 12, busy, memory) == ci.Workers(*expected)
+
+
+def test_the_machine_is_read_from_proc(ci, monkeypatch, tmp_path):
+    stat = tmp_path / "stat"
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal:       16000000 kB\nMemAvailable:    3932160 kB\n")
+    samples = iter(["cpu  100 0 100 700 100 0 0 0 0 0\n", "cpu  400 0 200 1000 200 0 0 0 0 0\n"])
+    monkeypatch.setattr(ci, "PROC_STAT", stat)
+    monkeypatch.setattr(ci, "PROC_MEMINFO", meminfo)
+    monkeypatch.setattr(ci, "CPU_SAMPLE_SECONDS", 0)
+    monkeypatch.setattr(ci.time, "sleep", lambda seconds: stat.write_text(next(samples)))
+    stat.write_text(next(samples))
     monkeypatch.setattr(ci.os, "cpu_count", lambda: 12)
+    ## 400 of 800 ticks were busy, so six of twelve cores
+    assert ci.busy_cores(12) == 6
+    assert ci.available_mb() == 3840
+    samples = iter(["cpu  100 0 100 700 100 0 0 0 0 0\n", "cpu  100 0 100 700 100 0 0 0 0 0\n"])
+    stat.write_text(next(samples))
+    assert ci.machine_workers(BOTH) == ci.Workers(3, 3)
+
+
+def test_a_system_without_proc_sizes_for_the_cores_alone(ci, monkeypatch, tmp_path):
+    monkeypatch.setattr(ci, "PROC_STAT", tmp_path / "missing")
+    monkeypatch.setattr(ci, "PROC_MEMINFO", tmp_path / "missing")
+    monkeypatch.setattr(ci.os, "cpu_count", lambda: 8)
+    assert ci.available_mb() is None
+    assert ci.machine_workers(BOTH) == ci.Workers(4, 4)
+
+
+def test_the_test_groups_get_the_counts_unless_the_caller_chooses(ci, monkeypatch):
     monkeypatch.delenv("PYTEST_WORKERS", raising=False)
     monkeypatch.delenv("VITEST_MAX_WORKERS", raising=False)
-    assert ci.pytest_env(True)["PYTEST_XDIST_AUTO_NUM_WORKERS"] == "6"
-    assert ci.pytest_env(False)["PYTEST_XDIST_AUTO_NUM_WORKERS"] == "12"
-    assert ci.vitest_env(True)["VITEST_MAX_WORKERS"] == "6"
-    assert "VITEST_MAX_WORKERS" not in ci.vitest_env(False)
-    monkeypatch.setenv("PYTEST_WORKERS", "3")
+    workers = ci.Workers(3, 2)
+    assert ci.pytest_env(workers)["PYTEST_XDIST_AUTO_NUM_WORKERS"] == "3"
+    assert ci.vitest_env(workers)["VITEST_MAX_WORKERS"] == "2"
+    argv = ci.pytest_check().argv
+    assert argv[argv.index("-n") + 1] == "auto"
+    assert ci.describe_workers(BOTH, workers) == "ci: 3 pytest and 2 vitest workers"
+    assert ci.describe_workers({"frontend"}, workers) == "ci: 2 vitest workers"
+    monkeypatch.setenv("PYTEST_WORKERS", "5")
     monkeypatch.setenv("VITEST_MAX_WORKERS", "4")
     argv = ci.pytest_check().argv
-    assert argv[argv.index("-n") + 1] == "3"
-    assert ci.vitest_env(True)["VITEST_MAX_WORKERS"] == "4"
+    assert argv[argv.index("-n") + 1] == "5"
+    assert ci.vitest_env(workers)["VITEST_MAX_WORKERS"] == "4"
+    assert ci.describe_workers(BOTH, workers) == "ci: 5 pytest and 4 vitest workers"
+
+
+def test_a_check_run_alone_sizes_its_own_workers(ci, monkeypatch):
+    monkeypatch.delenv("VITEST_MAX_WORKERS", raising=False)
+    asked = []
+
+    def measured(groups):
+        asked.append(groups)
+        return ci.Workers(7, 5)
+
+    monkeypatch.setattr(ci, "machine_workers", measured)
+    assert ci.vitest_env(None)["VITEST_MAX_WORKERS"] == "5"
+    assert ci.pytest_env(None)["PYTEST_XDIST_AUTO_NUM_WORKERS"] == "7"
+    assert asked == [{"frontend"}, {"pytest"}]
+
+
+def test_the_groups_print_and_get_the_worker_counts(ci, monkeypatch, capfd):
+    monkeypatch.delenv("PYTEST_WORKERS", raising=False)
+    monkeypatch.delenv("VITEST_MAX_WORKERS", raising=False)
+    asked = []
+
+    def measured(groups):
+        asked.append(groups)
+        return ci.Workers(2, 3)
+
+    monkeypatch.setattr(ci, "machine_workers", measured)
+    show = "import os; print('vitest', os.environ['VITEST_MAX_WORKERS'])"
+    groups = [
+        ("frontend", [ci.Check("show", ci.ROOT, [sys.executable, "-c", show], env=ci.vitest_env)]),
+        ("repo", [ci.Check("one", ci.ROOT, [sys.executable, "-c", "pass"])]),
+    ]
+    assert ci.run_groups(groups, False)
+    out = capfd.readouterr().out
+    assert out.startswith("ci: 3 vitest workers\n")
+    assert "--> show\nvitest 3\n" in out
+    assert asked == [{"frontend", "repo"}]
+    assert ci.run_groups(groups[1:], False)
+    assert "workers" not in capfd.readouterr().out
+    assert asked == [{"frontend", "repo"}]
 
 
 def test_each_groups_output_is_buffered_and_printed_together(ci, capfd):

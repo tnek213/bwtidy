@@ -83,9 +83,22 @@ The path mapping follows the test tree and the ownership of each check.
 An empty diff runs no check and says so. A dev stack test path selects only
 the host checks that cover its file in the quick tier.
 
-Pytest and vitest each get half the available cores while their groups run
-side by side. When either runs alone it can use all available cores. Set
-`PYTEST_WORKERS` or `VITEST_MAX_WORKERS` to choose the worker count yourself.
+`scripts/ci` sizes the workers of pytest and vitest before the fast groups
+start. It counts the cores that other processes leave free in a one second
+sample, but never fewer than a quarter of all cores. Pytest and vitest each get
+half of them while their groups run side by side, and one group alone gets them
+all. A busy machine (such as one running another test suite) thus gets fewer
+workers, which keeps the frontend tests below their timeout.
+
+Memory can shrink the counts further. A vitest worker needs up to 512 MB and a
+pytest worker up to 256 MB, and 1.5 GB stays free for the other groups. When
+the available memory (`MemAvailable`) cannot hold that, both groups get the
+same smaller share of their counts (at least one worker each). A system without
+`/proc` sizes for the cores alone. `scripts/ci` prints the counts it chose
+before the groups (`ci: 6 pytest and 6 vitest workers`).
+
+Set `PYTEST_WORKERS` or `VITEST_MAX_WORKERS` to choose a worker count
+yourself, which `scripts/ci` honors as it is.
 
 The GitHub workflow has one job per group. On a pull request each job compares
 the changed paths and passes immediately when its area is unchanged. Every job
@@ -255,9 +268,9 @@ installs before `scripts/ci`. Releasing names the packages of other systems.
 
 `scripts/ci` runs the backend tests of `tests/unit`, `tests/scripts` and
 `tests/repo` in parallel with pytest-xdist (`-n WORKERS --dist worksteal`).
-The test groups split the available cores as [The check tiers](#the-check-tiers)
-describes. A `PYTEST_WORKERS` you set yourself wins
-(`PYTEST_WORKERS=4 scripts/ci`). A plain `uv run --locked pytest tests/unit`
+The test groups share the free cores and memory as
+[The check tiers](#the-check-tiers) describes. A `PYTEST_WORKERS` you set
+yourself wins (`PYTEST_WORKERS=4 scripts/ci`). A plain `uv run --locked pytest tests/unit`
 runs one test at a time. With xdist a test must not share a fixed port, file,
 environment variable or global with another test, use `tmp_path` and
 `monkeypatch`. To run one file without xdist when its output or a debugger
@@ -298,9 +311,10 @@ moves the clock with `advanceClock` or `waitForPolls` from
 `src/test-utils.tsx` instead of waiting in real time. Both move it outside
 `act` and settle in `act` after, because AG Grid waits for each header it
 mounts on zero delay timeouts. Inside `act` that wait spins on the fake clock
-for a second of real time. `scripts/ci` gives vitest half the available cores so
-pytest can use the other half beside it. A `VITEST_MAX_WORKERS` you set
-yourself wins.
+for a second of real time. `scripts/ci` sizes the vitest workers
+for the free cores and memory beside pytest
+([The check tiers](#the-check-tiers)). A `VITEST_MAX_WORKERS` you set yourself
+wins.
 
 ## Vault values in a failure
 
