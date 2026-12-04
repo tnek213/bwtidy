@@ -42,13 +42,25 @@ spec changes.
 
 ## Checks
 
-`scripts/ci` runs everything fast: markdownlint, ruff lint, ruff format check,
-ty, import-linter (`uv run --locked lint-imports`, the backend's layers),
-pytest, oxlint, dependency-cruiser (`npm run lint:deps`), knip
-(`npm run lint:exports`), tsc + vite build, vitest. It must pass before every
-commit. `.github/workflows/ci.yml` runs it on GitHub for every push to main and
-every pull request. `scripts/ci --fix` lets markdownlint and ruff fix what they
-can. `scripts/ci --quick` leaves out pytest and vitest.
+`scripts/ci --tier normal` runs every fast check and the integration and e2e
+files that cover the change. It must pass before every commit. Its five fast
+groups run side by side:
+
+- Repo and docs
+- Backend lint and types
+- Backend pytest
+- Demo
+- Frontend
+
+`scripts/ci` defaults to the normal tier. `scripts/ci --tier quick` checks only
+what the change from `origin/main` touches. Backend pytest is scoped to the
+mirrored test directories. `scripts/ci --tier deep` runs the full integration
+and e2e suites plus the docs screenshots and the demo stack test. The
+workflow `.github/workflows/ci.yml` runs the fast groups for every push to
+main and every pull request. `scripts/ci --fix` lets markdownlint and ruff
+fix what they can.
+[Testing](dev/testing.md#the-check-tiers) has the path mapping and group
+details.
 
 Dependencies change only through the lock files: `uv add` or `uv lock` in
 `backend/` or `demo/` (the demo's own project), `npm install` in `frontend/`,
@@ -93,16 +105,15 @@ user sees is described in the user docs alone, and the spec links there.
 A change that alters what a docs test in `backend/tests/e2e/docs` shows
 reruns those tests (`scripts/docs-shots -k NAME`) and commits the changed
 images in `docs/images` in the same commit. The pre-push hook
-(`scripts/install-hooks` installs it, once per clone) makes sure of it: it
-runs `scripts/ci` on what is pushed (`scripts/ci --quick` for a branch other
-than main, the pull request's CI runs the rest), and for a push that touches
-`frontend/src/` or `backend/tests/e2e/docs/` it takes every screenshot again,
-commits the changed images as "Take the docs screenshots again" and stops the
-push, which then goes through when pushed again (dev/testing.md, "The
-pre-push hook"). A new or renamed image keeps
-`scripts/docs-lint` passing: every image is linked from some markdown file
-and every image link points to a file. Every picture has a non-empty alt text that
-says what it shows.
+(`scripts/install-hooks` installs it once per clone) runs the quick tier on
+branch pushes. It runs the normal tier for pushes to main or a tag. A push
+that touches `frontend/src/` or `backend/tests/e2e/docs/` also takes every
+screenshot again. When the images change the hook commits them as "Take the
+docs screenshots again" and stops the push. Push again to send that commit
+([The pre-push hook](dev/testing.md#the-pre-push-hook)). A new or renamed image
+keeps `scripts/docs-lint` passing. Link every image from a Markdown file and
+check that every image link points to a file. Give every picture non-empty
+alt text that says what it shows.
 
 A change to an MCP tool (its name, annotations, parameters or description)
 reruns `scripts/mcp-reference` and commits the `docs/reference/mcp-tools.md`
@@ -118,9 +129,9 @@ of the scripts are under `tests/scripts`, the checks on the repo under
 
 While you change code, run only the test that fails (a file path, -k NAME,
 -x, or --lf for the last failures). Run the whole suite once at the end, not
-after every change. Both suites run their whole run on three dev stacks of the
-worktree at once (`--stacks N` sets the number, a test path or `-k` runs on
-one stack) and take about 20 minutes (e2e) and 15 minutes (integration).
+after every change. Both full suites run on up to three dev stacks of the
+worktree. Set the number with `--stacks N`. A test path or `-k` runs on
+one stack by default.
 `scripts/dev-vault down` stops every stack of the worktree (see dev/dev-vault.md,
 "Several stacks").
 

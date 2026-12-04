@@ -96,9 +96,10 @@ def up(stack: Stack) -> int:
     return 0
 
 
-def down_stack(stack: Stack) -> None:
+def down_stack(stack: Stack, remove_image: bool = True) -> None:
     if stack.env_file.exists():
-        compose.run(compose.compose(stack, "down", "-v", "--rmi", "local"))
+        remove = ["--rmi", "local"] if remove_image else []
+        compose.run(compose.compose(stack, "down", "-v", *remove))
         stack.env_file.unlink()
     else:
         print(f"dev-vault: no {stack.env_file.name}, nothing to stop")
@@ -129,7 +130,7 @@ def reset(root: Path, picked: int | None) -> int:
         stacks.run_stacks([["reset"]], [1, *others])
         return 0
     stack = Stack(picked or 1, root)
-    down_stack(stack)
+    down_stack(stack, remove_image=False)
     up(stack)
     return setup(stack)
 

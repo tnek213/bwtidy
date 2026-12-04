@@ -24,17 +24,17 @@ The other pages of this guide:
 ```sh
 uv sync --locked --project backend   # backend venv with dev tools
 npm ci --prefix frontend             # frontend dependencies
-scripts/ci                           # all fast checks, reinstalls the frontend when its lock changed
+scripts/ci                           # fast checks and dev tests that cover the change
 scripts/ci --fix                     # let markdownlint and ruff fix what they can, then check
-scripts/ci --quick                   # everything except pytest and npm test
+scripts/ci --tier quick              # only the checks the change touches
+scripts/ci --tier deep               # fast checks, all dev suites and the demo stack test
 scripts/install-hooks                # once: test every push, take the docs screenshots of a UI change
 ```
 
-`scripts/install-hooks` installs the pre-push hook: before every push it runs
-`scripts/ci` on what you push to main (`scripts/ci --quick` for any other branch,
-the pull request's CI runs the rest) and, when the push changes the UI, takes the
-docs screenshots again and commits those that changed (see
-[The pre-push hook](testing.md#the-pre-push-hook)).
+`scripts/install-hooks` installs the pre-push hook. A push to main or a tag
+runs the normal check tier. Any other branch runs the quick tier. When the push
+changes the UI it takes the docs screenshots again and commits those that
+changed ([The pre-push hook](testing.md#the-pre-push-hook)).
 
 Never start the backend on the host (`uv run bwtidy` would run the host's
 `bw` with the host's Bitwarden CLI state). Run it in the dev stack instead:
@@ -62,7 +62,7 @@ Every script prints its usage with `--help`.
 
 | Script                  | What it does                                                                                                                                         |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/ci`            | every fast check: lint, format, types, imports, unit tests, docs, build ([Testing](testing.md))                                                      |
+| `scripts/ci`            | fast checks and the integration and e2e files that cover the change ([Testing](testing.md))                                                          |
 | `scripts/dev-vault`     | the worktree's dev stacks: `up`, `setup`, `seed`, `exec`, `reset`, `down` ([The dev vault](dev-vault.md#commands))                                   |
 | `scripts/dev-app`       | starts the stack and the gateway, opens bwtidy at the account form                                                                                   |
 | `scripts/manual`        | tests main by hand: updates it, resets the vault, runs `scripts/dev-app` ([The dev vault](dev-vault.md#testing-by-hand))                             |

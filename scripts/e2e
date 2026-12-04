@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """e2e: run backend/tests/e2e, Playwright on the host against the app in this worktree's dev stack.
 
-  scripts/e2e [--no-reset] [--stacks N] [PYTEST ARGS]
+  scripts/e2e [--no-reset | --prepared] [--stacks N] [PYTEST ARGS]
   scripts/e2e -h | --help   print this and start nothing
 
 A test path (tests/... or backend/tests/..., a file, a directory or a node id) runs only those
@@ -14,7 +14,8 @@ every file runs in its order on one stack. A test path or -k runs on one stack (
 
 Runs scripts/dev-vault reset of each stack first, so every run starts from the seeded vault
 (the tests write to it) and without any bwtidy account. --no-reset only runs up, and setup
-when the stack was not up. Then starts a gateway as root in each stack's app container (it
+when the stack was not up. --prepared uses an already running stack the caller reset. Then
+starts a gateway as root in each stack's app container (it
 starts one worker per account, each as its own uid), its output appended to the stack's
 backend.log (.dev-vault/ for stack 1, .dev-vault-K/ for stack K), runs pytest on the host with
 BWTIDY_E2E_URL (one stack) or BWTIDY_E2E_URLS (several, conftest.py gives each xdist worker
@@ -43,7 +44,7 @@ URL_VAR = "BWTIDY_E2E_URL"
 PYTEST = ["uv", "run", "--locked", "--quiet", "pytest", "--tb=short", "-rxX"]
 SUITE = "tests/e2e"
 ## the script's options without a value, --stacks takes one
-OPTIONS = ["--no-reset"]
+OPTIONS = ["--no-reset", "--prepared"]
 
 
 def log_path(stack: int) -> Path:
@@ -143,14 +144,20 @@ def main(args: list[str]) -> int:
         print(__doc__)
         return 0
     options, _ = suites.split_options(args, OPTIONS)
-    reset = "--no-reset" not in options
+    if "--prepared" in options and "--no-reset" in options:
+        raise SystemExit("e2e: use either --prepared or --no-reset")
     pytest = pytest_args(args)
     count = stack_count(options.get("--stacks"), pytest)
     numbers = stacks_for(count)
     started = time.monotonic()
     if count > 1:
         print(f"e2e: running on {count} stacks", flush=True)
-    prepare(reset, numbers)
+    if "--prepared" in options:
+        for stack in numbers:
+            if not stacks.stack_up(stack):
+                raise SystemExit(f"e2e: prepared stack {stack} is down")
+    else:
+        prepare("--no-reset" not in options, numbers)
     urls = [f"http://127.0.0.1:{stacks.app_port(stack, 'e2e')}" for stack in numbers]
     for url in urls:
         if health.healthy(url):

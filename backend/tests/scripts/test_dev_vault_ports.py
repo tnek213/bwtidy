@@ -175,6 +175,8 @@ def test_reset_with_a_stack_resets_only_that_one(worktree, tmp_path, monkeypatch
     monkeypatch.setattr(dev_vault, "setup", lambda stack: steps.append(("setup", stack)) or 0)
     assert dev_vault.reset(tmp_path, 2) == 0
     assert env_files_of(worktree) == [".dev-vault-2.env"]
+    assert worktree[0][-2:] == ["down", "-v"]
+    assert "--rmi" not in worktree[0]
     assert steps == [("up", Stack(2, tmp_path)), ("setup", Stack(2, tmp_path))]
 
 

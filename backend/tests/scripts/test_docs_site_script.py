@@ -198,6 +198,34 @@ def test_without_a_commit_the_restore_page_names_the_version_alone(repo, monkeyp
     assert "Written for bwtidy 0.1.0-alpha.1. The project" in seen["restore.md"]
 
 
+def test_stamp_adds_the_commit_without_rebuilding_the_site(repo, tmp_path, docs_site):
+    site = tmp_path / "site"
+    write(
+        site,
+        "index.html",
+        '<a href="?version=0.1.0-alpha.1">Improve</a>',
+    )
+    write(
+        site,
+        "restore/index.html",
+        '<p>Written for bwtidy 0.1.0-alpha.1.</p><a href="?version=0.1.0-alpha.1">Improve</a>',
+    )
+    assert docs_site.main(["stamp", str(site)]) == 0
+    query = "version=0.1.0-alpha.1%20%28261111%207db8830%29"
+    assert query in (site / "index.html").read_text()
+    restore = (site / "restore" / "index.html").read_text()
+    assert "Written for bwtidy 0.1.0-alpha.1 (261111 7db8830)." in restore
+    assert query in restore
+
+
+def test_stamp_refuses_a_site_without_the_expected_version(repo, tmp_path, capsys, docs_site):
+    site = tmp_path / "site"
+    write(site, "index.html", "no version here")
+    assert docs_site.main(["stamp", str(site)]) == 1
+    assert "does not have the commit-free restore text" in capsys.readouterr().err
+    assert (site / "index.html").read_text() == "no version here"
+
+
 def built_extra(monkeypatch, docs_site) -> dict:
     """The table extra of the config that build hands Zensical."""
     seen = fake_zensical(monkeypatch, {"index.html": f"<body>{BANNER}</body>"}, docs_site)
@@ -789,9 +817,14 @@ def test_a_diagram_whose_text_no_font_draws_fails_the_build(
 
 
 @pytest.mark.parametrize(
-    ("workflow", "build"), [("ci.yml", "scripts/ci"), ("docs.yml", "scripts/docs-site build")]
+    ("workflow", "build"),
+    [
+        ("ci.yml", "scripts/ci --group repo"),
+        ("ci.yml", "scripts/ci --group pytest"),
+        ("docs.yml", "scripts/docs-site build"),
+    ],
 )
-def test_a_workflow_that_builds_docs_installs_the_font_of_the_image_first(workflow, build):
+def test_a_workflow_that_renders_diagrams_installs_the_font_of_the_image_first(workflow, build):
     """A GitHub runner has no font resvg finds, so without it the build fails on a diagram."""
     dockerfile = (REAL_ROOT / "Dockerfile").read_text()
     [package] = re.findall(r"--no-install-recommends (fonts-\S+)", dockerfile)

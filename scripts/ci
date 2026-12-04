@@ -1,62 +1,58 @@
 #!/usr/bin/env python3
-"""ci: lint, format check, type check, then test, backend first. Stops at the first failure.
+"""ci: the repo, backend, demo and frontend checks in quick, normal and deep tiers.
 
-  scripts/ci                    check everything
-  scripts/ci --fix              let markdownlint and ruff fix what they can first, then check
-  scripts/ci --quick            check everything except the test suites (pytest, npm test)
-  scripts/ci --quick --fix      both
+  scripts/ci                              run the normal tier (fast checks and relevant dev tests)
+  scripts/ci --tier quick                 check only what the change from origin/main touches
+  scripts/ci --tier deep                  fast checks, all dev suites and the demo stack test
+  scripts/ci --fix                        let markdownlint and ruff fix what they can first
+  scripts/ci --group backend              run one normal tier group
+  scripts/ci --changed-groups [REF]       list groups touched since the merge base with REF
 
-First it checks that frontend/package.json has the version of backend/pyproject.toml (Python's
-0.1.0a1 is 0.1.0-alpha.1 as semver.org spells it, b is beta, rc is rc), the only version that is
-written by hand, as do the copies in the lock files (the package bwtidy in backend/uv.lock, the
-version and packages[""].version of frontend/package-lock.json), that docs/releases.md (the
-release notes) has an entry for the version and follows the format of dev/release.md (The release
-notes, its dates compared with the tags v*), that each npm lock file
-(frontend/, docker/bitwarden-cli/, tools/markdownlint/) lists what its package.json asks for, and
-that frontend/src/about/thirdParty.json lists the packages of the lock files (scripts/third-party),
-then that every Markdown file of the repo follows the rules of .markdownlint-cli2.jsonc
-(markdownlint-cli2 from tools/markdownlint, which it installs with npm ci when it is not, see
-devlib/markdownlint.py), then the docs (scripts/docs-lint): every image a markdown file links
-exists and every image in docs/images is linked, every link between pages resolves (a #anchor
-too), and the prose has no semicolon, em dash or ` -- ` (AGENTS.md), then that
-docs/reference/mcp-tools.md is what
-scripts/mcp-reference writes from the MCP server's tools, then a strict build of the documentation
-site (scripts/docs-site build: every page is in the nav, every nav entry, page link and anchor
-resolves in the site). bwtidy follows Semantic Versioning 2.0.0 (https://semver.org).
-Backend (backend/, via uv): ruff lint, ruff format, ty, lint-imports (the import contracts of
-[tool.importlinter] in backend/pyproject.toml), pytest (tests/unit, tests/scripts and tests/repo,
-not tests/integration, that is scripts/integration, nor tests/e2e, that is scripts/e2e).
-Demo (demo/, via uv, its own pyproject.toml and uv.lock, dev/demo.md): ruff lint, ruff format, ty,
-pytest (demo/tests).
-Frontend (frontend/, via npm): oxlint, dependency-cruiser (what imports what, cycles), knip (unused
-files, exports and types), tsc + vite build, vitest.
-Only markdownlint and ruff can fix anything: --fix runs markdownlint-cli2 --fix before the first
-check and ruff before the first backend check. The rest needs a human (or an agent), such as a
-line of Markdown text too long for markdownlint, which wraps nothing.
+The normal tier checks the version and its copies, the lock files, the third-party list, Markdown,
+the docs and their links, the generated MCP reference and the docs site. It checks backend lint,
+format, types and import contracts, and runs its unit, script and repo tests. It checks demo lint,
+format, types and tests, and frontend lint, dependencies, exports, build and tests. It also runs
+integration and e2e files that cover the change. The deep tier runs the full integration, e2e,
+docs screenshot and demo stack suites.
 
---quick skips pytest, demo pytest and npm test, the test suites and the heaviest steps (a Check has
-quick=False). The pre-push hook uses it for a push to a branch other than main. The CI workflow
-always runs the full checks, so a branch is fully tested before it lands.
+The quick tier compares the working tree with the merge base of HEAD and origin/main. A changed
+area selects its group. Backend source also selects the unit test directory that mirrors its
+package. A shared or unknown path selects every fast check. An empty change runs nothing.
 
-pytest runs in parallel (pytest-xdist, --dist worksteal) with one worker per core, half the
-cores when the machine is already busy. PYTEST_WORKERS set by the caller wins. Every test runs,
-never only those testmon picks.
+The five fast groups run side by side. Their output is buffered per group and printed when
+the group ends. A failure stops the other groups. Pytest and vitest split the cores when both
+run unless PYTEST_WORKERS or VITEST_MAX_WORKERS says otherwise. Dependencies are installed first.
+
+Only markdownlint and ruff can fix anything. The rest needs a human or an agent, such as a line of
+Markdown text too long for markdownlint, which wraps nothing.
 """
 
+import multiprocessing
 import os
+import shutil
+import signal
 import subprocess
 import sys
-from collections.abc import Callable
+import tempfile
+import time
+import traceback
+from collections.abc import Callable, Iterable
+from contextlib import suppress
+from multiprocessing.connection import wait
 from pathlib import Path
 from typing import NamedTuple
 
-from devlib import locks, markdownlint, versions
+from devlib import locks, markdownlint, stacks, suite_scope, versions
+from devlib.git import merge_base
 from devlib.paths import ROOT, SCRIPTS
 
 BACKEND = ROOT / "backend"
 DEMO = ROOT / "demo"
 FRONTEND = ROOT / "frontend"
 FRONTEND_DIR = Path("frontend")
+GROUP_NAMES = ("repo", "backend", "pytest", "demo", "frontend")
+TEST_PATHS = ("tests/unit", "tests/scripts", "tests/repo")
+USAGE = "usage: ci [--fix] [--tier quick|normal|deep] [--group GROUP], or ci --changed-groups [REF]"
 
 ## scripts carry no .py, so ruff and ty skip them unless they are named outright
 SCRIPT_FILES = [str(p) for p in sorted(SCRIPTS.iterdir()) if p.is_file()]
@@ -69,18 +65,25 @@ Inline = Callable[[], str | None]
 class Check(NamedTuple):
     """One step of ci: what it prints, where it runs, what it runs and its environment.
 
-    env is called when the step starts, None keeps ci's own. hint follows the label after FAILED,
-    fixable adds that scripts/ci --fix may help (unless it ran with --fix).
+    env gets whether the test groups are sharing cores. None keeps ci's own environment.
+    hint follows the label after FAILED.
+    fixable adds that scripts/ci --fix may help unless it ran with --fix. group is the independent
+    group whose checks run one after another beside the other groups.
     """
 
     label: str
     cwd: Path
     argv: list[str] | Inline
-    env: Callable[[], dict[str, str]] | None = None
+    env: Callable[[bool], dict[str, str]] | None = None
     hint: str = ""
     fixable: bool = False
-    ## False for a step that scripts/ci --quick skips
-    quick: bool = True
+    group: str = "repo"
+
+
+class Options(NamedTuple):
+    fix: bool
+    tier: str
+    group: str | None
 
 
 def uv(*cmd: str) -> list[str]:
@@ -91,38 +94,34 @@ def npm(script: str) -> list[str]:
     return ["npm", "run", "--silent", script]
 
 
-def busy(cores: int) -> bool:
-    return os.getloadavg()[0] > cores / 2
-
-
-def pytest_workers() -> str:
-    """The number of pytest-xdist workers: all cores, half of them when the machine is busy.
-
-    PYTEST_WORKERS set by the caller wins.
-    """
-    if "PYTEST_WORKERS" in os.environ:
-        return os.environ["PYTEST_WORKERS"]
+def worker_count(split: bool) -> int:
     cores = os.cpu_count() or 1
-    return str(max(1, cores // 2) if busy(cores) else cores)
+    return max(1, cores // 2) if split else cores
 
 
-def vitest_env() -> dict[str, str]:
-    """Environment for vitest: half the cores as workers when the machine is already busy.
+def pytest_env(split: bool) -> dict[str, str]:
+    return {**os.environ, "PYTEST_XDIST_AUTO_NUM_WORKERS": str(worker_count(split))}
 
-    Vitest takes all cores but one by default. Two runs side by side then oversubscribe the CPU
-    and the memory and tests time out, while fewer workers per run are as fast in total.
-    VITEST_MAX_WORKERS set by the caller wins.
-    """
+
+def vitest_env(split: bool) -> dict[str, str]:
     env = dict(os.environ)
-    cores = os.cpu_count() or 1
-    if "VITEST_MAX_WORKERS" not in env and busy(cores):
-        env["VITEST_MAX_WORKERS"] = str(max(1, cores // 2))
+    if split:
+        env.setdefault("VITEST_MAX_WORKERS", str(worker_count(split)))
     return env
 
 
-## in their order, ci stops at the first that fails. The steps in backend/ and frontend/ need
-## their dependencies, ci installs them (and with --fix runs FIXES) before the first of them.
-## With --fix MARKDOWN_FIX runs before the first check, as markdownlint is one of the first.
+def pytest_check(paths: Iterable[str] = TEST_PATHS) -> Check:
+    return Check(
+        "pytest",
+        BACKEND,
+        uv("pytest", *paths, "-n", os.environ.get("PYTEST_WORKERS", "auto"), "--dist", "worksteal"),
+        env=pytest_env,
+        group="pytest",
+    )
+
+
+## The repo group holds the repo and docs checks. Backend lint and types are independent of its
+## pytest group. Demo and frontend are independent of both. ensure_deps runs before any of them.
 CHECKS = [
     Check("versions", ROOT, versions.version_mismatch),
     Check("lock files", ROOT, locks.lock_mismatch),
@@ -143,103 +142,424 @@ CHECKS = [
     Check(
         "docs-site", ROOT, [str(SCRIPTS / "docs-site"), "build"], hint="(scripts/docs-site build)"
     ),
-    Check("ruff check", BACKEND, uv("ruff", "check", ".", *SCRIPTS_CHECKED), fixable=True),
     Check(
-        "ruff format", BACKEND, uv("ruff", "format", "--check", ".", *SCRIPTS_CHECKED), fixable=True
+        "ruff check",
+        BACKEND,
+        uv("ruff", "check", ".", *SCRIPTS_CHECKED),
+        fixable=True,
+        group="backend",
     ),
     Check(
-        "ty check", BACKEND, uv("ty", "check", ".", str(SCRIPTS / "third-party"), *PACKAGE_FILES)
+        "ruff format",
+        BACKEND,
+        uv("ruff", "format", "--check", ".", *SCRIPTS_CHECKED),
+        fixable=True,
+        group="backend",
+    ),
+    Check(
+        "ty check",
+        BACKEND,
+        uv("ty", "check", ".", str(SCRIPTS / "third-party"), *PACKAGE_FILES),
+        group="backend",
     ),
     ## its cache keeps a module whose file went back to an older mtime, and a full run is as fast
-    Check("lint-imports", BACKEND, uv("lint-imports", "--no-cache")),
+    Check("lint-imports", BACKEND, uv("lint-imports", "--no-cache"), group="backend"),
+    pytest_check(),
+    Check("demo ruff check", DEMO, uv("ruff", "check", "."), fixable=True, group="demo"),
     Check(
-        "pytest",
-        BACKEND,
-        uv(
-            "pytest",
-            "tests/unit",
-            "tests/scripts",
-            "tests/repo",
-            "-n",
-            pytest_workers(),
-            "--dist",
-            "worksteal",
-        ),
-        quick=False,
+        "demo ruff format", DEMO, uv("ruff", "format", "--check", "."), fixable=True, group="demo"
     ),
-    Check("demo ruff check", DEMO, uv("ruff", "check", "."), fixable=True),
-    Check("demo ruff format", DEMO, uv("ruff", "format", "--check", "."), fixable=True),
-    Check("demo ty check", DEMO, uv("ty", "check", ".")),
-    Check("demo pytest", DEMO, uv("pytest"), quick=False),
-    Check("npm lint", FRONTEND, npm("lint")),
-    Check("npm lint:deps", FRONTEND, npm("lint:deps")),
-    Check("npm lint:exports", FRONTEND, npm("lint:exports")),
-    Check("npm build", FRONTEND, npm("build")),
-    Check("npm test", FRONTEND, npm("test"), env=vitest_env, quick=False),
+    Check("demo ty check", DEMO, uv("ty", "check", "."), group="demo"),
+    Check("demo pytest", DEMO, uv("pytest"), group="demo"),
+    Check("npm lint", FRONTEND, npm("lint"), group="frontend"),
+    Check("npm lint:deps", FRONTEND, npm("lint:deps"), group="frontend"),
+    Check("npm lint:exports", FRONTEND, npm("lint:exports"), group="frontend"),
+    Check("npm build", FRONTEND, npm("build"), group="frontend"),
+    Check("npm test", FRONTEND, npm("test"), env=vitest_env, group="frontend"),
 ]
+
+DEMO_STACK_CHECK = Check(
+    "demo-stack", ROOT, [str(SCRIPTS / "demo-stack"), "test"], group="demo-stack"
+)
 
 MARKDOWN_FIX = Check("markdownlint --fix", ROOT, markdownlint.fix)
 
 FIXES = [
-    Check("ruff check", BACKEND, uv("ruff", "check", "--fix", ".", *SCRIPTS_CHECKED)),
-    Check("ruff format", BACKEND, uv("ruff", "format", ".", *SCRIPTS_CHECKED)),
-    Check("demo ruff check", DEMO, uv("ruff", "check", "--fix", ".")),
-    Check("demo ruff format", DEMO, uv("ruff", "format", ".")),
+    Check(
+        "ruff check",
+        BACKEND,
+        uv("ruff", "check", "--fix", ".", *SCRIPTS_CHECKED),
+        group="backend",
+    ),
+    Check("ruff format", BACKEND, uv("ruff", "format", ".", *SCRIPTS_CHECKED), group="backend"),
+    Check("demo ruff check", DEMO, uv("ruff", "check", "--fix", "."), group="demo"),
+    Check("demo ruff format", DEMO, uv("ruff", "format", "."), group="demo"),
 ]
 
 
-def run(check: Check, fix: bool) -> str | None:
+def run(check: Check, fix: bool, split: bool = False) -> str | None:
     """Run the check: None when it passes, else the line after FAILED."""
     print(f"--> {check.label}", flush=True)
     if callable(check.argv):
         why = check.argv()
         return None if why is None else f"{check.label}: {why}"
-    env = check.env() if check.env else None
+    env = check.env(split) if check.env else None
     if subprocess.run(check.argv, cwd=check.cwd, env=env).returncode == 0:
         return None
     hint = "(try scripts/ci --fix)" if check.fixable and not fix else check.hint
     return f"{check.label} {hint}".rstrip()
 
 
-def ensure_deps() -> None:
+def run_checks(checks: Iterable[Check], fix: bool, split: bool = False) -> bool:
+    for check in checks:
+        failure = run(check, fix, split)
+        if failure is not None:
+            print(f"FAILED: {failure}", file=sys.stderr, flush=True)
+            return False
+    return True
+
+
+def ensure_deps(checks: list[Check]) -> None:
+    groups = {check.group for check in checks}
+    if any(check.label == "markdownlint" for check in checks):
+        markdownlint.install()
     ## a fresh worktree has neither .venv nor node_modules
-    for project in (BACKEND, DEMO):
+    projects = []
+    if groups & {"repo", "backend", "pytest"}:
+        projects.append(BACKEND)
+    if "demo" in groups:
+        projects.append(DEMO)
+    for project in projects:
         subprocess.run(["uv", "sync", "--locked", "--quiet"], cwd=project, check=True)
-    if locks.npm_install_needed(FRONTEND_DIR):
+    if "frontend" in groups and locks.npm_install_needed(FRONTEND_DIR):
         if (FRONTEND / "node_modules").exists():
             print("ci: frontend/package-lock.json changed, running npm ci", flush=True)
         subprocess.run(["npm", "ci", "--no-fund", "--no-audit"], cwd=FRONTEND, check=True)
         locks.write_npm_stamp(FRONTEND_DIR)
 
 
-def quick_checks(quick: bool) -> list[Check]:
-    """The checks to run: all of them, or without the test suites when quick."""
-    return [check for check in CHECKS if check.quick or not quick]
+def changed_files(ref: str = "origin/main") -> list[str] | None:
+    """Changed and untracked paths since the merge base, None without that base."""
+    base = merge_base("HEAD", ref, ROOT)
+    if base is None:
+        return None
+    diff = subprocess.check_output(
+        ["git", "diff", "--no-renames", "--name-only", "-z", base, "--"], cwd=ROOT
+    )
+    untracked = subprocess.check_output(
+        ["git", "ls-files", "--others", "--exclude-standard", "-z"], cwd=ROOT
+    )
+    return sorted(set(os.fsdecode(diff + untracked).split("\0")) - {""})
+
+
+def backend_test_paths(path: str) -> set[str]:
+    """The normal tier tests that mirror a backend path, empty for dev stack tests only."""
+    relative = path.removeprefix("backend/")
+    if relative.startswith("src/bwtidy/"):
+        source = relative.removeprefix("src/bwtidy/")
+        parts = source.split("/")
+        if parts == ["__init__.py"]:
+            return set(TEST_PATHS)
+        if len(parts) == 1:
+            candidate = f"tests/unit/test_{Path(parts[0]).stem}.py"
+            return {candidate} if (BACKEND / candidate).is_file() else {"tests/unit"}
+        package = parts[0]
+        mirrored = Path("tests/unit") / package
+        return {str(mirrored)} if (BACKEND / mirrored).is_dir() else set(TEST_PATHS)
+    if relative.startswith("tests/unit/"):
+        rest = relative.removeprefix("tests/unit/")
+        package, _, _ = rest.partition("/")
+        candidate = Path("tests/unit") / package
+        if (BACKEND / candidate).is_dir() or (
+            package.startswith("test_") and (BACKEND / candidate).is_file()
+        ):
+            return {str(candidate)}
+        return {"tests/unit"}
+    if relative.startswith(("tests/scripts/", "tests/repo/")):
+        return {"/".join(relative.split("/")[:2])}
+    if relative.startswith(("tests/integration/", "tests/e2e/")):
+        return set()
+    return set(TEST_PATHS)
+
+
+def ordered_test_paths(paths: set[str]) -> list[str]:
+    return [path for path in TEST_PATHS if path in paths] + sorted(
+        path for path in paths - set(TEST_PATHS) if str(Path(path).parent) not in paths
+    )
+
+
+def scoped_checks(paths: list[str]) -> list[Check]:
+    """The normal tier checks touched by paths, with backend pytest scoped to its mirror."""
+    if not paths:
+        return []
+    groups: set[str] = set()
+    labels: set[str] = set()
+    test_paths: set[str] = set()
+    for path in paths:
+        shared = path == "scripts/ci" or path.startswith(("scripts/devlib/", ".github/workflows/"))
+        root_file = "/" not in path and path != "zensical.toml"
+        known = path.startswith(("frontend/", "demo/", "docs/", "backend/", "overrides/"))
+        known = known or path in {"zensical.toml", "scripts/docs-site"}
+        if shared or root_file or not known:
+            return list(CHECKS)
+        if path.startswith("frontend/"):
+            groups.add("frontend")
+        if path.startswith("demo/"):
+            groups.add("demo")
+        if path.startswith(("docs/", "overrides/")) or path in {
+            "zensical.toml",
+            "scripts/docs-site",
+        }:
+            labels.update({"docs-lint", "docs-site"})
+        if path.endswith(".md"):
+            labels.add("markdownlint")
+        if path == "docs/releases.md":
+            labels.add("versions")
+        if path.startswith("backend/"):
+            groups.add("backend")
+            test_paths.update(backend_test_paths(path))
+        if path.startswith("backend/src/bwtidy/mcp/"):
+            labels.add("mcp-reference")
+        if Path(path).name in {"pyproject.toml", "uv.lock", "package.json", "package-lock.json"}:
+            labels.update({"versions", "lock files"})
+        if Path(path).name in {"uv.lock", "package-lock.json"}:
+            labels.add("third-party")
+    selected = []
+    for check in CHECKS:
+        if check.label == "pytest":
+            if test_paths:
+                selected.append(pytest_check(ordered_test_paths(test_paths)))
+        elif check.group in groups or check.label in labels:
+            selected.append(check)
+    return selected
+
+
+def stack_check(suite: str, args: list[str], stack: int = 1) -> Check:
+    return Check(
+        suite,
+        ROOT,
+        [str(SCRIPTS / suite), *args],
+        env=lambda split: stacks.stack_env(stack),
+        group=suite,
+    )
+
+
+def integration_checks(paths: list[str], count: int, stack: int) -> list[Check]:
+    checks = [stack_check("integration", ["--stacks", str(count), *paths], stack)]
+    gateway = "tests/integration/test_gateway.py"
+    if count == 1 and gateway in paths:
+        checks.append(stack_check("integration", ["--root", gateway], stack))
+    return checks
+
+
+def reset_check(*numbers: int) -> Check:
+    def reset() -> None:
+        stacks.run_stacks([["reset"]], list(numbers))
+
+    return Check("dev-vault reset", ROOT, reset)
+
+
+def dev_phases(
+    selection: suite_scope.Selection, screenshots: bool, available: int
+) -> list[list[tuple[str, list[Check]]]]:
+    """Prepare a stack pool, then run each suite with its own clean vault."""
+    integration = [] if selection.full_integration else sorted(selection.integration)
+    e2e = [] if selection.full_e2e else sorted(selection.e2e)
+    runs_integration = selection.full_integration or bool(integration)
+    runs_e2e = selection.full_e2e or bool(e2e)
+    if not (runs_integration or runs_e2e):
+        return []
+
+    e2e_capacity = max(1, available - runs_integration)
+    e2e_count = min(e2e_capacity, len(e2e) or e2e_capacity) if runs_e2e else 0
+    integration_count = 1 if runs_e2e else min(available, len(integration) or available)
+    integration_stack = e2e_count + 1 if runs_e2e and available > 1 else 1
+    count = integration_stack + integration_count - 1 if runs_integration else e2e_count
+    prepare = [("prepare dev stacks", [reset_check(*range(1, count + 1))])]
+    integration_steps = integration_checks(integration, integration_count, integration_stack)
+    e2e_steps = [stack_check("e2e", ["--prepared", "--stacks", str(e2e_count), *e2e])]
+
+    if screenshots:
+        shots = stack_check("docs-shots", ["--prepared"], integration_stack)
+        integration_steps = [shots, reset_check(integration_stack), *integration_steps]
+    if runs_integration and runs_e2e and available == 1:
+        steps = [*integration_steps, reset_check(1), *e2e_steps]
+        return [prepare, [("dev stacks", steps)]]
+
+    groups = []
+    if runs_integration:
+        groups.append(("docs and integration" if screenshots else "integration", integration_steps))
+    if runs_e2e:
+        groups.append(("e2e", e2e_steps))
+    return [prepare, groups]
+
+
+def nonempty_groups(
+    checks: Iterable[Check], names: Iterable[str] = GROUP_NAMES
+) -> list[tuple[str, list[Check]]]:
+    selected = list(checks)
+    return [
+        (name, steps)
+        for name in names
+        if (steps := [check for check in selected if check.group == name])
+    ]
+
+
+def group_entry(checks: list[Check], fix: bool, split: bool, log: Path) -> None:
+    """Run one group in its own process group with both output streams in its log."""
+    os.setsid()
+    with log.open("w") as stream:
+        os.dup2(stream.fileno(), 1)
+        os.dup2(stream.fileno(), 2)
+        sys.stdout = stream
+        sys.stderr = stream
+        try:
+            ok = run_checks(checks, fix, split)
+        except Exception:
+            traceback.print_exc(file=stream)
+            ok = False
+        raise SystemExit(0 if ok else 1)
+
+
+def stop_groups(processes: Iterable[multiprocessing.Process]) -> None:
+    started = [(process, process.pid) for process in processes if process.pid is not None]
+    for process, pid in started:
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            ## A worker can be interrupted before it creates its process group.
+            process.terminate()
+    deadline = time.monotonic() + 5
+    for process, _ in started:
+        process.join(max(0, deadline - time.monotonic()))
+    for process, pid in started:
+        ## The worker might have exited before a subprocess that ignored SIGTERM.
+        with suppress(ProcessLookupError):
+            os.killpg(pid, signal.SIGKILL)
+        process.join()
+
+
+def print_group(name: str, log: Path, stopped: bool = False) -> None:
+    state = ", stopped after another group failed" if stopped else ""
+    print(f"ci: {name} group{state}", flush=True)
+    with log.open(errors="replace") as stream:
+        shutil.copyfileobj(stream, sys.stdout)
+    sys.stdout.flush()
+
+
+def run_groups(groups: list[tuple[str, list[Check]]], fix: bool) -> bool:
+    """Run groups side by side, print each whole log and stop the rest at the first failure."""
+    context = multiprocessing.get_context("fork")
+    split = {"pytest", "frontend"} <= {name for name, _ in groups}
+    running: dict[int, tuple[str, multiprocessing.Process, Path]] = {}
+    with tempfile.TemporaryDirectory(prefix="bwtidy-ci-") as temporary:
+        try:
+            for name, checks in groups:
+                log = Path(temporary) / f"{name}.log"
+                log.touch()
+                sys.stdout.flush()
+                sys.stderr.flush()
+                process = context.Process(
+                    target=group_entry, args=(checks, fix, split, log), name=f"ci-{name}"
+                )
+                process.start()
+                running[process.sentinel] = (name, process, log)
+            while running:
+                for sentinel in wait(running):
+                    name, process, log = running.pop(sentinel)
+                    process.join()
+                    if process.exitcode == 0:
+                        print_group(name, log)
+                        continue
+                    stop_groups([process, *(other for _, other, _ in running.values())])
+                    print_group(name, log)
+                    for other_name, other, other_log in running.values():
+                        print_group(other_name, other_log, stopped=other.exitcode != 0)
+                    running.clear()
+                    return False
+        finally:
+            stop_groups(process for _, process, _ in running.values())
+    return True
+
+
+def parse_args(args: list[str]) -> Options | None:
+    fix = False
+    tier = "normal"
+    group = None
+    seen_tier = False
+    seen_group = False
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "--fix" and not fix:
+            fix = True
+        elif arg == "--tier" and not seen_tier and index + 1 < len(args):
+            index += 1
+            tier = args[index]
+            seen_tier = True
+            if tier not in {"quick", "normal", "deep"}:
+                return None
+        elif arg == "--group" and not seen_group and index + 1 < len(args):
+            index += 1
+            group = args[index]
+            seen_group = True
+            if group not in GROUP_NAMES:
+                return None
+        else:
+            return None
+        index += 1
+    if tier == "deep" and group is not None:
+        return None
+    return Options(fix, tier, group)
+
+
+def quick_checks(ref: str = "origin/main") -> list[Check]:
+    paths = changed_files(ref)
+    if paths is None:
+        print(f"ci: no merge base with {ref}, selecting every group", file=sys.stderr)
+        return list(CHECKS)
+    return scoped_checks(paths)
 
 
 def main(args: list[str]) -> int:
-    if not set(args) <= {"--fix", "--quick"} or len(set(args)) != len(args):
-        print("usage: ci [--fix] [--quick]", file=sys.stderr)
+    if args[:1] == ["--changed-groups"] and (
+        len(args) == 1 or (len(args) == 2 and not args[1].startswith("-"))
+    ):
+        for name, _ in nonempty_groups(quick_checks(*args[1:])):
+            print(name)
+        return 0
+    options = parse_args(args)
+    if options is None:
+        print(USAGE, file=sys.stderr)
         return 2
-
-    fix = "--fix" in args
-    quick = "--quick" in args
-    prepared = False
-    if fix:
-        run(MARKDOWN_FIX, fix)
-    for check in quick_checks(quick):
-        if check.cwd != ROOT and not prepared:
-            ensure_deps()
-            if fix:
-                ## a fix that fails still leaves the checks below to report what remains
-                for step in FIXES:
-                    run(step, fix)
-            prepared = True
-        failure = run(check, fix)
-        if failure is not None:
-            print(f"FAILED: {failure}", file=sys.stderr)
-            return 1
-    print("ci: all green (quick: pytest and npm test skipped)" if quick else "ci: all green")
+    checks = quick_checks() if options.tier == "quick" else list(CHECKS)
+    if options.group is not None:
+        checks = [check for check in checks if check.group == options.group]
+    groups = nonempty_groups(checks)
+    if not groups:
+        what = options.group or f"{options.tier} tier"
+        print(f"ci: {what} has no changed files, nothing to run")
+        return 0
+    selected = {name for name, _ in groups}
+    ensure_deps(checks)
+    if options.fix and any(check.label == "markdownlint" for check in checks):
+        run(MARKDOWN_FIX, options.fix)
+    if options.fix:
+        ## a fix that fails still leaves the checks below to report what remains
+        for step in FIXES:
+            if step.group in selected:
+                run(step, options.fix)
+    if not run_groups(groups, options.fix):
+        return 1
+    deep = options.tier == "deep"
+    if options.group is None and (deep or options.tier == "normal"):
+        selection = suite_scope.select(None if deep else changed_files())
+        for phase in dev_phases(selection, deep, stacks.default_stacks()):
+            if not run_groups(phase, options.fix):
+                return 1
+    if deep and not run_groups([("demo-stack", [DEMO_STACK_CHECK])], options.fix):
+        return 1
+    print(f"ci: all green ({options.tier} tier)")
     return 0
 
 

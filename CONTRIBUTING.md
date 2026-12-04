@@ -37,10 +37,13 @@ allows it.
   state. You are welcome to update it with your change but do not have to:
   the maintainer keeps it in step. A change to what a user sees does update
   the page under `docs/` that covers it, in the same commit.
-- `scripts/ci`: runs the lint, type, build and unit checks. It must pass
-  before a change goes in. The CI workflow (`.github/workflows/ci.yml`) runs
-  it on every push to main and every pull request. `scripts/ci --fix` fixes
-  what markdownlint and ruff can.
+- `scripts/ci`: runs every fast check in parallel groups. It must pass before
+  a change goes in. The quick tier checks only the areas a change touches.
+  The deep tier adds the dev stack suites.
+  [Testing](dev/testing.md#the-check-tiers) explains when to use each one.
+  The CI workflow (`.github/workflows/ci.yml`) runs the groups on every
+  push to main and every pull request. `scripts/ci --fix` fixes what
+  markdownlint and ruff can.
 - Markdown: markdownlint checks every Markdown file with the settings in
   `.markdownlint-cli2.jsonc`. Wrap text by hand at 80 characters outside code
   blocks, tables and headings. The VS Code extension markdownlint
@@ -48,9 +51,9 @@ allows it.
   It runs the repo's own rule (BWT001) only once you trust the workspace, as
   it runs no custom rule in an untrusted one.
 - `scripts/install-hooks`: run it once after cloning. It installs a pre-push
-  hook that runs `scripts/ci` on what you push to main (to any other branch
-  only `scripts/ci --quick`, the pull request's CI runs the rest) and, for a
-  change to the UI, takes the docs screenshots again and commits those that changed
+  hook that runs the normal check tier on a push to main or a tag. A branch
+  push runs the quick tier. For a change to the UI it takes the docs
+  screenshots again and commits those that changed
   ([dev/testing.md](dev/testing.md#the-pre-push-hook)).
 
 Work only against the dev stack, never against a real vault.

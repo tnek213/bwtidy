@@ -19,6 +19,12 @@ def output(*args: str, name: str, repo: Path = ROOT) -> str:
     return result.stdout.rstrip()
 
 
+def merge_base(commit: str, ref: str, repo: Path = ROOT) -> str | None:
+    """The common ancestor of COMMIT and REF when git can find one."""
+    result = git("merge-base", commit, ref, repo=repo, check=False)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
 def commit(name: str, repo: Path = ROOT) -> str:
     """Committer date as YYMMDD, a space and the short hash, plus -dirty when uncommitted.
 

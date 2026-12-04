@@ -19,7 +19,9 @@ scripts/dev-vault down        # stop the stack and delete its volumes
 
 Without `BWTIDY_STACK` (see [Several stacks](#several-stacks)) `down` stops
 every stack of the worktree and `reset` resets stack 1 and every other stack
-that is up.
+that is up. A reset removes the volumes and retains the app image. A
+subsequent build reuses the layers whose inputs are unchanged. `down` also
+removes the local app image.
 
 `up` picks two free ports on 127.0.0.1 and names the compose project
 `bwtidy-<worktree dir name>` (with `-K` for stack K), so stacks in different
@@ -51,7 +53,10 @@ in `backend/`).
   `/data/accounts` are named volumes, wiped by `down`.
 - compose build needs buildx 0.17 or later, so `up` builds the app image with
   plain `docker build` and tags it with compose's default name
-  (`<project>-app`).
+  (`<project>-app`). The docs stage keeps the rendered Kroki diagrams in a
+  BuildKit cache. It builds the docs before applying the commit to its
+  restore page and improvement links. The app still reports the commit in
+  `/api/health`.
 - `setup` leaves bw logged in and locked. To use it by hand:
 
 ```sh
@@ -59,14 +64,23 @@ S=$(scripts/dev-vault exec bw unlock bwtidy-dev-password-1 --raw)
 scripts/dev-vault exec bw list organizations --session "$S"
 ```
 
+### Build timings
+
+One baseline pair of `up` runs takes 53 s and 6 s. The second commit in that
+pair already has a cached docs build. With the docs cache and commit stamp
+the first `up` takes 24 s and `up` after a new backend-only commit takes 12 s.
+The Docker log shows that the second build reuses the docs layer.
+`/api/health` and the docs report the new commit.
+
 ## Several stacks
 
 A worktree can run several stacks side by side, each with its own Vaultwarden,
 app container, ports, certificate and volumes. `BWTIDY_STACK=K` picks stack K
-for every command of `scripts/dev-vault` (and of `scripts/integration` and
-`scripts/e2e` on one stack). Stack 1 is the default: `.dev-vault.env`,
-`.dev-vault/` and the compose project `bwtidy-<worktree dir name>`, which
-`scripts/dev-app` and `scripts/manual` use. Stack K from 2 up has
+for every command of `scripts/dev-vault`. The single-stack invocations of
+`scripts/integration`, `scripts/e2e` and `scripts/docs-shots` use it too.
+Stack 1 uses `.dev-vault.env` and `.dev-vault/`. Its Compose project is
+`bwtidy-<worktree dir name>`. It is the default for `scripts/dev-app` and
+`scripts/manual`. Stack K from 2 up has
 `.dev-vault-K.env`, `.dev-vault-K/` and the project
 `bwtidy-<worktree dir name>-K`. The env file names the stack's directory
 (`BWTIDY_TLS_DIR`), where `compose.dev.yaml` finds the certificate.
@@ -94,11 +108,11 @@ of the current HASH, then the others at once. Their output lines start with
 by default (`default_stacks` in `scripts/devlib/stacks.py`): fewer when
 `MemAvailable` minus 1.5 GB does not hold a stack each (`STACK_MB`, 1.8 GB: an
 e2e stack with its browser takes 1.3 to 1.7 GB), never more than `MAX_STACKS`.
-`--stacks N` sets the number. A test path or `-k` runs on one stack, and with
-one stack `scripts/e2e` runs one pytest, `scripts/integration` one pytest and
-then the root run of `test_gateway.py` (see
-[Integration tests](testing.md#integration-tests)). The stacks stay up
-afterwards, a plain `scripts/dev-vault down` removes them all.
+`--stacks N` sets the number. A test path or `-k` runs on one stack by
+default. On one stack each suite runs one pytest. The full integration suite
+adds a root run of `test_gateway.py` as described in
+[Integration tests](testing.md#integration-tests). The stacks stay up
+afterwards. A plain `scripts/dev-vault down` removes them all.
 
 ## The snapshot
 

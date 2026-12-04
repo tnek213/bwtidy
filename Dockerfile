@@ -122,15 +122,18 @@ COPY backend/src/bwtidy/version.py backend/src/bwtidy/
 COPY zensical.toml ./
 COPY overrides/ overrides/
 COPY docs/ docs/
-## the build has no .git, so the commit comes in as an arg (scripts/docs-site reads it)
-ARG BWTIDY_COMMIT=""
 ## the Kroki server that renders the diagrams of the docs, https://kroki.io when empty
 ARG BWTIDY_KROKI_URL=""
 ## the repo's star count for the header comes in as an arg too, as the docs ask GitHub for nothing
 ## (the image workflow looks it up, scripts/docs-site leaves it out when empty)
 ARG BWTIDY_STARS=""
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    --mount=type=cache,target=/src/.cache,sharing=locked \
     scripts/docs-site build /site
+## the build has no .git, so the commit comes in as an arg after the cached site build. The stamp
+## puts it into the restore text and every improvement link without building the site again.
+ARG BWTIDY_COMMIT=""
+RUN scripts/docs-site stamp /site
 
 ## the backend's venv, built at the path the app stage runs it from (its scripts name that path),
 ## so uv's cache and the sources stay out of the image
@@ -192,7 +195,7 @@ ENV BWTIDY_HOST=0.0.0.0 \
     BWTIDY_STATIC_DIR=/app/static \
     BWTIDY_DOCS_DIR=/app/site
 
-## last, so a new commit only rebuilds this layer. The build has no .git, so the hash comes in as an arg.
+## the build has no .git, so the hash comes in as an arg after the expensive layers.
 ## Without it /api/health answers the package version alone.
 ARG BWTIDY_COMMIT=""
 ENV BWTIDY_COMMIT="$BWTIDY_COMMIT"

@@ -82,7 +82,7 @@ def test_a_malformed_line_stops_the_push(pre_push, clone):
 def test_the_clean_head_is_tested_here_and_no_ui_change_takes_no_shot(pre_push, clone, capsys):
     head = commit(clone, "backend/app.py")
     assert push(pre_push, clone, line(head, remote(clone))) == 0
-    assert log(clone) == [ci(clone)]
+    assert log(clone) == [ci(clone, "--tier", "normal")]
     out = capsys.readouterr().out
     assert "step 1 of 2" in out
     assert "no UI change" in out
@@ -92,7 +92,7 @@ def test_a_failing_ci_stops_the_push(pre_push, clone, monkeypatch, capsys):
     monkeypatch.setenv("CI_EXIT", "1")
     head = commit(clone, "frontend/src/App.tsx")
     assert push(pre_push, clone, line(head, remote(clone))) == 1
-    assert log(clone) == [ci(clone)]
+    assert log(clone) == [ci(clone, "--tier", "normal")]
     assert "push stopped" in capsys.readouterr().out
 
 
@@ -102,7 +102,7 @@ def test_a_commit_that_is_not_the_clean_head_is_tested_in_its_own_worktree(pre_p
     assert push(pre_push, clone, line(pushed, remote(clone))) == 0
     [entry] = log(clone)
     assert entry.startswith("ci ")
-    assert entry != ci(clone)
+    assert entry != ci(clone, "--tier", "normal")
     assert not Path(entry.split()[-1]).exists()
     assert git(clone, "worktree", "list").count("\n") == 0
 
@@ -111,7 +111,7 @@ def test_a_tree_that_passed_ci_before_is_not_tested_again(pre_push, clone, capsy
     head = commit(clone, "backend/app.py")
     assert push(pre_push, clone, line(head, remote(clone))) == 0
     assert push(pre_push, clone, line(head, remote(clone), "feat/x")) == 0
-    assert log(clone) == [ci(clone)]
+    assert log(clone) == [ci(clone, "--tier", "normal")]
     assert "skipped" in capsys.readouterr().out
 
 
@@ -119,7 +119,7 @@ def test_a_ui_change_with_current_shots_pushes(pre_push, clone, monkeypatch):
     monkeypatch.setenv("SHOT", "old")
     head = commit(clone, "frontend/src/App.tsx")
     assert push(pre_push, clone, line(head, remote(clone))) == 0
-    assert log(clone) == [ci(clone), f"docs-shots {clone}"]
+    assert log(clone) == [ci(clone, "--tier", "normal"), f"docs-shots {clone}"]
     assert git(clone, "rev-parse", "HEAD") == head
 
 
@@ -137,7 +137,11 @@ def test_changed_shots_are_committed_and_the_next_push_finds_them_current(
 
     again = git(clone, "rev-parse", "HEAD")
     assert push(pre_push, clone, line(again, remote(clone))) == 0
-    assert log(clone) == [ci(clone), f"docs-shots {clone}", ci(clone)]
+    assert log(clone) == [
+        ci(clone, "--tier", "normal"),
+        f"docs-shots {clone}",
+        ci(clone, "--tier", "normal"),
+    ]
 
 
 def test_a_new_branch_with_a_ui_change_takes_the_shots(pre_push, clone, monkeypatch):
@@ -145,7 +149,7 @@ def test_a_new_branch_with_a_ui_change_takes_the_shots(pre_push, clone, monkeypa
     git(clone, "checkout", "--quiet", "-b", "feat/x")
     head = commit(clone, "backend/tests/e2e/docs/test_tutorial.py")
     assert push(pre_push, clone, line(head, ZERO, "feat/x")) == 0
-    assert log(clone) == [ci(clone, "--quick"), f"docs-shots {clone}"]
+    assert log(clone) == [ci(clone, "--tier", "quick"), f"docs-shots {clone}"]
 
 
 def test_a_ui_change_that_is_not_checked_out_stops_the_push(pre_push, clone, capsys):
@@ -163,7 +167,7 @@ def test_a_ui_change_elsewhere_whose_shots_were_taken_pushes(pre_push, clone, mo
     assert push(pre_push, clone, line(head, remote(clone))) == 0
     git(clone, "checkout", "--quiet", "-b", "feat/y", "origin/main")
     assert push(pre_push, clone, line(head, ZERO, "feat/x")) == 0
-    assert log(clone) == [ci(clone), f"docs-shots {clone}"]
+    assert log(clone) == [ci(clone, "--tier", "normal"), f"docs-shots {clone}"]
 
 
 def test_a_ui_change_in_a_checkout_with_changes_stops_the_push(pre_push, clone, capsys):
@@ -174,41 +178,54 @@ def test_a_ui_change_in_a_checkout_with_changes_stops_the_push(pre_push, clone, 
     assert [entry.split()[0] for entry in log(clone)] == ["ci"]
 
 
-def test_a_push_to_main_runs_the_full_ci(pre_push, clone, capsys):
+def test_a_push_to_main_runs_the_normal_ci(pre_push, clone, capsys):
     head = commit(clone, "backend/app.py")
     assert push(pre_push, clone, line(head, remote(clone))) == 0
-    assert log(clone) == [ci(clone)]
-    assert "--quick" not in capsys.readouterr().out
+    assert log(clone) == [ci(clone, "--tier", "normal")]
+    out = capsys.readouterr().out
+    assert "--tier quick" not in out
+    assert "--tier normal" in out
 
 
 def test_a_push_of_a_new_feature_branch_runs_the_quick_ci(pre_push, clone, capsys):
     git(clone, "checkout", "--quiet", "-b", "feat/x")
     head = commit(clone, "backend/app.py")
     assert push(pre_push, clone, line(head, ZERO, "feat/x")) == 0
-    assert log(clone) == [ci(clone, "--quick")]
-    assert "scripts/ci --quick on" in capsys.readouterr().out
+    assert log(clone) == [ci(clone, "--tier", "quick")]
+    assert "scripts/ci --tier quick on" in capsys.readouterr().out
 
 
-def test_main_and_a_feature_branch_on_the_same_commit_run_the_full_ci_once(pre_push, clone):
+def test_main_and_a_feature_branch_on_the_same_commit_run_the_normal_ci_once(pre_push, clone):
     head = commit(clone, "backend/app.py")
     stdin = line(head, remote(clone)) + line(head, ZERO, "feat/x")
     assert push(pre_push, clone, stdin) == 0
-    assert log(clone) == [ci(clone)]
+    assert log(clone) == [ci(clone, "--tier", "normal")]
 
 
-def test_a_tree_that_passed_the_full_ci_is_not_tested_again_on_a_feature_branch(pre_push, clone):
+def test_a_tree_that_passed_the_normal_ci_is_not_tested_again_on_a_feature_branch(pre_push, clone):
     head = commit(clone, "backend/app.py")
     assert push(pre_push, clone, line(head, remote(clone))) == 0
     assert push(pre_push, clone, line(head, ZERO, "feat/x")) == 0
-    assert log(clone) == [ci(clone)]
+    assert log(clone) == [ci(clone, "--tier", "normal")]
 
 
-def test_a_tree_that_passed_only_the_quick_ci_is_tested_in_full_on_main(pre_push, clone):
+def test_a_tree_that_passed_only_the_quick_ci_is_tested_in_normal_on_main(pre_push, clone):
     head = commit(clone, "backend/app.py")
     assert push(pre_push, clone, line(head, ZERO, "feat/x")) == 0
     assert push(pre_push, clone, line(head, ZERO, "feat/y")) == 0
     assert push(pre_push, clone, line(head, remote(clone))) == 0
-    assert log(clone) == [ci(clone, "--quick"), ci(clone)]
+    assert log(clone) == [ci(clone, "--tier", "quick"), ci(clone, "--tier", "normal")]
+
+
+def test_the_quick_cache_depends_on_the_base_tree(pre_push, clone):
+    before = remote(clone)
+    head = commit(clone, "backend/app.py")
+    update = line(head, before, "feat/x")
+    assert push(pre_push, clone, update) == 0
+    assert push(pre_push, clone, update) == 0
+    git(clone, "update-ref", "refs/remotes/origin/main", head)
+    assert push(pre_push, clone, update) == 0
+    assert log(clone) == [ci(clone, "--tier", "quick")] * 2
 
 
 HOOK = Path(__file__).resolve().parents[3] / "scripts" / "hooks" / "pre-push"

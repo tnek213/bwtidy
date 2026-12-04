@@ -1,4 +1,14 @@
+import json
+import os
+import subprocess
+import sys
+import time
+
 import pytest
+import yaml
+from devlib import suite_scope
+
+from tests.support.git_repo import cloned, commit, git
 
 
 @pytest.fixture
@@ -6,51 +16,392 @@ def ci(load_script):
     return load_script("ci")
 
 
-def test_the_quick_checks_leave_out_exactly_the_test_suites(ci):
-    skipped = {c.label for c in ci.CHECKS} - {c.label for c in ci.quick_checks(True)}
-    assert skipped == {"pytest", "demo pytest", "npm test"}
+@pytest.fixture
+def inline(ci, monkeypatch):
+    """Run groups in this process so a test's stand-in checks change its own state."""
+    monkeypatch.setattr(ci, "ensure_deps", lambda checks: None)
+    monkeypatch.setattr(ci, "changed_files", lambda: [])
+
+    def run(groups, fix):
+        return all(ci.run_checks(checks, fix) for _, checks in groups)
+
+    monkeypatch.setattr(ci, "run_groups", run)
 
 
-def test_the_full_checks_are_all_of_them(ci):
-    assert ci.quick_checks(False) == ci.CHECKS
+def labels(checks):
+    return {check.label for check in checks}
 
 
-@pytest.mark.parametrize("args", [["--bad"], ["--quick", "--quick"], ["--fix", "x"]])
+def test_the_normal_groups_contain_every_check_exactly_once(ci):
+    grouped = [check for _, checks in ci.nonempty_groups(ci.CHECKS) for check in checks]
+    assert grouped == ci.CHECKS
+    assert [name for name, _ in ci.nonempty_groups(ci.CHECKS)] == list(ci.GROUP_NAMES)
+
+
+def test_a_frontend_only_change_selects_only_the_frontend_group(ci):
+    checks = ci.scoped_checks(["frontend/src/App.tsx"])
+    assert {check.group for check in checks} == {"frontend"}
+    assert labels(checks) == {
+        "npm lint",
+        "npm lint:deps",
+        "npm lint:exports",
+        "npm build",
+        "npm test",
+    }
+
+
+def test_an_mcp_change_selects_backend_its_mirror_tests_and_the_reference(ci):
+    checks = ci.scoped_checks(["backend/src/bwtidy/mcp/tools.py"])
+    assert labels(checks) == {
+        "ruff check",
+        "ruff format",
+        "ty check",
+        "lint-imports",
+        "pytest",
+        "mcp-reference",
+    }
+    [pytest_check] = [check for check in checks if check.label == "pytest"]
+    assert "tests/unit/mcp" in pytest_check.argv
+    assert "tests/scripts" not in pytest_check.argv
+    assert "tests/repo" not in pytest_check.argv
+
+
+def test_a_backend_module_selects_its_mirrored_package_tests(ci):
+    checks = ci.scoped_checks(["backend/src/bwtidy/writes/path.py"])
+    [pytest_check] = [check for check in checks if check.label == "pytest"]
+    assert "tests/unit/writes" in pytest_check.argv
+    assert "tests/unit" not in pytest_check.argv
+
+
+def test_a_change_to_ci_itself_selects_everything(ci):
+    assert ci.scoped_checks(["scripts/ci"]) == ci.CHECKS
+
+
+def test_an_unknown_or_shared_change_selects_everything(ci):
+    assert ci.scoped_checks(["scripts/devlib/prepush.py"]) == ci.CHECKS
+    assert ci.scoped_checks(["what/is/this.txt"]) == ci.CHECKS
+    assert ci.scoped_checks(["pyproject.toml"]) == ci.CHECKS
+
+
+def test_docs_and_lock_changes_select_their_checks(ci):
+    docs = ci.scoped_checks(["docs/index.md"])
+    assert labels(docs) == {"markdownlint", "docs-lint", "docs-site"}
+    lock = ci.scoped_checks(["backend/uv.lock"])
+    assert {"versions", "lock files", "third-party"} <= labels(lock)
+
+
+def test_changes_include_both_sides_of_a_rename_and_untracked_paths(ci, monkeypatch, tmp_path):
+    clone = cloned(tmp_path)
+    filename = "frontend/with a space.ts"
+    commit(clone, filename, "const value = 1")
+    git(clone, "push", "--quiet", "origin", "main")
+    git(clone, "switch", "-c", "feature")
+    commit(clone, "frontend/committed.ts", "const value = 2")
+    (clone / "docs").mkdir()
+    git(clone, "mv", filename, "docs/moved.ts")
+    (clone / "frontend/committed.ts").write_text("const value = 3")
+    untracked = "frontend/untracked\nfile.ts"
+    (clone / untracked).touch()
+    monkeypatch.setattr(ci, "ROOT", clone)
+    assert ci.changed_files() == sorted(
+        [filename, "docs/moved.ts", "frontend/committed.ts", untracked]
+    )
+
+
+def test_a_removed_unit_test_falls_back_to_an_existing_path(ci, monkeypatch, tmp_path):
+    (tmp_path / "tests/unit").mkdir(parents=True)
+    monkeypatch.setattr(ci, "BACKEND", tmp_path)
+    assert ci.backend_test_paths("backend/tests/unit/test_removed.py") == {"tests/unit"}
+    assert ci.backend_test_paths("backend/tests/unit/removed/test_module.py") == {"tests/unit"}
+
+
+def test_an_empty_quick_diff_runs_nothing_and_says_so(ci, inline, monkeypatch, capsys):
+    monkeypatch.setattr(ci, "changed_files", lambda ref: [])
+    monkeypatch.setattr(ci, "ensure_deps", lambda checks: pytest.fail("dependencies installed"))
+    assert ci.main(["--tier", "quick"]) == 0
+    assert "nothing to run" in capsys.readouterr().out
+
+
+def test_changed_groups_lists_only_the_touched_groups(ci, monkeypatch, capsys):
+    monkeypatch.setattr(ci, "changed_files", lambda ref: ["frontend/src/App.tsx"])
+    assert ci.main(["--changed-groups"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["frontend"]
+
+
+def test_changed_groups_accepts_the_pull_requests_base(ci, monkeypatch, capsys):
+    def changed_files(ref):
+        assert ref == "feature-base"
+        return ["demo/README"]
+
+    monkeypatch.setattr(ci, "changed_files", changed_files)
+    assert ci.main(["--changed-groups", "feature-base"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["demo"]
+
+
+def test_a_missing_merge_base_selects_every_group(ci, monkeypatch, capsys):
+    monkeypatch.setattr(ci, "changed_files", lambda ref: None)
+    assert ci.main(["--changed-groups"]) == 0
+    out = capsys.readouterr().out
+    assert out.splitlines()[-len(ci.GROUP_NAMES) :] == list(ci.GROUP_NAMES)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--bad"],
+        ["--quick"],
+        ["--tier"],
+        ["--tier", "quick", "--tier", "normal"],
+        ["--fix", "x"],
+        ["--group", "bad"],
+        ["--changed-groups", "--fix"],
+        ["--tier", "deep", "--group", "repo"],
+    ],
+)
 def test_a_bad_argument_prints_the_usage_and_returns_2(ci, capsys, args):
     assert ci.main(args) == 2
-    assert "usage: ci [--fix] [--quick]" in capsys.readouterr().err
+    assert "usage: ci [--fix] [--tier quick|normal|deep]" in capsys.readouterr().err
 
 
-def test_markdownlint_runs_early_in_the_quick_checks(ci):
-    labels = [c.label for c in ci.quick_checks(True)]
-    assert "markdownlint" in labels
-    assert labels.index("markdownlint") < labels.index("docs-lint")
-    assert all(c.cwd == ci.ROOT for c in ci.CHECKS[: labels.index("markdownlint") + 1])
-
-
-def test_fix_runs_markdownlint_fix_before_the_first_check(ci, monkeypatch):
+def test_fix_runs_markdownlint_fix_before_the_first_check(ci, inline, monkeypatch):
     order = []
     fix = ci.Check("markdownlint --fix", ci.ROOT, lambda: order.append("fix"))
-    first = ci.Check("first", ci.ROOT, lambda: order.append("check"))
+    first = ci.Check("markdownlint", ci.ROOT, lambda: order.append("check"))
     monkeypatch.setattr(ci, "MARKDOWN_FIX", fix)
     monkeypatch.setattr(ci, "CHECKS", [first])
     assert ci.main(["--fix"]) == 0
     assert order == ["fix", "check"]
 
 
-def test_without_fix_markdownlint_fixes_nothing(ci, monkeypatch):
+def test_without_fix_markdownlint_fixes_nothing(ci, inline, monkeypatch):
     order = []
     fix = ci.Check("markdownlint --fix", ci.ROOT, lambda: order.append("fix"))
-    first = ci.Check("first", ci.ROOT, lambda: order.append("check"))
+    first = ci.Check("markdownlint", ci.ROOT, lambda: order.append("check"))
     monkeypatch.setattr(ci, "MARKDOWN_FIX", fix)
     monkeypatch.setattr(ci, "CHECKS", [first])
     assert ci.main([]) == 0
     assert order == ["check"]
 
 
-def test_a_markdownlint_finding_fails_ci_with_its_file_line_and_rule(ci, monkeypatch, capsys):
+def test_a_markdownlint_finding_fails_ci_with_its_file_line_and_rule(
+    ci, inline, monkeypatch, capsys
+):
     findings = "docs/bad.md:5:1 error MD004/ul-style Unordered list style"
     check = ci.Check("markdownlint", ci.ROOT, lambda: findings)
     monkeypatch.setattr(ci, "CHECKS", [check])
     assert ci.main([]) == 1
     assert f"FAILED: markdownlint: {findings}" in capsys.readouterr().err
+
+
+def test_normal_runs_the_files_that_cover_a_changed_api(ci, monkeypatch):
+    calls = []
+    monkeypatch.setattr(ci, "ensure_deps", lambda checks: None)
+    monkeypatch.setattr(ci.stacks, "default_stacks", lambda: 3)
+    monkeypatch.setattr(ci, "changed_files", lambda: ["backend/src/bwtidy/api/generator.py"])
+    monkeypatch.setattr(ci, "run_groups", lambda groups, fix: calls.append(dict(groups)) or True)
+
+    assert ci.main(["--tier", "normal"]) == 0
+
+    assert list(calls[0]) == list(ci.GROUP_NAMES)
+    assert list(calls[1]) == ["prepare dev stacks"]
+    assert list(calls[2]) == ["integration", "e2e"]
+    [integration] = calls[2]["integration"]
+    [e2e] = calls[2]["e2e"]
+    assert integration.argv[3:] == ["tests/integration/test_generator.py"]
+    assert e2e.argv[4:] == [
+        "tests/e2e/docs/test_reference.py",
+        "tests/e2e/test_accessibility.py",
+        "tests/e2e/test_create_item.py",
+        "tests/e2e/test_generator.py",
+    ]
+    assert integration.env(False)["BWTIDY_STACK"] == "3"
+    assert e2e.env(False)["BWTIDY_STACK"] == "1"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "scripts/dev-vault",
+        "scripts/devlib/stacks.py",
+        "compose.dev.yaml",
+        "backend/src/bwtidy/gateway/app.py",
+        "backend/tests/support/docs_shots.py",
+        "backend/tests/conftest.py",
+    ],
+)
+def test_a_shared_change_selects_both_full_suites(path):
+    selected = suite_scope.select([path])
+    assert selected.full_integration
+    assert selected.full_e2e
+
+
+def test_a_changed_browser_file_is_selected_on_its_own():
+    path = "tests/e2e/test_grid.py"
+    assert suite_scope.select([f"backend/{path}"]) == suite_scope.Selection(e2e={path})
+
+
+def test_a_removed_browser_file_selects_the_whole_suite():
+    selected = suite_scope.select(["backend/tests/e2e/test_removed.py"])
+    assert selected.full_e2e
+    assert not selected.full_integration
+
+
+def test_only_the_needed_stack_is_prepared_for_one_browser_file(ci, monkeypatch):
+    stacks = []
+    monkeypatch.setattr(ci.stacks, "run_stacks", lambda commands, numbers: stacks.extend(numbers))
+    selection = suite_scope.Selection(e2e={"tests/e2e/test_grid.py"})
+    prepare, run = ci.dev_phases(selection, False, 3)
+    [reset] = dict(prepare)["prepare dev stacks"]
+    reset.argv()
+    assert stacks == [1]
+    [e2e] = dict(run)["e2e"]
+    assert e2e.argv[1:] == ["--prepared", "--stacks", "1", "tests/e2e/test_grid.py"]
+
+
+@pytest.mark.parametrize("count", [1, 3])
+def test_the_deep_tier_prepares_one_pool_and_runs_all_four_suites(ci, monkeypatch, count):
+    calls = []
+    resets = []
+    monkeypatch.setattr(ci, "ensure_deps", lambda checks: None)
+    monkeypatch.setattr(ci.stacks, "default_stacks", lambda: count)
+    monkeypatch.setattr(ci.stacks, "run_stacks", lambda commands, numbers: resets.append(numbers))
+    monkeypatch.setattr(ci, "run_groups", lambda groups, fix: calls.append(dict(groups)) or True)
+    monkeypatch.setattr(ci, "changed_files", lambda: pytest.fail("deep used changed paths"))
+
+    assert ci.main(["--tier", "deep"]) == 0
+
+    assert list(calls[0]) == list(ci.GROUP_NAMES)
+    [prepare] = calls[1]["prepare dev stacks"]
+    prepare.argv()
+    assert resets == [list(range(1, count + 1))]
+    groups = calls[2]
+    if count == 1:
+        [shots, reset, integration, reset_again, e2e] = groups["dev stacks"]
+        reset_again.argv()
+    else:
+        [shots, reset, integration] = groups["docs and integration"]
+        [e2e] = groups["e2e"]
+    reset.argv()
+    assert resets[-1] == [count]
+    assert shots.argv[1:] == ["--prepared"]
+    assert integration.argv[1:] == ["--stacks", "1"]
+    assert shots.env(False)["BWTIDY_STACK"] == integration.env(False)["BWTIDY_STACK"] == str(count)
+    assert e2e.argv[1:] == ["--prepared", "--stacks", str(max(1, count - 1))]
+    [demo] = calls[3]["demo-stack"]
+    assert demo.argv[1:] == ["test"]
+
+
+def test_pytest_and_vitest_split_the_cores_unless_the_caller_chooses(ci, monkeypatch):
+    monkeypatch.setattr(ci.os, "cpu_count", lambda: 12)
+    monkeypatch.delenv("PYTEST_WORKERS", raising=False)
+    monkeypatch.delenv("VITEST_MAX_WORKERS", raising=False)
+    assert ci.pytest_env(True)["PYTEST_XDIST_AUTO_NUM_WORKERS"] == "6"
+    assert ci.pytest_env(False)["PYTEST_XDIST_AUTO_NUM_WORKERS"] == "12"
+    assert ci.vitest_env(True)["VITEST_MAX_WORKERS"] == "6"
+    assert "VITEST_MAX_WORKERS" not in ci.vitest_env(False)
+    monkeypatch.setenv("PYTEST_WORKERS", "3")
+    monkeypatch.setenv("VITEST_MAX_WORKERS", "4")
+    argv = ci.pytest_check().argv
+    assert argv[argv.index("-n") + 1] == "3"
+    assert ci.vitest_env(True)["VITEST_MAX_WORKERS"] == "4"
+
+
+def test_each_groups_output_is_buffered_and_printed_together(ci, capfd):
+    groups = [
+        (
+            "repo",
+            [ci.Check("one", ci.ROOT, [sys.executable, "-c", "print('one output')"])],
+        ),
+        (
+            "backend",
+            [ci.Check("two", ci.ROOT, [sys.executable, "-c", "print('two output')"])],
+        ),
+    ]
+    assert ci.run_groups(groups, False)
+    out = capfd.readouterr().out
+    assert "ci: repo group\n--> one\none output\n" in out
+    assert "ci: backend group\n--> two\ntwo output\n" in out
+
+
+def test_a_failed_group_stops_the_other_groups(ci, capfd):
+    groups = [
+        ("repo", [ci.Check("failure", ci.ROOT, [sys.executable, "-c", "raise SystemExit(1)"])]),
+        (
+            "backend",
+            [
+                ci.Check(
+                    "waiting",
+                    ci.ROOT,
+                    [sys.executable, "-c", "import time\ntime.sleep(30)"],
+                )
+            ],
+        ),
+    ]
+    started = time.monotonic()
+    assert not ci.run_groups(groups, False)
+    assert time.monotonic() - started < 15
+    assert "stopped after another group failed" in capfd.readouterr().out
+
+
+def test_a_check_that_cannot_start_prints_the_error_in_its_group(ci, capfd, tmp_path):
+    missing = tmp_path / "missing-check"
+    groups = [("repo", [ci.Check("missing", ci.ROOT, [str(missing)])])]
+    assert not ci.run_groups(groups, False)
+    out = capfd.readouterr().out
+    assert "ci: repo group\n--> missing\n" in out
+    assert "FileNotFoundError" in out
+    assert str(missing) in out
+
+
+@pytest.fixture
+def workflow_jobs(ci):
+    workflow = ci.ROOT / ".github/workflows/ci.yml"
+    return yaml.safe_load(workflow.read_text())["jobs"]
+
+
+@pytest.mark.parametrize(
+    "base, selector_exit, expected",
+    [
+        ("", 1, "changed=true"),
+        ("base", 0, "changed=false"),
+        ("base", 1, ""),
+    ],
+)
+def test_github_runs_main_in_full_and_treats_a_selector_failure_as_failed(
+    workflow_jobs, tmp_path, base, selector_exit, expected
+):
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    selector = scripts / "ci"
+    selector.write_text(f"#!/bin/sh\nprintf 'backend\\n'\nexit {selector_exit}\n")
+    selector.chmod(0o755)
+    output = tmp_path / "output"
+    step = workflow_jobs["frontend"]["steps"][1]
+    result = subprocess.run(
+        ["bash", "-e", "-c", step["run"]],
+        cwd=tmp_path,
+        env={**os.environ, "BASE": base, "GITHUB_OUTPUT": str(output)},
+    )
+    if expected:
+        assert result.returncode == 0
+        assert output.read_text().strip() == expected
+    else:
+        assert result.returncode != 0
+        assert not output.exists()
+
+
+@pytest.mark.parametrize("result", ["success", "failure", "cancelled", "skipped"])
+def test_github_ci_fails_if_any_required_group_did_not_pass(workflow_jobs, result):
+    aggregate = workflow_jobs["ci"]
+    assert set(aggregate["needs"]) == (workflow_jobs.keys() - {"ci"})
+    results = {name: {"result": "success"} for name in aggregate["needs"]}
+    results["pytest"] = {"result": result}
+    check = subprocess.run(
+        ["bash", "-e", "-c", aggregate["steps"][0]["run"]],
+        env={**os.environ, "RESULTS": json.dumps(results)},
+        capture_output=True,
+        text=True,
+    )
+    assert (check.returncode == 0) == (result == "success")
+    if result != "success":
+        assert f"pytest: {result}" in check.stdout
