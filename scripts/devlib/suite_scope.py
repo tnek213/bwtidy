@@ -27,7 +27,7 @@ SHARED = (
 ## Names without the test_ prefix or .py suffix. Docs tests have a docs/ prefix.
 ## Include routes called through the UI and helpers as well as direct requests.
 API_COVERAGE = {
-    "account": ("gateway", "accounts delete_data"),
+    "account": ("gateway", "accounts cookie_notice delete_data"),
     "backups": (
         "backup gateway reencrypt",
         "accessibility backups date_format delete_data docs/explanation docs/tutorials",
@@ -59,8 +59,8 @@ API_COVERAGE = {
     ),
     "session": (
         "backup bw_login gateway grid mcp reencrypt session worker_mode",
-        "accounts auto_commit bw_login bw_login_race bw_logout delete_data dismiss mcp "
-        "no_password_manager rename_attachment_ui session tab_closed docs/reference_pages "
+        "accounts auto_commit bw_login bw_login_race bw_logout cookie_notice delete_data dismiss "
+        "mcp no_password_manager rename_attachment_ui session tab_closed docs/reference_pages "
         "docs/tutorials",
     ),
     "settings": (
