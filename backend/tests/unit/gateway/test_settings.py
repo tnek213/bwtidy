@@ -58,6 +58,17 @@ def test_an_own_bitwarden_cli_is_passed_on_to_the_workers(
         assert "BWTIDY_BW_BIN" not in environment
 
 
+def test_no_bytecode_is_passed_on_to_the_workers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
+    passed_on = passed_on_from_env()
+    assert passed_on["PYTHONDONTWRITEBYTECODE"] == "1"
+    for env in make_env(tmp_path, passed_on=passed_on):
+        environment = env.session(env.started()).json()["env"]
+        assert environment["PYTHONDONTWRITEBYTECODE"] == "1"
+    monkeypatch.delenv("PYTHONDONTWRITEBYTECODE")
+    assert "PYTHONDONTWRITEBYTECODE" not in passed_on_from_env()
+
+
 POLICY = {
     "BWTIDY_HEARTBEAT_TIMEOUT": "90",
     "BWTIDY_SESSION_IDLE_TIMEOUT": "1800",

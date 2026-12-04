@@ -247,9 +247,11 @@ items up by name.
 `uv sync --locked` in the container as uid 1000 (the venv `/home/app/venv` is that
 user's), then start `/home/app/venv/bin/bwtidy-gateway` as root
 (`scripts/dev-vault exec --root`) with `BWTIDY_ALLOWED_SERVERS=https://vaultwarden`
-(the dev server has a private address) and `PYTHONDONTWRITEBYTECODE=1` (no
-root-owned bytecode in the mounted worktree). `NODE_EXTRA_CA_CERTS` comes
-from `compose.dev.yaml` and reaches the workers. The gateway listens on the
+(the dev server has a private address) and `PYTHONDONTWRITEBYTECODE=1`.
+`NODE_EXTRA_CA_CERTS` comes from `compose.dev.yaml`. The gateway passes both
+on to the workers, which import bwtidy from the mounted worktree as their own
+uids. So neither the gateway nor a worker writes bytecode there, which would
+leave files that only root can remove. The gateway listens on the
 container's port 8000, so on `127.0.0.1:<BWTIDY_APP_PORT>` from the host.
 
 Each account gets a worker as its own uid (70001 and up) and a directory in
