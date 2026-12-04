@@ -447,8 +447,9 @@ line and the server's message.
 
 To use a Kroki server of your own, set `BWTIDY_KROKI_URL`: the
 Dockerfile's docs stage takes it as a build arg, and `scripts/dev-vault up`,
-`compose.dev.yaml` and `compose.build.yaml` pass on the one of the
-environment. `serve` shows a diagram as its code block, an editor's Kroki
+`scripts/demo-stack up` and `test`, `compose.dev.yaml` and
+`compose.build.yaml` pass on the one of the environment.
+`serve` shows a diagram as its code block, an editor's Kroki
 preview or a build shows the picture. That takes `relaxed_headers` of
 SuperFences in `zensical.toml`: SuperFences refuses a fence whose info string
 holds an option it does not know (such as `alt`) and leaves it as text, so

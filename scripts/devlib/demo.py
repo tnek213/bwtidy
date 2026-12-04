@@ -123,8 +123,16 @@ def url(port: int) -> str:
     return f"http://127.0.0.1:{port}"
 
 
-def build_commands(root: Path = ROOT, commit: str = "") -> list[list[str]]:
-    """The builds, in order: the normal image from this worktree, the demo image on it, the edge."""
+def build_commands(
+    root: Path = ROOT, commit: str = "", environ: Mapping[str, str] = os.environ
+) -> list[list[str]]:
+    """The builds, in order: the normal image from this worktree, the demo image on it, the edge.
+
+    A BWTIDY_KROKI_URL of the environment goes to the normal image's docs stage, so its diagrams
+    render on that Kroki server. Unset or empty keeps the Dockerfile's default.
+    """
+    kroki = environ.get("BWTIDY_KROKI_URL", "")
+    kroki_arg = ["--build-arg", f"BWTIDY_KROKI_URL={kroki}"] if kroki else []
     base = [
         "docker",
         "build",
@@ -132,6 +140,7 @@ def build_commands(root: Path = ROOT, commit: str = "") -> list[list[str]]:
         "app",
         "--build-arg",
         f"BWTIDY_COMMIT={commit}",
+        *kroki_arg,
         "--tag",
         base_image(root),
         str(root),
@@ -165,7 +174,7 @@ def up(root: Path = ROOT, build: bool = True) -> int:
     port = pick_port(root)
     env = environment(root, port)
     if build:
-        for command in build_commands(root, git.commit("demo-stack", root)):
+        for command in build_commands(root, git.commit("demo-stack", root), env):
             subprocess.run(command, cwd=root, env=env, check=True)
     ## the images are built above, or were by an earlier up
     start = compose(root, "up", "--detach", "--wait", "--no-build")
