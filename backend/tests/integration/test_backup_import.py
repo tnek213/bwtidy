@@ -319,6 +319,7 @@ def make_probes(elsewhere: Elsewhere, places: Places, made: dict[str, str]) -> N
     elsewhere.collection(places.orgs["Family"], EMPTY)
     made["probe"] = elsewhere.item(**PROBE, folderId=clients)
     for name, placed in FAMILY_MADE.items():
+        elsewhere.beat()
         note = {"type": 2, "name": name, "notes": name, "secureNote": {"type": 0}}
         folder = {"folderId": clients} if placed.folder else {}
         made[name] = elsewhere.item(
@@ -336,21 +337,27 @@ def backup(app: App, bw_cli: BwCli) -> Iterator[Backup]:
     try:
         elsewhere = Elsewhere(app, bw_cli, root / "made")
         try:
-            made = {
-                notes: elsewhere.note_with_attachment("Twin", "same.txt", content, notes)
-                for notes, content in TWINS.items()
-            }
+            ## the app sees no request while the items are made, which takes long enough on
+            ## a loaded host for the session to end on the heartbeat timeout: beat in between
+            made: dict[str, str] = {}
+            for notes, content in TWINS.items():
+                elsewhere.beat()
+                made[notes] = elsewhere.note_with_attachment("Twin", "same.txt", content, notes)
             places = Places(elsewhere)
             for org, content in ORG_TWINS.items():
+                elsewhere.beat()
                 made[org] = elsewhere.note_with_attachment(
                     "Org twin", "codes.txt", content, "org twin", **places(org, "Shared")
                 )
+            elsewhere.beat()
             make_probes(elsewhere, places, made)
+            elsewhere.beat()
             made["binned"] = elsewhere.note_with_attachment(
                 "Binned", "codes.txt", b"from the trash\n", "binned"
             )
             elsewhere.trash(made["binned"])
             for notes, (item_name, file_name, content) in ARCHIVED.items():
+                elsewhere.beat()
                 place = places("Family", "Shared") if notes == "org shelved" else {}
                 made[notes] = elsewhere.note_with_attachment(
                     item_name, file_name, content, notes, **place
