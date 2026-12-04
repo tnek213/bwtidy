@@ -8,6 +8,13 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.4
+
+2026-12-04 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.4)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.3...v1.0.0-beta.4)
+
 ### Breaking changes
 
 - Run a version or `latest` if you pulled the image as `main` or by a commit
