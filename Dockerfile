@@ -158,9 +158,12 @@ FROM python AS app
 RUN rm -rf /usr/local/lib/python3.15/site-packages/pip /usr/local/lib/python3.15/site-packages/pip-*.dist-info \
     /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.15
 
-## node links libatomic.so.1, which the node image has and the Python image lacks
+## node links libatomic.so.1, which the node image has and the Python image lacks. The upgrade
+## brings Debian's security fixes for shadow and zstd that the newest base image lacks. It
+## changes nothing once a base image has them and can go then.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libatomic1 \
+    && apt-get install -y --no-install-recommends --only-upgrade passwd login.defs libzstd1 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=bitwarden-cli /usr/local/bin/node /usr/local/bin/node
 COPY --from=bitwarden-cli /usr/local/lib/bitwarden-cli/node_modules /usr/local/lib/bitwarden-cli/node_modules

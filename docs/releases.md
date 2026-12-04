@@ -17,6 +17,9 @@ Changes on main that are not yet in a versioned Docker image.
 
 ### Other changes
 
+- Run an image with Debian's security fixes for the password tools (shadow)
+  and the zstd library, which its base image does not have yet
+  ([#324](https://github.com/tnek213/bwtidy/pull/324))
 - Run the image's Bitwarden CLI with node-forge 1.4.4, which fixes a flaw in
   how node-forge 1.4.0 verifies signatures
   ([#322](https://github.com/tnek213/bwtidy/pull/322))
