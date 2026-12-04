@@ -1,8 +1,8 @@
 """A release from docs/releases.md: prepare it, tag it, print its notes, check a pull request.
 
 dev/release.md (To release) describes the flow: a pull request with `scripts/release prepare
-VERSION`, then `scripts/release tag VERSION` on main, and .github/workflows/release.yml creates
-the GitHub release from the version's entry and publishes the image. The pull request check
+VERSION`, then `scripts/release tag VERSION` on main, and .github/workflows/release.yml publishes
+the image and creates the GitHub release from the version's entry. The pull request check
 (`check-pr`) runs in .github/workflows/ci.yml.
 """
 

@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""image-smoke: start a built image of bwtidy and check that it works, before it is pushed.
+
+  scripts/image-smoke IMAGE
+  scripts/image-smoke -h | --help
+
+IMAGE is an image in the local docker (a tag or an id), built from the Dockerfile's target app
+with the OCI labels version and revision and the build arg BWTIDY_COMMIT, as the workflow Image
+builds it (dev/release.md, Publishing the image). The checks run without a network, the
+containers reach nothing but themselves:
+
+- the gateway starts with a temporary data directory, and /api/health answers status ok and
+  the version of the label version with the image's BWTIDY_COMMIT, whose commit the label
+  revision names, within 60 seconds,
+- bw prints its version when it runs as the first uid of the accounts (BWTIDY_UID_BASE, 70000
+  by default) with HOME a writable temporary directory, as the workers run it.
+
+It removes the containers it started, also when a check fails. It exits 0 when every check
+passes, 1 with the reason when one fails and 2 on wrong arguments.
+"""
+
+import contextlib
+import json
+import re
+import secrets
+import subprocess
+import sys
+import time
+
+PROG = "image-smoke"
+## the default of BWTIDY_UID_BASE (bwtidy.gateway.settings.DEFAULT_UID_BASE)
+UID_BASE = 70000
+START_TIMEOUT = 60.0
+COMMAND_TIMEOUT = 120.0
+HEALTH_URL = "http://127.0.0.1:8000/api/health"
+HEALTH_CODE = (
+    "import urllib.request\n"
+    f"print(urllib.request.urlopen({HEALTH_URL!r}, timeout=2).read().decode())\n"
+)
+BW_HOME = "/tmp/image-smoke-home"
+## what scripts/release and image.yml pass as BWTIDY_COMMIT: the commit's date and short hash
+COMMIT = re.compile(r"[0-9]{6} ([0-9a-f]{7,40})")
+BW_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\S*")
+
+
+class Failed(Exception):
+    """A check failed, with the reason as its message."""
+
+
+def docker(*args: str, timeout: float = COMMAND_TIMEOUT) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            ["docker", *args], capture_output=True, text=True, timeout=timeout, check=False
+        )
+    except FileNotFoundError as error:
+        raise Failed("docker is not installed") from error
+    except subprocess.TimeoutExpired as error:
+        raise Failed(f"docker {args[0]} took longer than {timeout:g} s") from error
+
+
+def expected_version(image: str) -> str:
+    """What /api/health of the image must answer, from its labels and BWTIDY_COMMIT."""
+    result = docker("image", "inspect", "--format", "{{json .Config}}", image)
+    if result.returncode != 0:
+        raise Failed(f"no image {image} in the local docker: {result.stderr.strip()}")
+    config = json.loads(result.stdout)
+    labels = config.get("Labels") or {}
+    version = labels.get("org.opencontainers.image.version", "")
+    revision = labels.get("org.opencontainers.image.revision", "")
+    if not version or not revision:
+        raise Failed(
+            "the image lacks the label org.opencontainers.image.version or "
+            "org.opencontainers.image.revision"
+        )
+    env = dict(item.split("=", 1) for item in config.get("Env") or [] if "=" in item)
+    commit = env.get("BWTIDY_COMMIT", "")
+    match = COMMIT.fullmatch(commit)
+    if match is None:
+        raise Failed(f"the image's BWTIDY_COMMIT is {commit!r}, not the date and short hash")
+    if not revision.startswith(match.group(1)):
+        raise Failed(f"BWTIDY_COMMIT {commit!r} is not the commit of the label revision {revision}")
+    return f"{version} ({commit})"
+
+
+def logs(name: str) -> str:
+    result = docker("logs", "--tail", "40", name)
+    return (result.stdout + result.stderr).strip()
+
+
+def running(name: str) -> bool:
+    result = docker("container", "inspect", "--format", "{{.State.Running}}", name)
+    return result.stdout.strip() == "true"
+
+
+def check_health(image: str, name: str, expected: str) -> None:
+    options = ["--network", "none", "--init", "--tmpfs", "/data/accounts", "--tmpfs", "/tmp"]
+    result = docker("run", "--detach", "--name", name, *options, image)
+    if result.returncode != 0:
+        raise Failed(f"the container does not start: {result.stderr.strip()}")
+    deadline = time.monotonic() + START_TIMEOUT
+    while True:
+        result = docker("exec", name, "python3", "-c", HEALTH_CODE, timeout=10)
+        if result.returncode == 0:
+            break
+        if not running(name):
+            raise Failed(f"the container stopped before /api/health answered:\n{logs(name)}")
+        if time.monotonic() > deadline:
+            raise Failed(
+                f"/api/health did not answer within {START_TIMEOUT:g} s:\n"
+                f"{result.stderr.strip()}\n{logs(name)}"
+            )
+        time.sleep(1)
+    try:
+        health = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise Failed(f"/api/health answers no JSON: {result.stdout.strip()!r}") from error
+    if health.get("status") != "ok" or health.get("version") != expected:
+        raise Failed(f"/api/health answers {health}, not status ok and version {expected!r}")
+    print(f"{PROG}: /api/health answers status ok and version {expected}", flush=True)
+
+
+def check_bw(image: str, name: str) -> None:
+    uid = f"{UID_BASE}:{UID_BASE}"
+    options = ["--network", "none", "--user", uid, "--env", f"HOME={BW_HOME}"]
+    options += ["--tmpfs", f"{BW_HOME}:mode=1777", "--entrypoint", "bw"]
+    result = docker("run", "--rm", "--name", name, *options, image, "--version")
+    output = result.stdout.strip()
+    if result.returncode != 0 or BW_VERSION.fullmatch(output) is None:
+        raise Failed(
+            f"bw --version as uid {UID_BASE} exits {result.returncode}:\n"
+            f"{(result.stdout + result.stderr).strip()}"
+        )
+    print(f"{PROG}: bw {output} runs as uid {UID_BASE}", flush=True)
+
+
+def smoke(image: str) -> None:
+    prefix = f"bwtidy-image-smoke-{secrets.token_hex(4)}"
+    gateway, bw = f"{prefix}-gateway", f"{prefix}-bw"
+    try:
+        expected = expected_version(image)
+        check_health(image, gateway, expected)
+        check_bw(image, bw)
+    finally:
+        for name in (gateway, bw):
+            ## a failed removal must not hide the reason of the check that failed
+            with contextlib.suppress(Failed):
+                docker("rm", "--force", "--volumes", name)
+
+
+def main(args: list[str]) -> int:
+    if len(args) != 1 or args[0] in ("-h", "--help") or args[0].startswith("-"):
+        help_asked = args in (["-h"], ["--help"])
+        print(__doc__, file=sys.stdout if help_asked else sys.stderr)
+        return 0 if help_asked else 2
+    try:
+        smoke(args[0])
+    except Failed as error:
+        print(f"{PROG}: {args[0]} fails: {error}", file=sys.stderr)
+        return 1
+    print(f"{PROG}: {args[0]} passes")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

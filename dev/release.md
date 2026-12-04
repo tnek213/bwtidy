@@ -300,11 +300,12 @@ place of an older one.
 
 ### The workflow Release
 
-On a push of a tag `v*` its job `release` checks out the tag with the whole
+On a push of a tag `v*` its job `check` checks out the tag with the whole
 history and its tags. It runs the check of the release notes
 (`scripts/release lint`, the check "versions" of `scripts/ci`) and checks the
 tag as `scripts/release tag` does (`scripts/release check-tag VERSION`). Then
-it creates the GitHub release `vVERSION` titled "bwtidy VERSION" with
+its job `image` publishes the image. Only after it its job `release` creates
+the GitHub release `vVERSION` titled "bwtidy VERSION" with
 `gh release create --verify-tag`, as a pre-release when the version has a
 pre-release suffix. Its body is what `scripts/release notes VERSION` prints:
 the version's entry without its heading and metadata line, each paragraph and
@@ -314,13 +315,15 @@ relative link made absolute on the docs site (<https://tnek213.github.io/bwtidy/
 which serves a page `X.md` at `X/`). Run it to see the body before you tag. A
 run again after a failure finds the release and writes its body instead.
 
-Then its job `image` calls the workflow "Image" with the version, which pushes
-the image as `VERSION` and `latest`
-([Publishing the image](#publishing-the-image)). GitHub starts no workflow
-from an event that a workflow's `GITHUB_TOKEN` causes, so "Image" would never
-see the release published, and "Release" calls it instead. Only the job
-`release` and the job `sync` below can write to the repository's contents,
-`image` has the permissions of the provenance attestation.
+The job `image` calls the workflow "Image" with the version, which tests the
+image and then pushes it as `VERSION` and `latest`
+([Publishing the image](#publishing-the-image)). So a version whose image fails
+gets no GitHub release. The job `release` runs when `image` skips too, as it
+does while the repository is private. GitHub starts no workflow from an event
+that a workflow's `GITHUB_TOKEN` causes, so "Image" would never see the release
+published, and "Release" calls it instead. Only the job `release` and the job
+`sync` below can write to the repository's contents. The job `image` has the
+permissions of the provenance attestation.
 
 On every push to main that changes `docs/releases.md` or the workflow, and by
 hand ("Run workflow"), its job `sync` writes the notes of each version of
@@ -606,13 +609,57 @@ build stages. The app stage
 also removes pip, which comes with the base image: nothing in the image runs it,
 and a scanner would report on its vendored packages.
 
+Before it pushes anything, the workflow builds the image into the runner's
+docker and tests it with `scripts/image-smoke`. Nothing else starts an image
+before a release: the pull request ci builds none, and a local build uses
+another BuildKit than the workflow. The script runs the image without a network
+and checks two things:
+
+- The gateway starts with a temporary data directory, and `/api/health`
+  answers `ok` with the version and commit of the image's labels.
+- `bw --version` works as the first uid of the accounts (`BWTIDY_UID_BASE`)
+  with a temporary `HOME`, as each account's worker runs it.
+
+It removes the containers it started and exits non-zero with the reason when a
+check fails. Only then does the workflow build again with the attestations and
+push. That build has the same builder and inputs, so it comes from the cache.
+The step after it fails the job unless the pushed `linux/amd64` image has the
+config digest of the tested one.
+
 The workflow fails, saying why, when the version of a release or its tag is not
 the version in `frontend/package.json` (or `v` plus it), or when the repository
 secret `DOCKERHUB_TOKEN` is missing. The job skips while the repository is
-private. It has no "Run workflow" button. When the image of a release fails, fix
-the cause and run the failed jobs of that run of "Release" again ("Re-run failed
-jobs"). That publishes the image of the version, unless Docker Hub has its tag
-already, as a version tag is immutable there.
+private. It has no "Run workflow" button.
+
+When the image of a release fails before the push (its build or its test),
+Docker Hub and GitHub have nothing of the version yet. A failure that passes
+by itself (a timeout) needs only the failed jobs of that run of "Release"
+again ("Re-run failed jobs"). For a fault in the image, delete the
+tag (`git push origin :refs/tags/vVERSION` and `git tag -d vVERSION`) and fix
+the cause in a pull request. Then release the same version again
+([To release](#to-release)): `scripts/release prepare VERSION` dates its entry
+anew and takes in the fix's bullet.
+
+Once the push went through, Docker Hub has the version's tag for good, as a
+version tag is immutable there. When only the job `release` failed after it,
+run the failed jobs again. When a step of "Image" failed after the push (the
+pushed image is not the tested one, or the attestation failed), its image
+stays without a test or an attestation. Withdraw it on Docker Hub, fix the
+cause and release a new version.
+
+Test an image you built yourself before you rely on it. Build it with the
+labels and the commit the workflow gives it, as the script checks them:
+
+```sh
+docker build --target app --tag bwtidy:smoke \
+  --build-arg BWTIDY_COMMIT="$(git log -1 --format='%cd %h' --date=format:%y%m%d)" \
+  --label org.opencontainers.image.version="$(node -p "require('./frontend/package.json').version")" \
+  --label org.opencontainers.image.revision="$(git rev-parse HEAD)" .
+scripts/image-smoke bwtidy:smoke
+```
+
+A build with a docker-container builder (`docker buildx create --driver
+docker-container`) has a recent BuildKit like the workflow's.
 
 Set it up once:
 
