@@ -45,6 +45,7 @@ def call(app: App, fn: Any, *args: Any) -> Any:
 
 def served(app: App, item_id: str) -> dict[str, Any]:
     """The item as bw serve has it once it lists the item after a sync."""
+    app.beat()
     wait_until_listed(app, item_id)
     return call(app, app.session.client.get_item, item_id)
 
@@ -54,6 +55,7 @@ def downloaded(app: App, item_id: str, attachment_id: str) -> bytes:
 
 
 def post(app: App, *operations: dict[str, Any]) -> Any:
+    app.beat()
     response = app.client.post("/api/operations", json={"operations": list(operations)})
     app.settle()
     return response
@@ -79,6 +81,7 @@ def test_a_renamed_attachment_keeps_its_bytes_and_restore_renames_it_back(
     where = family(app) if place == "Family" else {}
     name = f"Rename attachment {place}"
     item_id = elsewhere.note_with_attachment(name, "old.txt", CONTENT, **where)
+    app.beat()
     wait_until_listed(app, item_id)
     call(app, app.session.cache.load)
     item = app.session.cache.items_by_id()[item_id]
