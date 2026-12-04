@@ -480,6 +480,19 @@ def test_a_second_cli_pin_changes_nothing(deps, cli_root, monkeypatch):
     assert errors == []
 
 
+def test_the_cli_pin_keeps_the_overrides_of_package_json(deps, cli_root, monkeypatch):
+    ls_remote(deps, monkeypatch, ANNOTATED)
+    package = cli_root / "docker" / "bitwarden-cli" / "package.json"
+    wanted = json.loads(package.read_text())
+    wanted["overrides"] = {"node-forge": "1.4.4"}
+    package.write_text(json.dumps(wanted, indent=2) + "\n")
+    before = package.read_text()
+    errors: list[str] = []
+    assert deps.update_cli_pin(cli_root, False, errors)
+    assert errors == []
+    assert package.read_text() == before
+
+
 def test_a_cli_version_without_its_tag_fails_naming_it(deps, cli_root, monkeypatch):
     ls_remote(deps, monkeypatch, "")
     before = tree(cli_root)
