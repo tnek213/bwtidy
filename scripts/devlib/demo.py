@@ -41,18 +41,27 @@ def project_name(root: Path = ROOT) -> str:
     return f"bwtidy-demo-{slug(root)}"
 
 
+def image(root: Path, role: str) -> str:
+    """The image of a role in the worktree's stack: the project as its name, the role as its tag.
+
+    A role appended to the name instead would equal an image name of a worktree whose own name
+    ends in that role.
+    """
+    return f"{project_name(root)}:{role}"
+
+
 def base_image(root: Path = ROOT) -> str:
     """The normal image built from this worktree, which the demo image starts FROM."""
-    return f"{project_name(root)}-base:local"
+    return image(root, "base")
 
 
 def demo_image(root: Path = ROOT) -> str:
-    return f"{project_name(root)}:local"
+    return image(root, "demo")
 
 
 def edge_image(root: Path = ROOT) -> str:
     """nginx with the edge's config built in (demo/edge/Dockerfile)."""
-    return f"{project_name(root)}-edge:local"
+    return image(root, "edge")
 
 
 def public_bridge(root: Path = ROOT) -> str:
