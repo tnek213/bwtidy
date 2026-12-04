@@ -61,13 +61,16 @@ server {
         return 303 /demo?note=full;
     }
 
-    ## MCP over streamable HTTP: an answer may be a stream of events that stays open, so nothing
-    ## is buffered in either direction and a quiet stream is not cut after a minute
+    ## MCP over streamable HTTP: an answer may be a stream of events that stays open, so the
+    ## answers are not buffered and a quiet stream is not cut after a minute
     location /mcp {
         limit_req zone=mcp burst=${DEMO_MCP_BURST} nodelay;
         client_max_body_size 1m;
         proxy_buffering off;
-        proxy_request_buffering off;
+        ## a request is one whole JSON message, read before it is sent on: unbuffered, an answer
+        ## the demo gives before the body arrived (a 401) makes nginx close the connection it
+        ## told the client to keep
+        proxy_request_buffering on;
         proxy_cache off;
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
