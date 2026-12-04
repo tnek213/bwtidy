@@ -1,7 +1,9 @@
 """The triggers and tags of .github/workflows/image.yml: it publishes only a release, and a
 release comes only from release.yml."""
 
+import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -60,10 +62,26 @@ def test_a_release_comes_only_from_the_call_of_release_yml():
 def test_release_yml_calls_it_with_the_version_and_the_secrets():
     job = RELEASE["jobs"]["image"]
     assert job["uses"] == "./.github/workflows/image.yml"
-    assert job["with"] == {"version": "${{ needs.release.outputs.version }}"}
+    assert job["with"] == {"version": "${{ needs.check.outputs.version }}"}
     assert job["secrets"] == "inherit"
-    assert job["needs"] == "release"
+    assert job["needs"] == "check"
     assert job["permissions"] == WORKFLOW["jobs"]["publish"]["permissions"] | {"contents": "read"}
+
+
+def test_release_yml_creates_the_github_release_only_after_the_image():
+    jobs = RELEASE["jobs"]
+    check_steps = [step.get("name") for step in jobs["check"]["steps"]]
+    assert "Check the release notes" in check_steps
+    assert "Check the date of the tag" in check_steps
+    assert "permissions" not in jobs["check"]
+    release = jobs["release"]
+    assert release["needs"] == ["check", "image"]
+    condition = release["if"]
+    assert "needs.image.result == 'success'" in condition
+    assert "needs.image.result == 'skipped'" in condition
+    assert "needs.check.result == 'success'" in condition
+    assert "Create the GitHub release" in [step.get("name") for step in release["steps"]]
+    assert release["permissions"] == {"contents": "write"}
 
 
 def test_a_call_with_the_version_tags_it_and_latest(tmp_path):
@@ -103,3 +121,88 @@ def test_a_release_image_gets_its_provenance_and_sbom():
     assert build["with"]["provenance"] == "mode=max"
     attest = next(step for step in steps if "attest-build-provenance" in step.get("uses", ""))
     assert attest["with"]["subject-digest"] == "${{ steps.build.outputs.digest }}"
+
+
+def build_steps() -> tuple[dict, dict]:
+    steps = WORKFLOW["jobs"]["publish"]["steps"]
+    by_id = {step.get("id"): step for step in steps}
+    return by_id["test-build"], by_id["build"]
+
+
+def test_the_image_is_tested_before_the_build_that_pushes_it():
+    steps = WORKFLOW["jobs"]["publish"]["steps"]
+    order = [step.get("id") or step.get("name") for step in steps]
+    smoke = order.index("Test the image")
+    assert order.index("test-build") < smoke < order.index("build")
+    assert STEPS["Test the image"]["run"] == (
+        'scripts/image-smoke "docker.io/tnek213/bwtidy:$VERSION"'
+    )
+    assert STEPS["Test the image"]["env"] == {"VERSION": "${{ steps.meta.outputs.version }}"}
+    tested, _ = build_steps()
+    assert tested["with"]["load"] is True
+    assert "push" not in tested["with"]
+    assert tested["with"]["provenance"] is False
+    assert tested["with"]["sbom"] is False
+
+
+def test_the_pushing_build_has_the_inputs_of_the_tested_one():
+    tested, pushed = build_steps()
+    assert tested["uses"] == pushed["uses"]
+    differ = {"load", "push", "provenance", "sbom"}
+    assert {key: value for key, value in tested["with"].items() if key not in differ} == {
+        key: value for key, value in pushed["with"].items() if key not in differ
+    }
+
+
+def test_the_job_fails_when_the_pushed_image_is_not_the_tested_one():
+    steps = WORKFLOW["jobs"]["publish"]["steps"]
+    order = [step.get("id") or step.get("name") for step in steps]
+    check = order.index("Check that the pushed image is the tested one")
+    attest = next(i for i, step in enumerate(steps) if "attest" in step.get("uses", ""))
+    assert order.index("build") < check < attest
+    step = STEPS["Check that the pushed image is the tested one"]
+    assert step["env"] == {
+        "DIGEST": "${{ steps.build.outputs.digest }}",
+        "TESTED_METADATA": "${{ steps.test-build.outputs.metadata }}",
+    }
+    assert '"containerimage.config.digest"' in step["run"]
+    assert ".config.digest" in step["run"]
+    assert "exit 1" in step["run"]
+
+
+def run_digest_check(tmp_path: Path, tested: str, pushed: str) -> subprocess.CompletedProcess:
+    """Runs the check against a fake docker whose registry holds an index of the amd64 image
+    with config pushed and its attestation manifest."""
+    index = {
+        "manifests": [
+            {"digest": "sha256:amd64", "platform": {"os": "linux", "architecture": "amd64"}},
+            {"digest": "sha256:att", "platform": {"os": "unknown", "architecture": "unknown"}},
+        ]
+    }
+    manifests = {"sha256:index": index, "sha256:amd64": {"config": {"digest": pushed}}}
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    for digest, body in manifests.items():
+        (tmp_path / digest.replace(":", "-")).write_text(json.dumps(body))
+    fake = f"""#!/bin/sh
+[ "$1 $2 $3 $4" = "buildx imagetools inspect --raw" ] || exit 9
+cat "{tmp_path}/$(echo "${{5#*@}}" | tr : -)"
+"""
+    (bin_dir / "docker").write_text(fake)
+    (bin_dir / "docker").chmod(0o755)
+    env = {
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "DIGEST": "sha256:index",
+        "TESTED_METADATA": json.dumps({"containerimage.config.digest": tested}),
+    }
+    run = STEPS["Check that the pushed image is the tested one"]["run"]
+    return subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True)
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq, as the runner has")
+def test_the_digest_check_passes_on_the_tested_config_alone(tmp_path):
+    assert run_digest_check(tmp_path, "sha256:cfg", "sha256:cfg").returncode == 0
+    other = run_digest_check(tmp_path, "sha256:cfg", "sha256:other")
+    assert other.returncode == 1
+    assert "is not the image scripts/image-smoke tested" in other.stderr
+    assert run_digest_check(tmp_path, "", "").returncode == 1

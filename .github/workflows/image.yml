@@ -1,8 +1,9 @@
 # Builds the image and pushes it to Docker Hub (docker.io/tnek213/bwtidy) for every release alone, as
-# VERSION and latest, with a signed provenance attestation and an SBOM. release.yml calls it with its
-# version, as a GitHub release that a workflow's GITHUB_TOKEN creates starts no other workflow. A
-# release whose image failed is published by running the failed jobs of its Release run again. The
-# job skips while the repo is private, as the image is made public together with the repo.
+# VERSION and latest, with a signed provenance attestation and an SBOM. It builds the image into the
+# runner's docker first and pushes only once scripts/image-smoke passes on it, as a version tag on
+# Docker Hub can never move to a fixed image. release.yml calls it with its version before it
+# creates the GitHub release (dev/release.md, Publishing the image, says what to do when it fails).
+# The job skips while the repo is private, as the image is made public together with the repo.
 name: Image
 
 on:
@@ -84,6 +85,32 @@ jobs:
               ;;
           esac
           echo "count=$count" >> "$GITHUB_OUTPUT"
+      # the image to test, built into the runner's docker, which takes no attestations. The build
+      # that pushes has the same builder and inputs, so it comes from the cache, and the check after
+      # it proves that it pushed this image.
+      # v7.4.0
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        id: test-build
+        with:
+          context: .
+          target: app
+          load: true
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            BWTIDY_COMMIT=${{ steps.meta.outputs.commit }}
+            BWTIDY_STARS=${{ steps.stars.outputs.count }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/tnek213/bwtidy
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+      - name: Test the image
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: scripts/image-smoke "docker.io/tnek213/bwtidy:$VERSION"
       # v7.4.0
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         id: build
@@ -103,6 +130,22 @@ jobs:
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
             org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
             org.opencontainers.image.licenses=AGPL-3.0-or-later
+      - name: Check that the pushed image is the tested one
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TESTED_METADATA: ${{ steps.test-build.outputs.metadata }}
+        run: |
+          set -euo pipefail
+          image=docker.io/tnek213/bwtidy
+          tested="$(jq -r '."containerimage.config.digest" // empty' <<<"$TESTED_METADATA")"
+          index="$(docker buildx imagetools inspect --raw "$image@$DIGEST")"
+          manifest="$(jq -r '[.manifests[]? | select(.platform.os == "linux" and .platform.architecture == "amd64")][0].digest // empty' <<<"$index")"
+          pushed="$(docker buildx imagetools inspect --raw "$image@${manifest:-$DIGEST}" | jq -r '.config.digest // empty')"
+          echo "tested config $tested, pushed config $pushed"
+          if [ -z "$tested" ] || [ "$pushed" != "$tested" ]; then
+            echo "the pushed image $image@$DIGEST is not the image scripts/image-smoke tested" >&2
+            exit 1
+          fi
       # signed SLSA provenance on GitHub and next to the image on Docker Hub: anyone can check that
       # an image was built by this workflow from a given commit (gh attestation verify, dev/release.md)
       # v4.2.2

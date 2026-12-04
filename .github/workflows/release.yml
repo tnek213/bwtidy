@@ -1,10 +1,11 @@
 # Releases bwtidy from a tag vVERSION that scripts/release tag pushes (dev/release.md, To release):
-# checks the release notes and the tag's date, creates the GitHub release with the version's entry
-# of docs/releases.md as its body and then publishes the image through image.yml. A GitHub release
-# that this workflow's GITHUB_TOKEN creates starts no other workflow, so image.yml would never see
-# it published: that is why this workflow calls image.yml. On a push to main that changes the
-# release notes, and by hand, it writes each entry into the body of its GitHub release again, so a
-# correction reaches GitHub too.
+# checks the release notes and the tag's date, publishes the image through image.yml, which tests
+# it before it pushes it, and then creates the GitHub release with the version's entry of
+# docs/releases.md as its body. So a release whose image fails its test gets no GitHub release. A
+# GitHub release that this workflow's GITHUB_TOKEN creates starts no other workflow, so image.yml
+# would never see it published: that is why this workflow calls image.yml. On a push to main that
+# changes the release notes, and by hand, it writes each entry into the body of its GitHub release
+# again, so a correction reaches GitHub too.
 name: Release
 
 on:
@@ -24,12 +25,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  check:
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
-    # to create the GitHub release
-    permissions:
-      contents: write
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -55,12 +53,37 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: scripts/release check-tag "$VERSION"
+
+  image:
+    needs: check
+    # the provenance attestation of image.yml: a token from GitHub's OIDC to sign it, and the right
+    # to store it
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/image.yml
+    with:
+      version: ${{ needs.check.outputs.version }}
+    secrets: inherit
+
+  release:
+    needs: [check, image]
+    # image.yml skips its job while the repo is private, and the release comes all the same
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    # to create the GitHub release
+    permissions:
+      contents: write
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
           scripts/release notes "$VERSION" >"$RUNNER_TEMP/notes.md"
           # a run again after a failure later on finds the release and keeps its body in step
@@ -74,19 +97,6 @@ jobs:
           fi
           gh release create "$TAG" --title "bwtidy $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
             --verify-tag "${prerelease[@]}"
-
-  image:
-    needs: release
-    # the provenance attestation of image.yml: a token from GitHub's OIDC to sign it, and the right
-    # to store it
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    uses: ./.github/workflows/image.yml
-    with:
-      version: ${{ needs.release.outputs.version }}
-    secrets: inherit
 
   sync:
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
