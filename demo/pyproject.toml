@@ -25,7 +25,7 @@ dev = [
 ]
 
 [tool.uv.sources]
-bwtidy = { path = "../backend" }
+bwtidy = { path = "../backend", editable = true }
 
 [tool.ty.environment]
 ## the stubs of the backend for the packages that ship none
