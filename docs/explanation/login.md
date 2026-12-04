@@ -1,19 +1,20 @@
 # Logging in
 
-Getting into your vault takes up to three steps. You pick the account, log
-the Bitwarden CLI in once and unlock the vault. The steps to follow are in
+Getting into your vault on a Bitwarden or Vaultwarden server takes up to
+three steps. You pick the account, log the Bitwarden CLI in once and unlock
+the vault. The steps to follow are in
 [Run bwtidy](../how-to/run.md#log-in-the-first-time), and this page explains
 what happens behind them.
 
-Whether the Bitwarden login or the unlock comes next depends on whether the
+Whether the vault login or the unlock comes next depends on whether the
 account's CLI is logged in. The CLI stays logged in from one session to the
 next, so most of the time you only unlock.
 
-```mermaid alt="A browser without a remembered account starts at the account form. The account form and a remembered account both lead to the Bitwarden login while the CLI is logged out and to the unlock while it is logged in. Both start a session, and a failed unlock at the Bitwarden login leaves the unlock to try again. When the session ends the same choice comes again, and Switch account goes back to the account form."
+```mermaid alt="A browser without a remembered account starts at the account form. The account form and a remembered account both lead to the vault login while the CLI is logged out and to the unlock while it is logged in. Both start a session, and a failed unlock at the vault login leaves the unlock to try again. When the session ends the same choice comes again, and Switch account goes back to the account form."
 stateDiagram-v2
   direction LR
   state "Account form" as Account
-  state "Bitwarden login" as BwLogin
+  state "Vault login" as BwLogin
   state "Unlock" as Unlock
   state "Session" as Session
   state cli <<choice>>
@@ -31,10 +32,10 @@ stateDiagram-v2
 
 ## The account
 
-An account is a Bitwarden server and an email. The account form only picks
+An account is a server and an email. The account form only picks
 the account. It starts nothing and asks for no password. The browser
 remembers the account, so the next time you skip the form. A new account
-gets its own directory at its first Bitwarden login and keeps it only when
+gets its own directory at its first vault login and keeps it only when
 that login and the first unlock succeed. bwtidy refuses a server that does
 not resolve to a public address unless `BWTIDY_ALLOWED_SERVERS` allows it (see
 [Configuration](../reference/configuration.md#set-in-env)).
@@ -58,7 +59,7 @@ unlock.
 The unlock sends the master password to the account's `bw serve`, which
 decrypts the vault. Then bwtidy syncs and loads the vault into the worker's
 memory. It makes sure [its note](tool-note.md) is there and re-encrypts the
-backups if your master password changed. The Bitwarden login unlocks with
+backups if your master password changed. The vault login unlocks with
 the password you typed for it, so you type it only once.
 
 ## The session

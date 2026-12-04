@@ -1,7 +1,8 @@
 # Run bwtidy
 
 bwtidy runs as one Docker container with the official Bitwarden CLI inside.
-You need Docker with Compose. The usual way is the ready-made image
+It works with a vault on a Bitwarden or Vaultwarden server. You need Docker
+with Compose. The usual way is the ready-made image
 `docker.io/tnek213/bwtidy` from Docker Hub. `compose.yaml` pulls it, so you
 have nothing to build. Every tag of the image is a release:
 
@@ -63,7 +64,7 @@ mail.
 2. For an account bwtidy does not know yet, a dialog offers to create it.
    Click Create. bwtidy keeps a new account only when its first login and
    unlock succeed.
-3. bwtidy shows a Bitwarden login with the server and email filled in. Type
+3. bwtidy shows a vault login with the server and email filled in. Type
    your master password and click Log in. A console below the form shows
    what the Bitwarden CLI prints.
 4. On a first login from a new device bitwarden.com emails you a one-time

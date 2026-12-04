@@ -2,11 +2,11 @@
 
 Written for bwtidy COMMIT. The project is at <https://github.com/tnek213/bwtidy>.
 
-This page is for when the vault itself is gone or badly broken. The account
-may be lost or most items deleted, or you may be moving to a new account. You
-import a backup's exports into an empty account and put the attachments back.
-Every item comes back as a new item with a new id (see
-[What does not come back](#what-does-not-come-back)).
+This page is for when your vault on a Bitwarden or Vaultwarden server is gone
+or badly broken. The account may be lost or most items deleted, or you may be
+moving to a new account. You import a backup's exports into an empty account
+and put the attachments back. Every item comes back as a new item with a new
+id (see [What does not come back](#what-does-not-come-back)).
 
 > [!TIP]
 > When only a bwtidy change went wrong and the vault is otherwise fine, use

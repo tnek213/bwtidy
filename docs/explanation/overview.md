@@ -1,11 +1,13 @@
 # How bwtidy fits together
 
 bwtidy is one Docker container. Inside it run a small web server called the
-gateway, one worker for each Bitwarden account in use and the official
+gateway, one worker for each vault account in use and the official
 Bitwarden CLI. Your browser and your AI agent only ever talk to the gateway.
-Only the Bitwarden CLI talks to your Bitwarden server.
+Only the Bitwarden CLI talks to your server. bwtidy works with a vault on a
+Bitwarden or Vaultwarden server, which these docs call your vault and your
+server.
 
-```mermaid alt="The browser and an MCP client with its token reach the gateway inside the bwtidy container over HTTP. The gateway runs as root and passes each request on to the worker of its account. Each worker runs as its account's own uid with a Bitwarden CLI of its own, and only the Bitwarden CLI talks to the Bitwarden server outside the container."
+```mermaid alt="The browser and an MCP client with its token reach the gateway inside the bwtidy container over HTTP. The gateway runs as root and passes each request on to the worker of its account. Each worker runs as its account's own uid with a Bitwarden CLI of its own, and only the Bitwarden CLI talks to your server outside the container."
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "rankSpacing": 32, "nodeSpacing": 24}}}%%
 flowchart LR
   browser["Browser"]
@@ -21,7 +23,7 @@ flowchart LR
     gateway --> workerA
     gateway --> workerB
   end
-  server[("Bitwarden<br/>server")]
+  server[("Your<br/>server")]
   browser -- HTTP --> gateway
   agent -- HTTP --> gateway
   serveA --> server
@@ -49,7 +51,7 @@ flowchart LR
 
 ## Where your data is
 
-- Your vault stays on your Bitwarden server. While you are logged in the
+- Your vault stays on your server. While you are logged in the
   worker keeps a copy of it in memory.
 - On disk each account has a directory with the Bitwarden CLI's login, a
   SQLite file and a log. The SQLite file holds the queue, the Change log and
@@ -59,7 +61,7 @@ flowchart LR
   [The bwtidy note](tool-note.md).
 - bwtidy has no telemetry. It sends nothing to its author or anyone else.
   The only connection out of the container is the one from the Bitwarden CLI
-  to your Bitwarden server. The usage stats you can turn on stay in a file on
+  to your server. The usage stats you can turn on stay in a file on
   your machine.
 
 ## What happens when you use it

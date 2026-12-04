@@ -36,7 +36,7 @@ password fields when your master password changed or a field is no longer
 hidden. These writes go straight to `bw serve` without the queue or a backup,
 because they run before the session starts.
 
-If you archive the note in another Bitwarden app, bwtidy still finds it at
+If you archive the note in another vault app, bwtidy still finds it at
 the next unlock. Your templates and other settings stay. With premium, saves
 and password updates leave the note archived.
 
@@ -49,9 +49,9 @@ in the note is lost, and bwtidy goes on with the same note.
 Bitwarden lists no archived items for an account without premium. bwtidy then
 asks for the note by the id it remembers. If that does not find it, bwtidy
 looks through your personal vault export for it. When that export fails, or
-Bitwarden fails to answer a note it asks for, the unlock stops with an error
+the server fails to answer a note it asks for, the unlock stops with an error
 that says why. bwtidy creates no second note then. You can try again once
-Bitwarden answers.
+the server answers.
 
 Every other change saves one section through the queue like any edit, with a
 backup first. The section is applied to the note as the note is at that
@@ -62,7 +62,7 @@ skip the queue and they take a backup too.
 
 The To fill in list keeps itself current. Whenever bwtidy loads the vault it
 drops the fields that have a value now, whether you filled them in bwtidy or
-in any other Bitwarden app. It drops the items that are gone or in the trash
+in any other vault app. It drops the items that are gone or in the trash
 too. When the list changed it queues the new list.
 
 ## How it is protected
@@ -87,7 +87,7 @@ already holds, so keep it in your personal vault.
 
 ## Renaming the note
 
-You can rename the note in any Bitwarden app. bwtidy still finds it by its
+You can rename the note in any vault app. bwtidy still finds it by its
 id, so your templates and the other settings stay. The grid then warns that
 bwtidy's note is named "NAME" now and offers two buttons:
 

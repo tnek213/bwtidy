@@ -12,7 +12,7 @@ digraph {
   fontname="sans-serif"
   node [fontname="sans-serif" fontsize=13 shape=box style="rounded,filled" fillcolor="#ffffff" color="#5c6bc0" margin="0.12,0.06"]
   edge [fontname="sans-serif" fontsize=12 color="#455a64"]
-  vault [label="Your Bitwarden vault" shape=cylinder fillcolor="#e8eaf6"]
+  vault [label="Your vault" shape=cylinder fillcolor="#e8eaf6"]
   worker [label="Worker's memory\nwhile you are logged in" fillcolor="#e8eaf6"]
   grid [label="Grid\neach revealed cell\nfor up to 30 seconds"]
   queue [label="Queue in SQLite\nage-encrypted" shape=cylinder fillcolor="#f1f8e9" color="#558b2f"]

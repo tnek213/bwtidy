@@ -68,13 +68,13 @@ accepted proposals are written to your vault.
 
 Before each write of your changes bwtidy saves a backup of the whole vault.
 The backup is an age-encrypted ZIP stored in bwtidy's backups volume. You can
-restore it with standard tools. Your vault stays on your Bitwarden or
-Vaultwarden server. bwtidy reads and writes vault data through Bitwarden's
-official CLI.
+restore it with standard tools. Your vault stays on your server. bwtidy reads
+and writes vault data through Bitwarden's official CLI.
 
 bwtidy is for people who want their Bitwarden or Vaultwarden vault to follow
 standards they define themselves. It helps them apply those standards
-consistently across the vault.
+consistently across the vault. The rest of the docs call it "your vault" and
+the Bitwarden or Vaultwarden server it is on "your server".
 
 <!-- end of intro -->
 
@@ -122,8 +122,8 @@ version. A Vaultwarden on your own network also needs its URL in
 `BWTIDY_ALLOWED_SERVERS`, as bwtidy refuses a server on a private address
 otherwise.
 
-Open <http://127.0.0.1:8765> on the host and log in with your Bitwarden or
-Vaultwarden account. [Run bwtidy](https://tnek213.github.io/bwtidy/how-to/run/)
+Open <http://127.0.0.1:8765> on the host and log in with your vault account.
+[Run bwtidy](https://tnek213.github.io/bwtidy/how-to/run/)
 goes through the first login and covers a build of your own.
 [Update, stop and logs](https://tnek213.github.io/bwtidy/how-to/run/#update-stop-and-logs)
 shows how to move to a new version.

@@ -14,11 +14,11 @@ this page names an item, pick a similar one of your own.
 If you see the [cookie notice](../reference/configuration.md#cookie-notice),
 click Accept to continue to the account form.
 
-Enter your Bitwarden server and email, then click Continue.
+Enter your Bitwarden or Vaultwarden server and email, then click Continue.
 
 ![The account form with the server and email filled in and Continue outlined](../images/tutorial-account-form.png)
 
-The first time, bwtidy offers to create the account and runs a Bitwarden
+The first time, bwtidy offers to create the account and runs a vault
 login that unlocks the vault too (see
 [Log in the first time](../how-to/run.md#log-in-the-first-time)). Later
 logins ask only for your master password. Type it and click Unlock.

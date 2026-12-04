@@ -19,8 +19,8 @@ only listener. It serves the built frontend at `/` and the docs site at
 `/docs/`. It keeps the browser's routing cookie. It answers `/api/health`
 itself and proxies the rest of `/api/*` to the worker of that cookie's
 account. It proxies `/mcp` to the worker of the bearer token's account. A
-Bitwarden login for a new account makes the gateway create the account's
-directory. When the browser unlocks or starts a Bitwarden login, the gateway
+vault login for a new account makes the gateway create the account's
+directory. When the browser unlocks or starts a vault login, the gateway
 starts the account's worker. Before a worker runs it answers from the account
 directory whether the account exists and whether it is pending and has its CLI
 logged in.
@@ -37,7 +37,7 @@ A worker (`main.py`, entry point `bwtidy`) serves one account for one
 session. It runs as the account's own uid on a unix socket in the account's
 socket directory. It starts its own `bw serve` as a child on a second socket
 and holds the unlocked vault in RAM. It exits when the session ends. Only bw
-talks to the Bitwarden server.
+talks to the vault server.
 
 [How bwtidy fits together](explanation/overview.md) draws these processes for
 two accounts. The gateway listens on port 8000 in the container. A worker
@@ -128,7 +128,7 @@ session is visible. The hooks are these:
   the keeper as a peer of the write path for the account data deletion.
 
 The frontend (`frontend/src`) uses React, MUI and AG Grid. `App.tsx` is the
-gate and the page switch. As the gate it shows the account form, the Bitwarden
+gate and the page switch. As the gate it shows the account form, the vault
 login or the unlock until the app opens. React Query holds the server's data
 and one context holds the commit tracker. The pages share `api/` and
 `shared/` as well as `commit/` and `theme/` but never import each other.
@@ -615,7 +615,7 @@ each may import is in [Layers and their rules](#layers-and-their-rules).
 - `grid/` the Vault grid page with its cells, toolbar and dialogs. Each dialog
   is one file in `grid/dialogs/`.
 - `queue/` the Queue page.
-- `session/` the account form and the Bitwarden login as well as the unlock and
+- `session/` the account form and the vault login as well as the unlock and
   the heartbeat.
 - `settings/` the Settings page with the display settings and the default
   generator as well as deleting the data.
@@ -749,7 +749,7 @@ The other ways in:
   each in `sections/`). Its hidden fields hold the backups' passwords.
 - The account directory `/data/accounts/HOST/EMAIL/` ([spec.md, Account
   directory](spec.md#account-directory)) is made at the account's first
-  Bitwarden login. It holds `app/` with the SQLite file and `mcp-token.sha256`
+  vault login. It holds `app/` with the SQLite file and `mcp-token.sha256`
   as well as `bw-login-state` and the delete marker. Next to it lie the CLI
   state `bw/` as well as `home/` and `worker.log`. The sockets lie in the
   account's socket directory under `/data/accounts/.run/`, which the gateway
