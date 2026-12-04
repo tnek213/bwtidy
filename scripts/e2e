@@ -20,8 +20,9 @@ starts one worker per account, each as its own uid), its output appended to the 
 backend.log (.dev-vault/ for stack 1, .dev-vault-K/ for stack K), runs pytest on the host with
 BWTIDY_E2E_URL (one stack) or BWTIDY_E2E_URLS (several, conftest.py gives each xdist worker
 its own) and stops every gateway (SIGTERM, a clean stop of it and its workers), also after a
-failure or Ctrl+C. The stacks stay up, scripts/dev-vault down removes them all. Exits with
-pytest's code.
+failure or Ctrl+C. TMPDIR goes to pytest as its canonical path, since Chromium cancels every
+download when TMPDIR holds a ".." component. The stacks stay up, scripts/dev-vault down
+removes them all. Exits with pytest's code.
 """
 
 import os
@@ -112,6 +113,9 @@ def stacks_for(count: int) -> list[int]:
 
 def pytest_env(urls: list[str]) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k not in (URL_VAR, URLS_VAR)}
+    ## Chromium cancels every download when its temporary directory holds a ".." component
+    if env.get("TMPDIR"):
+        env["TMPDIR"] = os.path.realpath(env["TMPDIR"])
     if len(urls) == 1:
         env[URL_VAR] = urls[0]
     else:

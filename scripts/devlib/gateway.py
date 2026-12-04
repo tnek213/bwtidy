@@ -17,7 +17,7 @@ SYNC = "cd /src/backend && uv sync --locked --quiet"
 GATEWAY_BIN = "/home/app/venv/bin/bwtidy-gateway"
 WORKER_BIN = "/home/app/venv/bin/bwtidy"
 ## as root, so each account's worker runs as its own uid (docs/spec.md, Gateway). Bytecode would
-## land root-owned in the mounted worktree.
+## land in the mounted worktree owned by root or a worker's uid, the gateway passes the variable on.
 BACKEND = (
     "cd /src/backend && export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1"
     f" BWTIDY_ALLOWED_SERVERS=https://vaultwarden && exec {GATEWAY_BIN}"

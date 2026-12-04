@@ -255,6 +255,17 @@ def test_e2e_passes_one_url_or_all_of_them(monkeypatch, e2e):
     assert e2e.URL_VAR not in several
 
 
+def test_e2e_gives_the_browser_the_canonical_tmpdir(monkeypatch, tmp_path, e2e):
+    (tmp_path / "sub").mkdir()
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "sub" / ".."))
+    assert e2e.pytest_env(["http://127.0.0.1:1"])["TMPDIR"] == str(tmp_path.resolve())
+
+
+def test_e2e_sets_no_tmpdir_when_none_is_set(monkeypatch, e2e):
+    monkeypatch.delenv("TMPDIR", raising=False)
+    assert "TMPDIR" not in e2e.pytest_env(["http://127.0.0.1:1"])
+
+
 def test_e2e_logs_each_gateway_in_its_stack_directory(e2e):
     assert e2e.log_path(1) == e2e.ROOT / ".dev-vault" / "backend.log"
     assert e2e.log_path(2) == e2e.ROOT / ".dev-vault-2" / "backend.log"
@@ -713,6 +724,17 @@ def test_docs_shots_reuses_the_picked_prepared_stack(monkeypatch, tmp_path, docs
     environment = shots.environments[0]
     assert environment is not None
     assert environment["BWTIDY_STACK"] == "2"
+
+
+def test_docs_shots_leaves_the_tmpdir_to_e2e_which_resolves_it(monkeypatch, tmp_path, docs_shots):
+    shots = ShotsRun(monkeypatch, tmp_path, docs_shots)
+    tmpdir = str(tmp_path / "sub" / "..")
+    monkeypatch.setenv("TMPDIR", tmpdir)
+    assert docs_shots.main(["-k", "more_menu"]) == 0
+    assert shots.commands[0][0] == str(docs_shots.SCRIPTS / "e2e")
+    environment = shots.environments[0]
+    assert environment is not None
+    assert environment["TMPDIR"] == tmpdir
 
 
 def test_docs_shots_leaves_the_images_as_they_were_when_the_e2e_run_fails(

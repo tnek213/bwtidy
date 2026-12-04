@@ -534,12 +534,17 @@ starts. `demo/edge/15-trusted-proxies.sh` runs before that and writes the
 real-ip config (Behind a reverse proxy). It
 proxies everything to `demo:8000` with the `Host` header the browser sent
 (the cookies, the redirects and MCP's host check go by it), and applies the
-limits above with `limit_req`, keyed by the client's address. `/mcp` is not
-buffered in either direction and may stay open for an hour, as MCP over
-streamable HTTP answers with a stream of events. bwtidy uses no WebSocket.
+limits above with `limit_req`, keyed by the client's address. The answers of
+`/mcp` are not buffered and may stay open for an hour, as MCP over streamable
+HTTP answers with a stream of events. bwtidy uses no WebSocket.
 The edge keeps no access log (`access_log off`): the usage stats count what
 the demo needs to know without an address or a path of anyone's. Its error log
 stays.
+
+A request to `/mcp` is buffered so that the edge reads its whole body before
+the demo answers. Unbuffered, the edge would close a kept-alive connection
+after an answer that came before the body (such as a 401 without a token).
+The client's next request on that connection would then get no answer.
 
 The template and the script are built into the edge's own image
 (`demo/edge/Dockerfile`, from nginx), not mounted from the checkout, so a
@@ -825,7 +830,17 @@ starts the stack on a free port of 127.0.0.1 (in a compose project, with
 images and a public bridge named after the worktree, so several worktrees
 never share one) and
 runs `demo/tests/stack/test_demo_stack.py` against it. `scripts/ci` never
-runs it: the file skips without `DEMO_STACK=1`.
+runs it: the file skips without `DEMO_STACK=1`. The normal image's build
+renders the docs' diagrams on the Kroki server that `BWTIDY_KROKI_URL` of the
+environment names, the Dockerfile's default when it is unset or empty
+([Diagrams](release.md#diagrams)).
+
+The three images share the name of the compose project
+(`bwtidy-demo-WORKTREE`) and the tag names the role: `base` for the normal
+image, `demo` and `edge`. A role in the tag keeps the images of a worktree
+apart from those of a worktree whose name ends in a role, such as `demo-check`
+and `demo-check-base`. Build, compose and `down` use these same names, and
+`down` removes only the three images of its own worktree.
 
 ```sh
 scripts/demo-stack test            # up, then the tests, about three minutes

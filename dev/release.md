@@ -431,14 +431,25 @@ later build takes it from there without asking the server. So building docs
 that hold a diagram needs a Kroki server, unless the cache has every one
 (the image's build has no cache). The converter writes into a temp directory
 inside that cache, so a temp directory on another filesystem (such as a tmpfs
-`/tmp`) does not matter. A server that cannot be reached or answers
-with an error fails the build, naming the page, the line and the server's
-message. A diagram without alt text fails it before any request, and
-`scripts/docs-lint` reports it already. Docs without a diagram build without
-any request. To use a Kroki server of your own, set `BWTIDY_KROKI_URL`: the
+`/tmp`) does not matter. A diagram without alt text fails the build before
+any request, and `scripts/docs-lint` reports it already. Docs without a
+diagram build without any request.
+
+A server that is busy or fails for a moment gets the request again. When it
+cannot be reached or answers 408, 429, 500, 502, 503 or 504 (`KROKI_TRANSIENT`
+in the script), the build waits 2, 5 and then 10 seconds
+(`KROKI_RETRY_DELAYS`) before each new try and notes each one on stderr. A
+diagram that comes through on a later try gets its picture as usual. When all
+four tries fail, the build fails and names the page, the line, the server's
+last message and the number of tries. Any other error (such as 400 for a
+syntax error in the diagram) fails the build at once, naming the page, the
+line and the server's message.
+
+To use a Kroki server of your own, set `BWTIDY_KROKI_URL`: the
 Dockerfile's docs stage takes it as a build arg, and `scripts/dev-vault up`,
-`compose.dev.yaml` and `compose.build.yaml` pass on the one of the
-environment. `serve` shows a diagram as its code block, an editor's Kroki
+`scripts/demo-stack up` and `test`, `compose.dev.yaml` and
+`compose.build.yaml` pass on the one of the environment.
+`serve` shows a diagram as its code block, an editor's Kroki
 preview or a build shows the picture. That takes `relaxed_headers` of
 SuperFences in `zensical.toml`: SuperFences refuses a fence whose info string
 holds an option it does not know (such as `alt`) and leaves it as text, so

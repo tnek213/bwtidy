@@ -83,6 +83,14 @@ def test_the_port_is_a_setting(tmp_path: Path):
     assert "listen 80 " not in config
 
 
+@needs_envsubst
+def test_mcp_streams_its_answers_and_buffers_its_requests(tmp_path: Path):
+    config, _ = render(tmp_path)
+    mcp = config.split("location /mcp {", 1)[1].split("}", 1)[0]
+    assert "proxy_buffering off;" in mcp
+    assert "proxy_request_buffering on;" in mcp
+
+
 @pytest.mark.skipif(shutil.which("docker") is None, reason="no docker")
 def test_the_sidecar_override_is_valid_compose():
     result = subprocess.run(

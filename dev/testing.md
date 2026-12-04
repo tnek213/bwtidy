@@ -459,6 +459,11 @@ leaves the gateways running, stop them as
 [The gateway in the dev stack](dev-vault.md#the-gateway-in-the-dev-stack)
 says.
 
+Chromium cancels every download when `TMPDIR` holds a `..` component. So
+`scripts/e2e` gives pytest the canonical path of the same directory in
+`TMPDIR` and leaves an unset `TMPDIR` unset. `scripts/docs-shots` runs the
+tests through `scripts/e2e` and gets the same.
+
 Every test opens its account through the account form. A worker starts again
 at the unlock after every log out. Use `--no-reset` when the tests before
 leave the vault as it was. Use `--prepared` when the stack is already up and
@@ -842,6 +847,15 @@ does the same in `tools/markdownlint/` for its markdownlint check
 `docker/bitwarden-cli/`, `tools/markdownlint/`) with its `package.json` every
 time.
 
+The demo's project installs bwtidy from `../backend` as an editable package
+(`demo/pyproject.toml`), so the demo tests import the backend source of the
+checkout. A backend edit reaches them on the next run without a new install,
+also when the version stays the same. A plain path dependency would keep its
+first copy of the package until the version changes.
+`tests/repo/test_demo_backend_source.py` checks this with a backend edit
+between two locked syncs. The demo image takes bwtidy from the normal image it
+builds on (`demo/Dockerfile`) and never installs it from `../backend`.
+
 Each dependency is declared with a compatible range in npm's caret sense
 (AGENTS.md, Checks), which `tests/repo/test_dependency_ranges.py` checks for
 `backend/pyproject.toml`. `scripts/update-deps` updates everything within the
@@ -876,6 +890,14 @@ version, its build bundles no module under `bitwarden_license/` and its
 `SOURCE` file names the pinned commit. It also checks that `SOURCE` names the
 commit of the bundled SDK and that every WebAssembly file of the build is the
 SDK's.
+
+`docker/bitwarden-cli/package.json` also holds an `overrides` entry that sets
+node-forge to 1.4.4. The CLI 2026.11.1 depends on node-forge 1.4.0 exactly,
+which has a flaw in how it verifies signatures (CVE-2026-85393). The override
+goes once `@bitwarden/cli` itself depends on node-forge 1.4.4 or later.
+`tests/repo/test_locks.py` checks that the lock file installs such a version.
+`--cli-pin` and the workflow of Dependabot's pull requests change only the
+CLI's version, so they keep the entry.
 
 After a change to the dependencies (`npm install` in `frontend/`, `uv add` or
 `uv lock` in `backend/`), run `scripts/third-party` and commit the

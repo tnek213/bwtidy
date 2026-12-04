@@ -46,6 +46,11 @@ class App:
     def state(self) -> str:
         return self.client.get("/api/session").json()["state"]
 
+    def beat(self) -> None:
+        """Beat as the browser does every 30 s: a test that runs longer than the heartbeat
+        timeout (120 s, a slow run on a loaded host) without a beat sees the session end."""
+        assert self.client.post("/api/session/heartbeat").status_code == 204
+
 
 def tool_notes(bw_cli: BwCli, session: str) -> list[dict[str, Any]]:
     bw_cli.run("sync", session=session)
@@ -85,7 +90,7 @@ class Elsewhere:
         return self.app.session.session_key
 
     def beat(self) -> None:
-        assert self.app.client.post("/api/session/heartbeat").status_code == 204
+        self.app.beat()
 
     def create(self, kind: str, body: dict[str, Any], *options: str) -> dict[str, Any]:
         encoded = base64.b64encode(json.dumps(body).encode()).decode()
@@ -142,8 +147,13 @@ class Elsewhere:
 
     def clean_up(self) -> None:
         """Delete the made items, folders and collections for good and let the app see the
-        vault as it was."""
-        self.beat()
+        vault as it was.
+
+        A session that ended during the test is started again first, so a failed test still
+        deletes its items (test_seed.py counts them) and the next test has a session."""
+        if self.app.client.post("/api/session/heartbeat").status_code != 204:
+            assert self.app.login().status_code == 200
+            self.app.settle()
         for item_id in self.made:
             self.bw_cli.run("delete", "item", item_id, "--permanent", session=self.key)
         self.made.clear()

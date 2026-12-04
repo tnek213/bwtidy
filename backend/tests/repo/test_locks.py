@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from devlib import locks
+from devlib.paths import ROOT
 
 CLI = Path("docker") / "bitwarden-cli"
 MARKDOWNLINT = Path("tools") / "markdownlint"
@@ -26,6 +27,12 @@ def agreeing_repo(root: Path) -> None:
 
 def test_the_lock_files_of_the_repo_match_their_package_json():
     assert locks.lock_mismatch() is None
+
+
+def test_the_image_cli_installs_node_forge_1_4_4_or_later():
+    lock = json.loads((ROOT / CLI / "package-lock.json").read_text())
+    version = lock["packages"]["node_modules/node-forge"]["version"]
+    assert tuple(int(part) for part in version.split(".")) >= (1, 4, 4)
 
 
 def test_agreeing_lock_files_pass(tmp_path):

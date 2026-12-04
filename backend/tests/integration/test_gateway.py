@@ -41,6 +41,9 @@ from bwtidy.login_state import LOGGED_IN, LOGGED_OUT
 from bwtidy.mcp_token import UNAUTHORIZED
 from bwtidy.protocol import ACCOUNT_COOKIE as COOKIE
 from bwtidy.protocol import (
+    CONSENT_ACCEPTED,
+    CONSENT_COOKIE,
+    CONSENT_REQUIRED,
     DB_FILE,
     LOGIN_HEADER,
     LOGIN_STATE_FILE,
@@ -59,10 +62,24 @@ TIMEOUT = 120.0
 ## short, so the worker of a failed login exits soon (the idle check runs every 10 seconds)
 IDLE_EXIT = "20"
 UID_BASE = 70000
+## the gateway refuses a browser that has not accepted the cookie notice, unless it is off
+CONSENT = (
+    {CONSENT_COOKIE: CONSENT_ACCEPTED}
+    if os.environ.get("BWTIDY_COOKIE_NOTICE", "1").strip() != "0"
+    else {}
+)
+
+
+def cookie_header(cookies: dict[str, str]) -> str:
+    return "; ".join(f"{k}={v}" for k, v in cookies.items())
 
 
 class Browser:
-    """One browser profile: its routing cookie and its worker's session cookie."""
+    """One browser profile: its routing cookie and its worker's session cookie.
+
+    It sends the consent cookie too (CONSENT), as a browser does once the cookie notice was
+    accepted.
+    """
 
     def __init__(self, url: str, email: str) -> None:
         self.url = url
@@ -71,8 +88,9 @@ class Browser:
 
     def request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         headers = dict(kwargs.pop("headers", {}))
-        if self.cookies:
-            headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in self.cookies.items())
+        cookies = CONSENT | self.cookies
+        if cookies:
+            headers["Cookie"] = cookie_header(cookies)
         response = httpx.request(
             method, self.url + path, headers=headers, timeout=TIMEOUT, **kwargs
         )
@@ -179,6 +197,8 @@ def running_gateway(base: Path, stats: bool = False) -> Generator[GatewayProcess
         "BWTIDY_UID_BASE": str(UID_BASE),
         "BWTIDY_IDLE_EXIT": IDLE_EXIT,
         "BWTIDY_STATS": "1" if stats else "0",
+        ## the test talks plain http to the gateway
+        "BWTIDY_SECURE_COOKIES": "0",
     }
     env.pop("BWTIDY_STATS_DB", None)
     entry = Path(sys.executable).parent / "bwtidy-gateway"
@@ -278,6 +298,8 @@ def test_two_accounts_log_in_through_the_gateway(gateway: GatewayProcess):
             "pending": False,
             "loggedIn": False,
             "firstRun": first_run,
+            "cookieNotice": bool(CONSENT),
+            "secureCookies": False,
         }
         assert COOKIE in browser.cookies
         path = gateway.directory(email)
@@ -310,7 +332,28 @@ def test_two_accounts_log_in_through_the_gateway(gateway: GatewayProcess):
             "pending": False,
             "loggedIn": True,
             "firstRun": False,
+            "cookieNotice": bool(CONSENT),
+            "secureCookies": False,
         }
+
+
+def test_a_browser_without_the_consent_cookie_is_refused(gateway: GatewayProcess):
+    if not CONSENT:
+        pytest.skip("the cookie notice is off (BWTIDY_COOKIE_NOTICE=0)")
+    refused = {"detail": CONSENT_REQUIRED}
+    body = {"server": SERVER, "email": EMAIL, "create": True}
+    response = httpx.post(gateway.url + "/gateway/account", json=body, timeout=TIMEOUT)
+    assert response.status_code == 403, response.text
+    assert response.json() == refused
+    assert COOKIE not in response.cookies
+
+    ## a routing cookie alone does not reach the worker either
+    browser = Browser(gateway.url, EMAIL)
+    assert browser.open(create=True).status_code == 200
+    header = cookie_header({COOKIE: browser.cookies[COOKIE]})
+    response = httpx.get(gateway.url + "/api/session", headers={"Cookie": header}, timeout=TIMEOUT)
+    assert response.status_code == 403, response.text
+    assert response.json() == refused
 
 
 def test_each_account_has_its_own_uid_directory_and_processes(gateway: GatewayProcess):
@@ -426,7 +469,7 @@ def test_one_account_cannot_reach_the_other(gateway: GatewayProcess):
     ## A's routing cookie with B's session cookie reaches A's worker, which knows no such session
     browser_a, browser_b = gateway.browser(EMAIL), gateway.browser(RESTORE_EMAIL)
     mixed = {COOKIE: browser_a.cookies[COOKIE], SESSION_COOKIE: browser_b.cookies[SESSION_COOKIE]}
-    header = "; ".join(f"{k}={v}" for k, v in mixed.items())
+    header = cookie_header(CONSENT | mixed)
     response = httpx.get(gateway.url + "/api/grid", headers={"Cookie": header}, timeout=TIMEOUT)
     assert response.status_code == 401
     ## each browser's own pair still works
@@ -457,6 +500,8 @@ def test_a_failed_login_leaves_no_directory_behind(gateway: GatewayProcess):
         "pending": False,
         "loggedIn": False,
         "firstRun": False,
+        "cookieNotice": bool(CONSENT),
+        "secureCookies": False,
     }
     assert browser.open(create=False).status_code == 404
     ## the other accounts are untouched
