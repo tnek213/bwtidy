@@ -354,8 +354,14 @@ a path of `USER_VISIBLE` in `scripts/devlib/release.py` but leaves
 Those paths are `backend/` without its tests, `frontend/` without its tests,
 `docker/` without the Docker Hub overview, `Dockerfile`, `compose.yaml` and
 `example.env`. The label `no release note` passes such a pull request, for a
-change that no user notices (a refactor, a routine dependency bump). The
-check runs after `scripts/ci` and whatever it found, and the workflow runs
+change that no user notices (a refactor, a routine dependency bump). A
+release pull request passes without the label: when the head's
+`docs/releases.md` has a `## VERSION` entry that it lacked where the branch
+left main, and VERSION is the version of the head's `frontend/package.json`,
+that entry is the pull request's note. Unreleased alone does not show it when
+it said "Nothing yet." on main: `scripts/release prepare` moves the bullets
+the branch added into the entry and writes "Nothing yet." again. The check
+runs after `scripts/ci` and whatever it found, and the workflow runs
 again when a label is added or removed (the `pull_request` types `labeled` and
 `unlabeled`).
 

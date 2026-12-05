@@ -494,11 +494,33 @@ def user_visible(path: str) -> bool:
     )
 
 
+def section_titles(text: str) -> set[str]:
+    """The titles of the ## sections in text."""
+    return {title for title, _ in split_sections(text.splitlines())[1]}
+
+
+def new_release(start: str, head: str, root: Path) -> bool:
+    """Whether head adds the entry of the version its frontend/package.json gives, an entry
+    that start's notes lack."""
+    package = show(head, "frontend/package.json", root)
+    if package is None:
+        return False
+    try:
+        version = json.loads(package).get("version")
+    except (json.JSONDecodeError, AttributeError):
+        return False
+    if not isinstance(version, str):
+        return False
+    after = section_titles(show(head, NOTES, root) or "")
+    return version in after and version not in section_titles(show(start, NOTES, root) or "")
+
+
 def check_pr(base: str, head: str, labels: list[str], root: Path = ROOT) -> str | None:
     """Why the pull request from base to head lacks its release note, None when it has one.
 
     A pull request that changes a path of USER_VISIBLE changes the section Unreleased of
-    docs/releases.md too, or has the label NO_RELEASE_NOTE.
+    docs/releases.md too, or has the label NO_RELEASE_NOTE. A release pull request passes as
+    well: the version of its frontend/package.json has an entry that the fork point lacks.
     """
     if NO_RELEASE_NOTE in labels:
         return None
@@ -514,7 +536,7 @@ def check_pr(base: str, head: str, labels: list[str], root: Path = ROOT) -> str 
         return None
     before = unreleased_lines(show(start, NOTES, root) or "")
     after = unreleased_lines(show(head, NOTES, root) or "")
-    if before != after:
+    if before != after or new_release(start, head, root):
         return None
     shown = ", ".join(visible[:5]) + (f" and {len(visible) - 5} more" if len(visible) > 5 else "")
     return (
