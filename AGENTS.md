@@ -331,6 +331,7 @@ in `docs/index.md`.
 - A pull request with a user-visible change adds its bullet under Unreleased
   in `docs/releases.md`, as dev/release.md (The release notes) says. The
   check of `ci.yml` fails without it (`scripts/release check-pr`), unless the
-  pull request has the label `no release note`.
+  pull request has the label `no release note` or adds the entry of the
+  version it releases.
 
 <!-- markdownlint-enable MD038 -->
