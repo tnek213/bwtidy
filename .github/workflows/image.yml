@@ -130,6 +130,10 @@ jobs:
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
             org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
             org.opencontainers.image.licenses=AGPL-3.0-or-later
+      # the test build's metadata always holds containerimage.digest, the manifest digest of the
+      # tested image. It holds containerimage.config.digest only when the runner's docker keeps
+      # images in its classic store, not in the containerd image store. So each tested digest the
+      # metadata holds must match the pushed linux/amd64 image, and at least one must be there.
       - name: Check that the pushed image is the tested one
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -137,12 +141,17 @@ jobs:
         run: |
           set -euo pipefail
           image=docker.io/tnek213/bwtidy
-          tested="$(jq -r '."containerimage.config.digest" // empty' <<<"$TESTED_METADATA")"
+          tested_manifest="$(jq -r '."containerimage.digest" // empty' <<<"$TESTED_METADATA")"
+          tested_config="$(jq -r '."containerimage.config.digest" // empty' <<<"$TESTED_METADATA")"
           index="$(docker buildx imagetools inspect --raw "$image@$DIGEST")"
           manifest="$(jq -r '[.manifests[]? | select(.platform.os == "linux" and .platform.architecture == "amd64")][0].digest // empty' <<<"$index")"
-          pushed="$(docker buildx imagetools inspect --raw "$image@${manifest:-$DIGEST}" | jq -r '.config.digest // empty')"
-          echo "tested config $tested, pushed config $pushed"
-          if [ -z "$tested" ] || [ "$pushed" != "$tested" ]; then
+          pushed_manifest="${manifest:-$DIGEST}"
+          pushed_config="$(docker buildx imagetools inspect --raw "$image@$pushed_manifest" | jq -r '.config.digest // empty')"
+          echo "tested manifest $tested_manifest, pushed manifest $pushed_manifest"
+          echo "tested config $tested_config, pushed config $pushed_config"
+          if [ -z "$tested_manifest$tested_config" ] \
+            || { [ -n "$tested_manifest" ] && [ "$tested_manifest" != "$pushed_manifest" ]; } \
+            || { [ -n "$tested_config" ] && [ "$tested_config" != "$pushed_config" ]; }; then
             echo "the pushed image $image@$DIGEST is not the image scripts/image-smoke tested" >&2
             exit 1
           fi

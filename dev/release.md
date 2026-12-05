@@ -634,8 +634,13 @@ and checks two things:
 It removes the containers it started and exits non-zero with the reason when a
 check fails. Only then does the workflow build again with the attestations and
 push. That build has the same builder and inputs, so it comes from the cache.
-The step after it fails the job unless the pushed `linux/amd64` image has the
-config digest of the tested one.
+The step after it fails the job unless the pushed `linux/amd64` image is the
+tested one. It reads the tested image's digests from the metadata of the test
+build: always its manifest digest (`containerimage.digest`), and its config
+digest (`containerimage.config.digest`) only when the runner's docker keeps
+images in its classic store, not in the containerd image store. Each digest
+that is there must match the pushed image, and the job also fails when neither
+is there.
 
 The workflow fails, saying why, when the version of a release or its tag is not
 the version in `frontend/package.json` (or `v` plus it), or when the repository

@@ -165,21 +165,51 @@ def test_the_job_fails_when_the_pushed_image_is_not_the_tested_one():
         "DIGEST": "${{ steps.build.outputs.digest }}",
         "TESTED_METADATA": "${{ steps.test-build.outputs.metadata }}",
     }
+    assert '"containerimage.digest"' in step["run"]
     assert '"containerimage.config.digest"' in step["run"]
     assert ".config.digest" in step["run"]
     assert "exit 1" in step["run"]
 
 
-def run_digest_check(tmp_path: Path, tested: str, pushed: str) -> subprocess.CompletedProcess:
+TESTED = "sha256:c6801ab5645a290b1c48244c349d2659eed47610fabd2f48bc54b311a2fb7013"
+CONFIG = "sha256:18d96f3b9630f8f812cb3ee35d4e536ce9d051d35729ac152504521fc77aa391"
+OTHER = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+
+def metadata_of(manifest: str | None, config: str | None = None) -> dict:
+    """The metadata of the test build as the runner gave it for 1.0.0-beta.5 (a docker with the
+    containerd image store, so without containerimage.config.digest), with the digests given and
+    the config digest a classic image store adds."""
+    metadata: dict = {
+        "buildx.build.provenance": {"buildType": "https://mobyproject.org/buildkit@v1"},
+        "buildx.build.ref": "builder/builder0/myriivjr2yo1v05aer54if9ms",
+        "image.name": f"{IMAGE}:1.0.0-beta.5,{IMAGE}:latest",
+    }
+    if manifest is not None:
+        metadata["containerimage.descriptor"] = {
+            "mediaType": "application/vnd.oci.image.manifest.v1+json",
+            "digest": manifest,
+            "size": 3715,
+            "platform": {"architecture": "amd64", "os": "linux"},
+        }
+        metadata["containerimage.digest"] = manifest
+    if config is not None:
+        metadata["containerimage.config.digest"] = config
+    return metadata
+
+
+def run_digest_check(
+    tmp_path: Path, metadata: dict, pushed_manifest: str = TESTED, pushed_config: str = CONFIG
+) -> subprocess.CompletedProcess:
     """Runs the check against a fake docker whose registry holds an index of the amd64 image
-    with config pushed and its attestation manifest."""
+    pushed_manifest with config pushed_config and its attestation manifest."""
     index = {
         "manifests": [
-            {"digest": "sha256:amd64", "platform": {"os": "linux", "architecture": "amd64"}},
+            {"digest": pushed_manifest, "platform": {"os": "linux", "architecture": "amd64"}},
             {"digest": "sha256:att", "platform": {"os": "unknown", "architecture": "unknown"}},
         ]
     }
-    manifests = {"sha256:index": index, "sha256:amd64": {"config": {"digest": pushed}}}
+    manifests = {"sha256:index": index, pushed_manifest: {"config": {"digest": pushed_config}}}
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     for digest, body in manifests.items():
@@ -193,16 +223,52 @@ cat "{tmp_path}/$(echo "${{5#*@}}" | tr : -)"
     env = {
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         "DIGEST": "sha256:index",
-        "TESTED_METADATA": json.dumps({"containerimage.config.digest": tested}),
+        "TESTED_METADATA": json.dumps(metadata),
     }
     run = STEPS["Check that the pushed image is the tested one"]["run"]
     return subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True)
 
 
-@pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq, as the runner has")
-def test_the_digest_check_passes_on_the_tested_config_alone(tmp_path):
-    assert run_digest_check(tmp_path, "sha256:cfg", "sha256:cfg").returncode == 0
-    other = run_digest_check(tmp_path, "sha256:cfg", "sha256:other")
+needs_jq = pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq, as the runner has")
+REFUSED = "is not the image scripts/image-smoke tested"
+
+
+@needs_jq
+@pytest.mark.parametrize("config", [None, CONFIG], ids=["containerd store", "classic store"])
+def test_the_digest_check_passes_on_the_tested_image(tmp_path, config):
+    run = run_digest_check(tmp_path, metadata_of(TESTED, config))
+    assert run.returncode == 0, run.stderr
+
+
+@needs_jq
+@pytest.mark.parametrize("config", [None, CONFIG], ids=["containerd store", "classic store"])
+def test_the_digest_check_fails_on_another_image(tmp_path, config):
+    other = run_digest_check(tmp_path, metadata_of(TESTED, config), OTHER, OTHER)
     assert other.returncode == 1
-    assert "is not the image scripts/image-smoke tested" in other.stderr
-    assert run_digest_check(tmp_path, "", "").returncode == 1
+    assert REFUSED in other.stderr
+
+
+@needs_jq
+def test_the_digest_check_fails_when_one_tested_digest_differs(tmp_path):
+    config_differs = run_digest_check(tmp_path, metadata_of(TESTED, OTHER))
+    assert config_differs.returncode == 1
+    assert REFUSED in config_differs.stderr
+    manifest_differs = run_digest_check(tmp_path, metadata_of(OTHER, CONFIG))
+    assert manifest_differs.returncode == 1
+    assert REFUSED in manifest_differs.stderr
+
+
+@needs_jq
+def test_the_digest_check_passes_on_the_tested_config_alone(tmp_path):
+    assert run_digest_check(tmp_path, metadata_of(None, CONFIG)).returncode == 0
+    other = run_digest_check(tmp_path, metadata_of(None, CONFIG), pushed_config=OTHER)
+    assert other.returncode == 1
+    assert REFUSED in other.stderr
+
+
+@needs_jq
+@pytest.mark.parametrize("empty", [None, ""], ids=["missing", "empty"])
+def test_the_digest_check_fails_without_a_tested_digest(tmp_path, empty):
+    run = run_digest_check(tmp_path, metadata_of(empty, empty))
+    assert run.returncode == 1
+    assert REFUSED in run.stderr
