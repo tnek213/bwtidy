@@ -8,7 +8,9 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- See in the gateway's log why an account's worker stopped before it
+  answered: its exit code and the last line it wrote
+  ([#360](https://github.com/tnek213/bwtidy/pull/360))
 
 ## 1.0.0-beta.6
 
