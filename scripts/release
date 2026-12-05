@@ -11,7 +11,8 @@
   scripts/release check-pr BASE HEAD LABELS
                                     fail when the pull request from BASE to HEAD changes what a
                                     user sees but not Unreleased, unless LABELS (a JSON list of
-                                    names) has "no release note" (ci.yml)
+                                    names) has "no release note" or HEAD adds the entry of the
+                                    version in its frontend/package.json (ci.yml)
 
 VERSION is spelled as frontend/package.json spells it (1.0.0-beta.2). prepare refuses a new
 version while Unreleased says "Nothing yet.". It bumps backend/pyproject.toml (Python's spelling)

@@ -488,6 +488,39 @@ def test_a_note_main_got_meanwhile_is_not_the_pull_requests(repo):
     assert release.check_pr(base, head, [], repo.root) is not None
 
 
+def released(entry: str) -> str:
+    """TAGGED with an entry for the version entry above the newest, Unreleased "Nothing yet." as
+    prepare leaves it after a release whose Unreleased said "Nothing yet." on main."""
+    meta = wrapped(entry, "2026-03-07", SEMVER)
+    heading = f"## {entry}\n\n{meta}\n\n- Sort the grid {pull(12)}\n\n"
+    return TAGGED.replace(f"## {SEMVER}\n", heading + f"## {SEMVER}\n", 1)
+
+
+def release_pull_request(repo: FakeRepo, entry: str) -> str | None:
+    """check_pr for a release of NEW off a main whose Unreleased says "Nothing yet."."""
+    repo.tagged()
+    base = repo.commit("2026-03-06T12:00:00+00:00")
+    git(repo.root, "checkout", "--quiet", "-b", "release")
+    (repo.root / "backend" / "pyproject.toml").write_text(
+        f'[project]\nname = "bwtidy"\nversion = "{versions.python_version(NEW)}"\n'
+    )
+    repo.uv_lock(versions.python_version(NEW))
+    repo.package_json(NEW)
+    repo.package_lock(NEW, NEW)
+    repo.release_notes(released(entry))
+    head = repo.commit("2026-03-07T12:00:00+00:00")
+    assert release.unreleased_lines(released(entry)) == release.unreleased_lines(TAGGED)
+    return release.check_pr(base, head, [], repo.root)
+
+
+def test_a_release_from_an_unreleased_with_nothing_yet_passes(repo):
+    assert release_pull_request(repo, NEW) is None
+
+
+def test_a_new_entry_for_another_version_than_the_heads_fails(repo):
+    assert release_pull_request(repo, "0.1.0-alpha.3") is not None
+
+
 def test_every_path_a_user_sees_is_in_the_repo():
     for name in release.USER_VISIBLE:
         assert (versions.ROOT / name).exists(), name
