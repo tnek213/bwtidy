@@ -8,14 +8,25 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.5
+
+2026-12-05 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.5)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.3...v1.0.0-beta.5)
+
+1.0.0-beta.5 replaces 1.0.0-beta.4, whose image ran the Bitwarden CLI only as
+root, so logging in failed. If you run 1.0.0-beta.4, pull 1.0.0-beta.5 or
+`latest`.
+
 - Log in and run the demo on the image again. In 1.0.0-beta.4 the Bitwarden
   CLI failed for every user but root, so every login and every demo vault
   failed with it ([#345](https://github.com/tnek213/bwtidy/pull/345))
 
 ## 1.0.0-beta.4
 
-2026-12-04 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.4)
-· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.3...v1.0.0-beta.4)
+2026-12-04 · Withdrawn on 2026-12-04, see
+[1.0.0-beta.5](#100-beta5)
 
 ### Breaking changes
 
