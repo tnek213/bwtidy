@@ -48,7 +48,7 @@ wheels = [
 
 [[package]]
 name = "bwtidy"
-version = "1.0.0b4"
+version = "1.0.0b5"
 source = { editable = "../backend" }
 dependencies = [
     { name = "cryptography" },
