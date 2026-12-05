@@ -10,10 +10,24 @@ Changes on main that are not yet in a versioned Docker image.
 
 Nothing yet.
 
+## 1.0.0-beta.6
+
+2026-12-05 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.6)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.3...v1.0.0-beta.6)
+
+1.0.0-beta.6 replaces 1.0.0-beta.4, whose image ran the Bitwarden CLI only as
+root, so logging in failed, and 1.0.0-beta.5, whose image was published
+without its check and provenance attestation. If you run 1.0.0-beta.4 or
+1.0.0-beta.5, pull 1.0.0-beta.6 or `latest`.
+
+- Get the release image checked after it is pushed and its provenance
+  attestation again, which 1.0.0-beta.5 went without
+  ([#351](https://github.com/tnek213/bwtidy/pull/351))
+
 ## 1.0.0-beta.5
 
-2026-12-05 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.5)
-· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.3...v1.0.0-beta.5)
+2026-12-05 · Withdrawn on 2026-12-05, see
+[1.0.0-beta.6](#100-beta6)
 
 1.0.0-beta.5 replaces 1.0.0-beta.4, whose image ran the Bitwarden CLI only as
 root, so logging in failed. If you run 1.0.0-beta.4, pull 1.0.0-beta.5 or
@@ -26,7 +40,7 @@ root, so logging in failed. If you run 1.0.0-beta.4, pull 1.0.0-beta.5 or
 ## 1.0.0-beta.4
 
 2026-12-04 · Withdrawn on 2026-12-04, see
-[1.0.0-beta.5](#100-beta5)
+[1.0.0-beta.6](#100-beta6)
 
 ### Breaking changes
 
