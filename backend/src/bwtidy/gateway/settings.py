@@ -39,11 +39,13 @@ DEFAULT_MAX_WORKERS = 8
 ## (BWTIDY_MCP_HOSTS so the public host name passes the worker's DNS rebinding check, the
 ## session timeouts, the backup retention and the failed entries' age limit so a deployment's
 ## policy reaches every worker, BWTIDY_BW_BIN so an operator can run a Bitwarden CLI of their own,
-## PYTHONDONTWRITEBYTECODE so the dev stack's workers write no bytecode into the mounted checkout)
+## PYTHONDONTWRITEBYTECODE so the dev stack's workers write no bytecode into the mounted checkout,
+## PYTHONPATH so they import the dev stack's readable copy of it)
 PASSED_ON = (
     "PATH",
     "NODE_EXTRA_CA_CERTS",
     "PYTHONDONTWRITEBYTECODE",
+    "PYTHONPATH",
     "BWTIDY_IDLE_EXIT",
     "BWTIDY_MCP_HOSTS",
     "BWTIDY_BW_BIN",

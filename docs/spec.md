@@ -278,6 +278,8 @@ behind some of them:
   the worker runs the image's `bw`.
   `PYTHONDONTWRITEBYTECODE` is passed on so that a worker started from a
   mounted checkout (the dev stack) writes no bytecode there as its own uid.
+  `PYTHONPATH` is passed on so that the dev stack's workers import its copy
+  of the checkout that their uids can read.
 
 ### Account key
 
@@ -507,6 +509,11 @@ before it reaches the worker. Requests using MCP tokens are unaffected.
 - The gateway opens `worker.log` without following a link and without
   blocking. It refuses to start the worker (503) when that is not a regular
   file owned by the account's uid. A missing one is made with mode 0600.
+- When a worker exits before it answers, the gateway logs its exit code and
+  the last line it wrote to `worker.log` since its start. That file is read
+  the same way. The line keeps printable characters only and is cut to 300.
+  Reason: after a failed start the directory of a new account goes with its
+  log. So only the gateway's log can say why.
 - The gateway waits up to 60 seconds for `/api/health` on its `app.sock`.
   Otherwise it kills the worker (its whole process group) and answers 503.
   One worker per account runs at a time.

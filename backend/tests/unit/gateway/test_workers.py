@@ -233,8 +233,8 @@ class Spawned:
         self.kills: list[int] = []
         original = workers_module.Workers._spawn
 
-        async def spawn(workers: Any, *args: Any) -> asyncio.subprocess.Process:
-            proc = await original(workers, *args)
+        async def spawn(workers: Any, *args: Any) -> tuple[asyncio.subprocess.Process, int]:
+            proc, log_start = await original(workers, *args)
             real_kill = proc.kill
 
             def kill() -> None:
@@ -243,7 +243,7 @@ class Spawned:
 
             monkeypatch.setattr(proc, "kill", kill)
             self.procs.append(proc)
-            return proc
+            return proc, log_start
 
         monkeypatch.setattr(workers_module.Workers, "_spawn", spawn)
 
@@ -295,6 +295,47 @@ def test_the_kill_falls_back_to_the_pid_when_its_group_is_gone(
     [proc] = spawned.procs
     assert spawned.kills == [proc.pid]
     assert proc.returncode == -signal.SIGKILL
+
+
+## a worker that fails at its start, as one that cannot import bwtidy does
+FAILING_WORKER = f"""#!{sys.executable}
+import sys
+print("Traceback (most recent call last):", file=sys.stderr)
+print("ModuleNotFoundError: No module named 'bwtidy'\\x1b[2J", file=sys.stderr)
+sys.exit(1)
+"""
+
+
+def test_a_worker_that_exits_before_it_answers_leaves_its_last_line_in_the_gateway_log(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+):
+    """The pending account's worker.log goes with its directory, so the gateway's log says why."""
+    failing = write_script(tmp_path / "failing", FAILING_WORKER)
+    for env in make_env(tmp_path, worker_bin=failing):
+        with caplog.at_level(logging.WARNING, logger="bwtidy"):
+            response = env.click(env.cookie(env.open()))
+        assert response.status_code == 503
+        assert response.json() == {"detail": "The worker exited before it answered."}
+        wait_for(env.directory_gone, "the pending directory to go")
+    assert (
+        f"The worker for {ALLOWED.removeprefix('https://')}/{EMAIL} exited with code 1 before it"
+        " answered, its last line: ModuleNotFoundError: No module named 'bwtidy'?[2J"
+    ) in caplog.text
+
+
+def test_the_last_log_line_is_what_the_worker_wrote_since_its_start(tmp_path: Path):
+    log_path = tmp_path / WORKER_LOG
+    log_path.write_bytes(b"an old run\n")
+    start = log_path.stat().st_size
+    assert workers_module.last_log_line(log_path, None, start) is None
+    with log_path.open("ab") as file:
+        file.write(b"first\n" + b"x" * 500 + b"\n\n")
+    assert workers_module.last_log_line(log_path, None, start) == "x" * 300
+    assert workers_module.last_log_line(log_path, os.getuid() + 1, start) is None
+    link = tmp_path / "link"
+    link.symlink_to(log_path)
+    assert workers_module.last_log_line(link, None, start) is None
+    assert workers_module.last_log_line(tmp_path / "missing", None, 0) is None
 
 
 def test_every_request_gets_a_connection_of_its_own(tmp_path: Path):

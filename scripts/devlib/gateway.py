@@ -16,11 +16,23 @@ from devlib.stacks import app_port, dev_vault_run, stack_env, stack_up, tls_dir
 SYNC = "cd /src/backend && uv sync --locked --quiet"
 GATEWAY_BIN = "/home/app/venv/bin/bwtidy-gateway"
 WORKER_BIN = "/home/app/venv/bin/bwtidy"
-## as root, so each account's worker runs as its own uid (docs/spec.md, Gateway). Bytecode would
-## land in the mounted worktree owned by root or a worker's uid, the gateway passes the variable on.
+## the copy of the worktree's bwtidy package that the gateway and its workers import. A worker's
+## uid cannot read a worktree checked out with umask 077 (0700 and 0600), so root copies it and
+## makes it readable, and owns it so that no worker can change the code of another.
+SOURCE_COPY = "/usr/local/lib/bwtidy-src"
+## the copy of docs/restore.md a worker puts in every backup (collect.RESTORE_DOC), readable by
+## its uid for the same reason. Run as root.
+RESTORE_COPY = "install -m 0644 /src/docs/restore.md /app/docs/restore.md"
+COPY_SOURCE = (
+    f"rm -rf {SOURCE_COPY} && mkdir -m 0755 {SOURCE_COPY}"
+    f" && cp -R /src/backend/src/bwtidy {SOURCE_COPY}/ && chmod -R a+rX,go-w {SOURCE_COPY}"
+    f" && {RESTORE_COPY}"
+)
+## as root, so each account's worker runs as its own uid (docs/spec.md, Gateway). The gateway
+## passes PYTHONPATH and PYTHONDONTWRITEBYTECODE on, so no worker imports from the worktree.
 BACKEND = (
-    "cd /src/backend && export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1"
-    f" BWTIDY_ALLOWED_SERVERS=https://vaultwarden && exec {GATEWAY_BIN}"
+    f"{COPY_SOURCE} && cd /src/backend && export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1"
+    f" PYTHONPATH={SOURCE_COPY} BWTIDY_ALLOWED_SERVERS=https://vaultwarden && exec {GATEWAY_BIN}"
 )
 ## a clean stop commits pending edits first, which can wait for a backup
 STOP_TIMEOUT = 150

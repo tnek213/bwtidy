@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 import pytest
-from devlib import health, stacks, suites
+from devlib import gateway, health, stacks, suites
 
 
 @pytest.fixture(scope="module")
@@ -103,10 +103,13 @@ def test_root_still_comes_first(monkeypatch, integration):
     exec_call = calls[-1]
     assert exec_call[1:3] == ["exec", "--root"]
     assert "no:cacheprovider" in exec_call[5]
+    assert f"PYTHONPATH={gateway.SOURCE_COPY}" in exec_call[5]
     assert exec_call[6:] == ["sh", path]
+    assert calls[-2][1:] == ["exec", "--root", "sh", "-c", gateway.COPY_SOURCE]
     assert integration.main([path]) == 0
     assert calls[-1][1:3] == ["exec", "sh"]
     assert calls[-1][5:] == ["sh", path]
+    assert calls[-2][1:] == ["exec", "--root", "sh", "-c", gateway.RESTORE_COPY]
 
 
 def test_no_reset_still_comes_first(e2e):
