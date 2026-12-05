@@ -79,16 +79,25 @@ requires. A run of `ci` started by hand (`workflow_dispatch`) would not count
 for the required check, which takes only the runs of a pull request or push
 event. Only a GitHub App or personal token could skip the approval.
 
-The workflow runs on `pull_request_target` when Dependabot opens, updates or
-reopens a pull request into main from a branch of this repo that starts with
-`dependabot/npm_and_yarn/docker/bitwarden-cli/`. That event runs main's copy
-of the workflow with a token that can write, so the workflow runs nothing from
-the pull request. It is safe for these reasons:
+Two workflows do it, as GitHub blocks `pull_request_target` on public repos by
+default (such a run ends with `startup_failure`). "Dependabot CLI pin trigger"
+(`.github/workflows/dependabot-cli-pin-trigger.yml`) runs on `pull_request`
+when a pull request into main is opened, updated or reopened. It has no
+permissions and only echoes a line. When it completes on a branch of this repo
+that starts with `dependabot/npm_and_yarn/docker/bitwarden-cli/`, its
+`workflow_run` event starts "Dependabot CLI pin". That event runs main's copy
+of the workflow with a token that can write, even for Dependabot, so the
+workflow runs nothing from the pull request. Its `workflow_run.workflows` must
+be the trigger's `name:`, as a mismatch starts nothing and reports nothing.
+`tests/repo/test_workflow_events.py` checks that name and that no workflow uses
+`pull_request_target`. It is safe for these reasons:
 
-- It reads the pull request again through the API and stops unless it is open
-  and goes into main from a branch of this repo with that prefix whose author
-  is `dependabot[bot]`. A run by hand takes the number of the pull request and
-  makes the same check.
+- It takes only the branch and the commit from the triggering run. It finds
+  the one open pull request from that branch into main through the API, reads
+  it and stops unless it goes into main from a branch of this repo with that
+  prefix whose author is `dependabot[bot]` and its head is still that commit.
+  A run by hand takes the number of the pull request and makes the same check,
+  without the commit.
 - It checks out main into `main/` and the pull request's head into `head/`,
   both without credentials. It runs only main's `scripts/update-deps` with
   `--root head`, which reads and writes a fixed list of data files there
@@ -99,11 +108,13 @@ the pull request. It is safe for these reasons:
   subject, and the number of the pull request plain digits before it reaches
   the release notes. The script asks only `https://github.com/bitwarden/clients`
   and refuses a file that is a symbolic link.
-- Its token has only `contents: write` for the commit and
-  `pull-requests: read`. The workflow uses no secret.
+- Its job `check` reads the pull request with only `pull-requests: read`. Its
+  job `pin` makes the commit with only `contents: write`, one run per pull
+  request at a time. The workflow uses no secret.
 - It sends the files that the script changed to the API (GraphQL
-  `createCommitOnBranch`), and GitHub signs the commit it makes there. A commit
-  made with `GITHUB_TOKEN` starts no run of this workflow again.
+  `createCommitOnBranch`), and GitHub signs the commit it makes there. Once
+  you approve the runs of that commit, the trigger runs again and the pin
+  finds nothing to do.
 
 A pull request that pins the source already gets no commit. When Dependabot
 rebases its pull request (`@dependabot rebase`) the commit goes away and the

@@ -16,13 +16,16 @@ import yaml
 from devlib import load_script
 
 ROOT = Path(__file__).resolve().parents[3]
-TEXT = (ROOT / ".github" / "workflows" / "dependabot-cli-pin.yml").read_text()
+WORKFLOWS = ROOT / ".github" / "workflows"
+TEXT = (WORKFLOWS / "dependabot-cli-pin.yml").read_text()
 WORKFLOW = yaml.safe_load(TEXT)
 ## YAML 1.1 reads the key on as true
 TRIGGERS = WORKFLOW[True]
+CHECK = WORKFLOW["jobs"]["check"]
 JOB = WORKFLOW["jobs"]["pin"]
-STEPS = JOB["steps"]
+STEPS = CHECK["steps"] + JOB["steps"]
 NAMED = {step.get("name"): step for step in STEPS}
+TRIGGER = yaml.safe_load((WORKFLOWS / "dependabot-cli-pin-trigger.yml").read_text())
 PREFIX = "dependabot/npm_and_yarn/docker/bitwarden-cli/"
 REPO = "tnek213/bwtidy"
 SHA = "a" * 40
@@ -33,36 +36,74 @@ HEAD_USES = [
     r'python3 main/scripts/update-deps --cli-pin --root head --pr "\$NUMBER"',
     r"git -C head (status|diff) [^|\n]*",
     r'base64 -w0 "head/\$path"',
+    ## the API's filter of pull requests by their head branch
+    r'-f head="\$\{GITHUB_REPOSITORY%%/\*\}:\$RUN_BRANCH"',
 ]
 
 
 def test_it_runs_only_for_dependabots_cli_pull_requests_or_by_hand_on_main():
-    assert set(TRIGGERS) == {"pull_request_target", "workflow_dispatch"}
-    assert TRIGGERS["pull_request_target"] == {
-        "types": ["opened", "synchronize", "reopened"],
-        "branches": ["main"],
+    assert set(TRIGGERS) == {"workflow_run", "workflow_dispatch"}
+    assert TRIGGERS["workflow_run"] == {
+        "workflows": [TRIGGER["name"]],
+        "types": ["completed"],
+        "branches": [f"{PREFIX}**"],
     }
-    condition = " ".join(JOB["if"].split())
+    condition = " ".join(CHECK["if"].split())
     assert condition == (
         "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || "
-        "(github.event.pull_request.user.login == 'dependabot[bot]' && "
-        "github.event.pull_request.head.repo.full_name == github.repository && "
-        f"startsWith(github.event.pull_request.head.ref, '{PREFIX}'))"
+        "(github.event_name == 'workflow_run' && "
+        "github.event.workflow_run.event == 'pull_request' && "
+        "github.event.workflow_run.head_repository.full_name == github.repository && "
+        f"startsWith(github.event.workflow_run.head_branch, '{PREFIX}'))"
     )
-    assert STEPS[0] is NAMED["Check the pull request"]
+    assert CHECK["steps"] == [NAMED["Check the pull request"]]
+    assert JOB["needs"] == "check"
+    assert "if" not in JOB
+
+
+def test_one_run_per_pull_request_at_a_time():
+    assert "concurrency" not in WORKFLOW
+    assert JOB["concurrency"] == {
+        "group": "dependabot-cli-pin-${{ needs.check.outputs.number }}",
+        "cancel-in-progress": False,
+    }
+
+
+def test_the_trigger_runs_nothing_and_can_do_nothing():
+    assert TRIGGER[True] == {
+        "pull_request": {"types": ["opened", "synchronize", "reopened"], "branches": ["main"]}
+    }
+    assert TRIGGER["permissions"] == {}
+    [job] = TRIGGER["jobs"].values()
+    assert "permissions" not in job
+    assert [set(step) for step in job["steps"]] == [{"name", "run"}]
+    assert "${{" not in job["steps"][0]["run"]
 
 
 def test_its_token_can_only_commit_and_read_pull_requests():
-    assert WORKFLOW["permissions"] == {"contents": "write", "pull-requests": "read"}
-    assert "permissions" not in JOB
+    assert WORKFLOW["permissions"] == {}
+    assert CHECK["permissions"] == {"pull-requests": "read"}
+    assert JOB["permissions"] == {"contents": "write"}
     assert "secrets." not in TEXT
+
+
+def test_it_takes_only_the_branch_and_commit_from_the_triggering_run():
+    assert set(re.findall(r"github\.event\.workflow_run\.[\w.]+", TEXT)) == {
+        "github.event.workflow_run.event",
+        "github.event.workflow_run.head_repository.full_name",
+        "github.event.workflow_run.head_branch",
+        "github.event.workflow_run.head_sha",
+    }
+    ## the branch reaches the shell only through the environment
+    for step in STEPS:
+        assert "${{" not in step.get("run", "")
 
 
 def test_no_step_runs_anything_from_the_pull_request():
     checkouts = [step for step in STEPS if step.get("uses", "").startswith("actions/checkout@")]
     assert [step["with"]["path"] for step in checkouts] == ["main", "head"]
     assert checkouts[0]["with"]["ref"] == "main"
-    assert checkouts[1]["with"]["ref"] == "${{ steps.pr.outputs.sha }}"
+    assert checkouts[1]["with"]["ref"] == "${{ needs.check.outputs.sha }}"
     for step in checkouts:
         assert step["with"]["persist-credentials"] is False
     for step in STEPS:
@@ -102,20 +143,77 @@ def run_step(name: str, cwd: Path, env: dict[str, str]) -> subprocess.CompletedP
     )
 
 
-def check_pull_request(tmp_path: Path, fields: list[str]) -> subprocess.CompletedProcess:
+BRANCH = f"{PREFIX}bitwarden-cli-minor-and-patch"
+PULL_REQUEST = ["dependabot[bot]", REPO, BRANCH, SHA, "main"]
+
+
+def check_pull_request(
+    tmp_path: Path, fields: list[str], run: dict[str, str] | None = None, numbers: str = "108"
+) -> subprocess.CompletedProcess:
+    """Run the check by hand for 108, or for the triggering run of a branch and commit."""
     listing = "\t".join(fields)
-    env = fake_bin(tmp_path, f"printf '%s\\n' '{listing}'")
-    return run_step("Check the pull request", tmp_path, {**env, "NUMBER": "108"})
-
-
-PULL_REQUEST = ["dependabot[bot]", REPO, f"{PREFIX}bitwarden-cli-minor-and-patch", SHA, "main"]
+    calls = tmp_path / "calls"
+    gh = (
+        f'echo "$*" >>{calls}\n'
+        f'case "$*" in *--method*) printf "{numbers}" ;; '
+        f"*) printf '%s\\n' '{listing}' ;; esac"
+    )
+    env = fake_bin(tmp_path, gh)
+    if run is None:
+        env.update(GITHUB_EVENT_NAME="workflow_dispatch", NUMBER="108", RUN_BRANCH="", RUN_SHA="")
+    else:
+        env.update(GITHUB_EVENT_NAME="workflow_run", NUMBER="", **run)
+    return run_step("Check the pull request", tmp_path, env)
 
 
 def test_the_check_passes_dependabots_cli_pull_request(tmp_path):
     answer = check_pull_request(tmp_path, [*PULL_REQUEST, "open"])
     assert answer.returncode == 0, answer.stderr
     outputs = (tmp_path / "output").read_text().splitlines()
-    assert outputs == [f"ref={PREFIX}bitwarden-cli-minor-and-patch", f"sha={SHA}"]
+    assert outputs == ["number=108", f"ref={BRANCH}", f"sha={SHA}"]
+
+
+def test_the_check_finds_the_pull_request_of_the_triggering_run(tmp_path):
+    run = {"RUN_BRANCH": BRANCH, "RUN_SHA": SHA}
+    answer = check_pull_request(tmp_path, [*PULL_REQUEST, "open"], run, numbers="108\\n")
+    assert answer.returncode == 0, answer.stderr
+    outputs = (tmp_path / "output").read_text().splitlines()
+    assert outputs == ["number=108", f"ref={BRANCH}", f"sha={SHA}"]
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert calls == [
+        f"api --method GET repos/{REPO}/pulls -f state=open -f base=main "
+        f"-f head=tnek213:{BRANCH} --jq .[].number",
+        f"api repos/{REPO}/pulls/108 --jq "
+        '[.user.login, .head.repo.full_name // "", .head.ref, .head.sha, .base.ref, .state] | @tsv',
+    ]
+
+
+@pytest.mark.parametrize(
+    ("run", "numbers", "message"),
+    [
+        ({"RUN_BRANCH": "feature", "RUN_SHA": SHA}, "108\\n", "not on a Dependabot branch"),
+        ({"RUN_BRANCH": f"{PREFIX}x&head=y", "RUN_SHA": SHA}, "108\\n", "not on a Dependabot"),
+        ({"RUN_BRANCH": BRANCH, "RUN_SHA": "abc"}, "108\\n", "not on a Dependabot branch"),
+        ({"RUN_BRANCH": BRANCH, "RUN_SHA": SHA}, "", "found 0 open pull requests"),
+        ({"RUN_BRANCH": BRANCH, "RUN_SHA": SHA}, "108\\n109\\n", "found 2 open pull requests"),
+        ({"RUN_BRANCH": BRANCH, "RUN_SHA": "b" * 40}, "108\\n", "has moved on"),
+        ({"RUN_BRANCH": f"{PREFIX}other", "RUN_SHA": SHA}, "108\\n", "has moved on"),
+    ],
+)
+def test_the_check_refuses_a_triggering_run_it_cannot_match(tmp_path, run, numbers, message):
+    answer = check_pull_request(tmp_path, [*PULL_REQUEST, "open"], run, numbers=numbers)
+    assert answer.returncode == 1
+    assert message in answer.stderr
+    assert (tmp_path / "output").read_text() == ""
+
+
+@pytest.mark.parametrize("number", ["", "0", "1e3", "108/../109"])
+def test_the_check_refuses_a_number_that_is_not_one(tmp_path, number):
+    env = fake_bin(tmp_path, "exit 9")
+    env.update(GITHUB_EVENT_NAME="workflow_dispatch", NUMBER=number, RUN_BRANCH="", RUN_SHA="")
+    answer = run_step("Check the pull request", tmp_path, env)
+    assert answer.returncode == 1
+    assert "is not the number of a pull request" in answer.stderr
 
 
 @pytest.mark.parametrize(
@@ -224,7 +322,8 @@ def deps():
 
 def test_the_workflow_passes_the_number_of_the_pull_request():
     step = NAMED["Write the CLI pin"]
-    assert step["env"]["NUMBER"] == "${{ github.event.pull_request.number || inputs.pull_request }}"
+    assert step["env"]["NUMBER"] == "${{ needs.check.outputs.number }}"
+    assert CHECK["outputs"]["number"] == "${{ steps.pr.outputs.number }}"
     assert 'update-deps --cli-pin --root head --pr "$NUMBER"' in step["run"]
 
 
