@@ -787,6 +787,10 @@ test('accepting the cookie notice remembers the choice and opens the account for
     expect(screen.getByRole('heading', { name: 'Cookie notice' })).toBeVisible()
     expect(screen.queryByLabelText(/Email/)).not.toBeInTheDocument()
     expect(cookie).not.toHaveBeenCalled()
+    const blocked = /cookie|consent|gdpr|privacy|banner|notice/i
+    const named = [...document.querySelectorAll('[id],[class]')]
+      .flatMap((element) => [element.id, element.getAttribute('class') ?? ''])
+    expect(named.filter((name) => blocked.test(name))).toEqual([])
 
     fireEvent.click(accept)
 

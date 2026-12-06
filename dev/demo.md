@@ -81,6 +81,9 @@ anything but what it is meant to call.
    demo is, that the vault is deleted when the session ends (with the idle
    timeout and `DEMO_SESSION_MAX` in minutes), never to enter one's own
    details. The first visit shows Accept and Decline in a plain HTML form.
+   The id of the cookie text and the class of the form avoid words such as
+   cookie, consent and notice, because content blockers hide elements named
+   so on any site, and a test checks it.
    Accept posts to `/demo/consent` and redirects back with the same
    `bwtidy_consent` cookie that bwtidy reads. Decline shows a message and a
    link to change the answer. It stores nothing. With consent or with
