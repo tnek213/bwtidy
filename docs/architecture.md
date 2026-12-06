@@ -1,11 +1,9 @@
 # How bwtidy is built
 
-This page maps the code for someone who changes it. It goes from the outside
-in. It starts with what bwtidy talks to and the container it runs in. Its
-three parts follow, each in its own section. The frontend comes first and the
-backend last, with the HTTP API between them. After them come the flows that
-cross the parts and then the rules for working on the code. You can stop after
-the parts you need.
+This page maps the code for someone who changes it. You can start with the
+container and follow a browser request through the frontend and the HTTP API
+to the backend. The later sections trace a write to the vault and show where
+state lives. The last part explains where to put new code and tests.
 
 The rules bwtidy follows and their reasons are in [spec.md](spec.md). How one
 function works is in its module's docstring.
@@ -17,11 +15,10 @@ exists.
 
 bwtidy talks to three things outside its container. Your browser loads the web
 page and calls the HTTP API. An MCP client such as an AI agent calls the MCP
-server with its token. Both reach bwtidy over HTTP and nothing else.
+server with its token. Both reach bwtidy over HTTP.
 
-The vault server is the third. Only bw talks to it. That is the Bitwarden CLI
-that each worker runs, and no other code of bwtidy opens a connection to the
-server.
+The vault server is the third. Only the Bitwarden CLI (`bw`) that each
+worker runs opens a connection to it.
 
 ## The container
 
@@ -36,8 +33,7 @@ the workers ([The gateway](#the-gateway) says how).
 A worker (`main.py`, entry point `bwtidy`) serves one account for one
 session. It runs as the account's own uid on a unix socket in the account's
 socket directory. It starts its own `bw serve` as a child on a second socket
-and holds the unlocked vault in RAM. It exits when the session ends. Only bw
-talks to the vault server.
+and holds the unlocked vault in RAM. It exits when the session ends.
 
 The gateway listens on port 8000 in the container. A worker answers on
 `app.sock` in its account's socket directory under `/data/accounts/.run/` and
@@ -63,9 +59,8 @@ the host directory that `BWTIDY_BACKUPS` names, with
 seconds. `STOP_TIMEOUT` in `gateway/workers.py` plus the gateway's request
 drain must stay below that.
 
-The gateway runs as root and starts each worker as the account's uid. Without
-the worker settings `main.py` runs as a single-user backend on a TCP port,
-which only the integration tests use.
+Without the worker settings `main.py` runs as a single-user backend on a
+TCP port. The integration tests use this mode.
 
 The `app` stage holds the backend's source with its installed dependencies but
 no tests. It also holds the built frontend and bw with
@@ -102,12 +97,13 @@ date picker for date fields. `main.tsx` mounts `App.tsx`. That is the gate
 and the page switch. As the gate it shows the account form, the vault login
 or the unlock until the app opens. Then it shows the app bar and one page.
 
-React Query holds the server's data and one context holds the commit tracker.
-Every edit posts an operation to `POST /api/queue`. The page refetches its
-data once the backend's commit count says that the auto-commit wrote it.
+React Query holds the server's data. A grid edit posts an operation to
+`POST /api/queue` for the worker to write in its next automatic commit. The
+commit tracker holds the state of those edits in a React context. The page
+refetches its data once the commit settles.
 
-The other directories hold the pages and the app bar, and none imports
-another:
+These directories hold the pages and the app bar. Each is independent of
+the others:
 
 - `about/` the About page with the version and the license as well as the
   credits and the third-party packages.
@@ -126,9 +122,8 @@ another:
 - `statistics/` the Statistics page.
 - `templates/` the Types page with the templates and the datatypes.
 
-Four directories hold what the pages share. The pages share `api/` and
-`shared/` as well as `commit/` and `theme/`. What each may import is in
-[Layers and their rules](#layers-and-their-rules).
+Four directories hold what the pages share. [Layers and their
+rules](#layers-and-their-rules) explains what each may import.
 
 - `api/` the backend's resources, one file each with its fetchers and React
   Query keys and JSON types. It also holds `apiFetch` in `api/api.ts` and the
@@ -153,15 +148,22 @@ Four directories hold what the pages share. The pages share `api/` and
 ## The API between them
 
 The frontend reaches the backend only through HTTP. The browser sends every
-call to the gateway. The gateway answers `/api/health` and its own account
-routes under `/gateway/` itself. It proxies the rest of `/api/*` to the worker
-of the account that the routing cookie names
-([spec.md, Routing cookie and proxy](spec.md#routing-cookie-and-proxy)).
+call to the gateway. The gateway answers both forms of the health route
+(`/api/health` and `/api/health/`) and `/gateway/account` itself. It routes
+the remaining `/api` requests to a worker using the `bwtidy_account` cookie.
+It strips that routing cookie before forwarding the request. An unlock
+or the start of a vault login can start the worker.
+[Routing cookie and proxy](spec.md#routing-cookie-and-proxy) describes the
+gateway's responses. It can refuse a worker start with 422 for an account
+error or 429 for a limit. It answers 503 if the worker fails to start and
+502 if the worker fails to answer.
 
-No OpenAPI file describes the API, as the gateway turns off FastAPI's API
-pages. Each module of the frontend's `api/` calls the routes of a route module
-of the backend's `api/` by hand. The table pairs them, and the spec sections
-in the last column hold the routes of each group.
+The frontend defines its request and response types by hand. The gateway
+turns off FastAPI's Swagger UI and ReDoc pages. Its `/openapi.json`
+describes the gateway's own routes. The table pairs frontend
+fetchers with the corresponding route modules. The last column links to the
+routes of each group. The tool note is a vault item where bwtidy stores
+settings that travel with the vault.
 
 | Frontend | Backend | What the group does | Routes in the spec |
 | --- | --- | --- | --- |
@@ -179,44 +181,56 @@ in the last column hold the routes of each group.
 | `api/deleteData.ts` | `api/account.py` | deleting the account's data, or the whole account | [Deleting data](spec.md#deleting-data) |
 
 Two modules of the frontend's `api/` call no route of their own.
-`api/api.ts` holds `apiFetch`, which every call goes through.
-`api/operations.ts` builds the operations that `api/queue.ts` posts. A few
-fetchers sit in the page that uses them. `grid/toFill.ts` calls
-`api/grid.py` for the to-fill list ([The to-fill list](spec.md#the-to-fill-list)).
-`grid/normalize.ts` calls it for the near-duplicates
-([Normalizing](spec.md#normalizing)). `commit/autoCommit.ts` calls
-`api/queue.py` for the auto-commit ([Auto-commit](spec.md#auto-commit)).
-`POST /api/operations` in `api/operations.py` has no caller in the frontend.
-It is there for scripts and test setup ([Writes](spec.md#writes)).
+`api/api.ts` holds the shared request helpers. `api/operations.ts` builds
+the operations that `api/queue.ts` posts.
 
-These conventions hold for every route:
+A few fetchers sit outside `api/`. `grid/toFill.ts` calls `api/grid.py` for
+the [list of secret fields still to fill in](spec.md#the-to-fill-list).
+`grid/normalize.ts` calls the same module for
+[near-duplicates](spec.md#normalizing). `grid/formats.ts` calls
+`api/datatypes.py` to check a value against a saved datatype.
+`commit/autoCommit.ts` calls `api/queue.py` for the auto-commit status and
+settings and to commit now ([Auto-commit](spec.md#auto-commit)).
+`shared/account.ts` logs out through `api/session.py` and clears the routing
+cookie through `gateway/app.py`. `POST /api/operations` in
+`api/operations.py` is for scripts and test setup ([Writes](spec.md#writes)).
 
-- A body goes as JSON in both directions. `apiFetch` sets `Content-Type` and
-  `Accept` to `application/json` and returns nothing for a 204.
-- An error answers JSON with `detail`, the text the UI may show. A few errors
-  add more. A conflict adds `conflicts` or `mergeConflicts`, and a write that
-  failed midway adds what was applied and what failed or waits. `apiFetch`
-  throws `ApiError` with the status and the detail as well as the whole body.
-- `api/errors.py` answers each domain error with its status. That is 401 for
-  a locked vault and 409 for a conflict. It is also 422 for a refused
-  operation and 500 for a failed backup or write, while bw out of reach
-  is 502. `validation.py` answers a refused body with 422 and never quotes
-  its value.
-- The session is the cookie `bwtidy_session` that the unlock sets. A route
-  takes `Session` from `api/deps.py`, which answers 401 without a valid one.
-  The gateway answers 401 "No account" when no worker runs for the routing
-  cookie.
-- The lock shows up as that 401. `apiFetch` tells every listener of
-  `onLocked`, and the app switches to the login.
-- A request on a timer carries `X-Bwtidy-Background: 1` and does not count as
-  activity for the session's timeout. The routes that delete data need
-  `X-Bwtidy-Request: 1` and answer 403 without it, as a page of another site
-  cannot send it.
+The browser API uses these conventions:
 
-The agent's door `/mcp` sits beside the API. The gateway proxies it through
-the same listener to the worker of the bearer token's account, where `mcp/`
-serves it ([spec.md, MCP](spec.md#mcp)). The MCP tools are listed in
-[MCP tools](reference/mcp-tools.md).
+- The shared helpers ask for JSON with `Accept: application/json` and set
+  `Content-Type: application/json` when sending a body. `apiFetch` returns
+  nothing for 204. `apiFetchWithHeaders` also returns the response headers
+  for the change log. Backup downloads use a link and return a file.
+- API errors usually answer with a JSON string field named `detail`.
+  Conflicts can add `conflicts` or `mergeConflicts`. A partial write failure
+  from `api/errors.py` includes `applied` and `failed` along with `pending`,
+  `backup` and `conflicts`. The shared helpers throw `ApiError` with the
+  status and any parsed JSON body. When there is a text detail they include
+  it too.
+- `api/errors.py` maps a locked vault to 401 and a conflict to 409. It maps
+  a refused operation to 422 and backup and write errors to 500. A
+  `BwError` gives 502. `validation.py` rejects an invalid request body
+  with 422. Its `detail` is a list of issues with `type`, `loc` and `msg`
+  fields and omits the submitted values.
+- An unlock sets the `bwtidy_session` cookie. Routes that require an
+  unlocked vault take `Session` from `api/deps.py`. The dependency gives
+  401 without a valid session cookie. The gateway gives 401 "No account"
+  when the routing cookie is missing or unknown. It also gives that answer
+  when no worker is running for a request other than an unlock or the start
+  of a vault login.
+- The request helpers notify `onLocked` listeners for any 401. The app uses
+  this to return the browser to the appropriate account or login screen.
+- Polls that pass the background option carry `X-Bwtidy-Background: 1`.
+  The session dependency skips its activity update for those requests.
+  The data deletion and CLI logout routes give 403 without
+  `X-Bwtidy-Request: 1`. A page on another site would need a preflight to
+  send that header.
+
+An MCP client reaches the same listener at `/mcp` or a path below it. The
+gateway finds the account by the bearer token and forwards the request to
+its running worker. The worker's `mcp/` checks the token again
+([spec.md, MCP](spec.md#mcp)). The [MCP tools](reference/mcp-tools.md) page
+lists the tools.
 
 ## The backend
 
@@ -242,18 +256,18 @@ the docs site and the static files. So an outside package such as the demo
 can wrap the gateway without bwtidy knowing about it
 ([spec.md, Extra routes and the exit hook](spec.md#extra-routes-and-the-exit-hook)).
 
-The gateway stands beside the worker's tiers. Of the worker's code it imports
-only the Foundation (`config.py` and `login_state.py` as well as `stats/`
-among it). It never imports `db.py` or `stats/report.py`. That module is the
-worker's side of the stats and brings the MCP SDK along. What the gateway, the
+The gateway imports only from the worker's Foundation tier. That includes
+modules such as `config.py` and `login_state.py` as well as parts of `stats/`.
+The gateway contract excludes `db.py` and `stats/report.py`. The latter
+reports the worker's stats and brings the MCP SDK along. What the gateway, the
 worker and the frontend all read lives in `protocol.py`. That covers the
 cookie names and the headers as well as the file names of the account
 directory and the backup file name.
 
 ### The worker
 
-By what imports what, the worker's code falls into seven tiers. A tier
-imports from the tiers below it and never from one above. The picture shows
+The worker's seven tiers group code by responsibility. Imports can go
+within a tier or down to a lower tier. The picture shows
 them with `main.py` on top and the gateway beside the Foundation.
 
 ```pikchr alt="The worker's seven tiers from Entry on top through Doors, Write flow, Session, Vault model and Bitwarden CLI down to the Foundation in two rows, with their packages as boxes. The gateway stands beside the Foundation with an arrow to each of its rows."
@@ -313,8 +327,9 @@ arrow from (G.w, F2) to F2.e
 
 The tiers group the fifteen rungs of the contract "Layers of the worker" in
 `backend/pyproject.toml`. That contract orders every package strictly, so a
-module imports only from its own rung and the rungs below it. Two packages of
-one tier are on two rungs as well. The rungs from the top are these:
+module can import down the stack. Modules within one package can also
+import each other. The entries sharing a rung are independent of one another.
+The table shows how each tier maps to the contract:
 
 | Rung | Modules | Tier |
 | --- | --- | --- |
@@ -408,7 +423,7 @@ forms:
 No module imports a name that starts with an underscore from another module.
 `backend/tests/repo/test_package_surfaces.py` checks all of this.
 
-The basics, with the two above the others first:
+The basic modules, with the two above the others first:
 
 - `config.py` the worker's settings from the environment (`Settings`), with the
   session timeouts (`Policy`) and the backup retention (`Retention`).
@@ -628,8 +643,8 @@ each kind of data. The last one lists where the secret rules are enforced.
 ### How a write flows
 
 A grid edit travels from the cell to a reload in the browser. The picture
-shows who hands what to whom, and the text below walks through the same
-steps.
+shows a successful batch of cell edits. The text below follows the batch
+and explains how failures settle.
 
 ```plantuml alt="A grid edit is queued, approved by the auto-commit and written by the write path one operation at a time, and the browser refetches once the commit has settled"
 @startuml
@@ -637,22 +652,27 @@ hide footbox
 skinparam defaultFontName sans-serif
 skinparam shadowing false
 participant "Browser" as Grid
+participant "AutoCommit" as Auto
 participant "ReviewQueue" as Queue
 database "SQLite" as DB
 participant "WritePath" as Path
 participant "BackupKeeper" as Keeper
 participant "bw serve" as Bw
-Grid -> Queue: POST /api/queue
+Grid -> Queue: POST /api/queue via the API
 Queue -> Queue: validate
 Queue -> DB: pending entries
 == auto-commit ==
+Auto -> Queue: approve pending UI entries
 Queue -> DB: approved
 Queue -> Path: one batch
 Path -> Bw: sync and load
 Path -> Path: validate again
 Path -> Keeper: backup
 Path -> Bw: sync and load again
-loop every operation
+opt vault fingerprint changed
+  Path -> Path: validate again
+end
+loop every operation in this batch
   Path -> Bw: GET item
   Path -> Path: check
   Path -> Bw: PUT item
@@ -660,11 +680,14 @@ loop every operation
   Path -> Queue: on_applied
   Queue -> DB: applied
 end
-Path -> Bw: reload
-Path ->> Keeper: background backup
+Path -> Bw: sync and reload
+Path ->> Keeper: start background backup
+Path --> Queue: batch result
 == settle ==
-Grid -> Queue: auto-commit status
-Queue --> Grid: commitCount
+Queue -> Queue: count commit
+Queue --> Auto: outcome
+Grid -> Auto: auto-commit status
+Auto --> Grid: commitCount
 Grid -> Grid: refetch
 @enduml
 ```
@@ -694,19 +717,20 @@ vault as it is or else a new one (`backups/collect.py`). Delete and the
 retention keep it until the batch ends. One more sync and load follow, and the
 check runs again when the vault changed.
 
-The module of its kind in `writes/` then writes one operation at a time,
-through the steps that `WriteContext` names. It GETs the item and checks it
-against the chain of own writes (`vault/own_writes.py`) and against what the
-grid showed. It checks the secret rules on it (`writes/rules.py`) and changes
-only the touched leaves before it PUTs the whole item. Each operation then
-gets a change log row (`db.py`) and its entry is marked applied at once
-(`queue/commit.py`).
+The write path then applies one operation at a time using its handler in
+`writes/` and the steps in `WriteContext`. For a cell edit it GETs the item
+and checks it against the chain of own writes (`vault/own_writes.py`) and
+what the grid showed. It checks the secret rules (`writes/rules.py`) and
+changes only the touched leaves before it PUTs the whole item. Each write
+gets a change log row (`db.py`). A successful write marks its queue entry
+applied at once (`queue/commit.py`).
 
 At the end of the batch `writes/path.py` reloads the vault and starts a
-background backup, even when a write failed. Then `queue/commit.py` settles
-the batch. A conflict or an invalid operation that the check found fails the
-entries it blames and the rest is tried again. A write that fails midway fails
-its entry and puts the later ones back to pending. The commit is counted.
+background backup after the operation loop, even when a write failed.
+Then `queue/commit.py` settles the batch. A conflict or an invalid operation
+that the check found fails the entries it blames. The queue tries the rest
+again. A write that fails midway fails its entry and puts the later ones
+back to pending. The queue counts the settled commit.
 
 In the browser `commit/AutoCommitProvider.tsx` polls the auto-commit's status
 (`GET /api/queue/auto-commit`). Once the commit count has changed and no
