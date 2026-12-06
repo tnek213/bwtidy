@@ -20,6 +20,7 @@ No password or token reaches a log line or an error message: the logs name ids a
 import asyncio
 import contextlib
 import hmac
+import json
 import logging
 import os
 import re
@@ -121,6 +122,23 @@ class Ledger:
         self.ids.add(vault_id)
 
 
+@dataclass(frozen=True)
+class Extras:
+    """What a seed adds after the import: files to attach (path to item name) and items to trash.
+
+    The same data as the dev vault's personal part (dev/fixture-personal-extras.json).
+    """
+
+    attachments: dict[Path, str] = field(default_factory=dict)
+    trash: list[str] = field(default_factory=list)
+
+    @classmethod
+    def load(cls, path: Path, attachments: Path) -> "Extras":
+        data = json.loads(path.read_text())
+        files = {attachments / name: item for name, item in data["attachments"].items()}
+        return cls(attachments=files, trash=list(data["trash"]))
+
+
 class BwCli:
     """The image's bw: ids from its generator, and the seeding of a vault with the fixture.
 
@@ -130,9 +148,16 @@ class BwCli:
     """
 
     def __init__(
-        self, fixture: Path, ca_file: Path, *, bw: str = "bw", timeout: float = BW_TIMEOUT
+        self,
+        fixture: Path,
+        ca_file: Path,
+        *,
+        extras: Extras | None = None,
+        bw: str = "bw",
+        timeout: float = BW_TIMEOUT,
     ) -> None:
         self.fixture = fixture
+        self.extras = extras or Extras()
         self.ca_file = ca_file
         self.bw = bw
         self.timeout = timeout
@@ -193,6 +218,33 @@ class BwCli:
             env = self._env(home, BW_SESSION=session)
             await self._run("import", ["import", "bitwardenjson", str(self.fixture)], env)
             await self._run("sync", ["sync"], env)
+            if not self.extras.attachments and not self.extras.trash:
+                return
+            items = await self._items(env)
+            for path, name in self.extras.attachments.items():
+                item_id = self._item_id(items, name)
+                attach = ["create", "attachment", "--file", str(path), "--itemid", item_id]
+                await self._run("create attachment", attach, env)
+            for name in self.extras.trash:
+                await self._run("delete", ["delete", "item", self._item_id(items, name)], env)
+            await self._run("sync", ["sync"], env)
+
+    async def _items(self, env: dict[str, str]) -> list[dict]:
+        output = await self._run("list items", ["list", "items"], env)
+        try:
+            items = json.loads(output)
+        except ValueError:
+            raise SeedError("bw list items answered no JSON") from None
+        if not isinstance(items, list):
+            raise SeedError("bw list items answered no list")
+        return items
+
+    @staticmethod
+    def _item_id(items: list[dict], name: str) -> str:
+        for item in items:
+            if isinstance(item, dict) and item.get("name") == name and item.get("id"):
+                return str(item["id"])
+        raise SeedError(f"the vault has no item named {name!r} after the import")
 
 
 class VaultwardenUsers:
@@ -448,6 +500,16 @@ def run() -> None:
     fixture = os.environ.get("DEMO_FIXTURE", "").strip()
     if not fixture:
         raise SystemExit("DEMO_FIXTURE must name the fixture to import")
+    extras_file = os.environ.get("DEMO_FIXTURE_EXTRAS", "").strip()
+    attachments = os.environ.get("DEMO_ATTACHMENTS", "").strip()
+    if not extras_file or not attachments:
+        raise SystemExit(
+            "DEMO_FIXTURE_EXTRAS and DEMO_ATTACHMENTS must name the fixture's extras and files"
+        )
+    try:
+        extras = Extras.load(Path(extras_file), Path(attachments))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        raise SystemExit(f"could not read the fixture's extras in {extras_file}") from None
     directory = Path(os.environ.get("DEMO_SECRETS", str(init.SECRETS_DIR)))
     server = os.environ.get("DEMO_SERVER", SERVER).rstrip("/")
     ca_file = directory / init.CA_CERT
@@ -461,7 +523,7 @@ def run() -> None:
         pool = Pool(
             server=server,
             ledger=Ledger(Path(os.environ.get("DEMO_LEDGER", str(LEDGER)))),
-            bw=BwCli(Path(fixture), ca_file),
+            bw=BwCli(Path(fixture), ca_file, extras=extras),
             users=users,
             ready=number("DEMO_POOL_READY", POOL_READY),
             max_vaults=number("DEMO_MAX", MAX_VAULTS),

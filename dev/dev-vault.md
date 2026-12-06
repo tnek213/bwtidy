@@ -189,7 +189,11 @@ first.
 
 `dev/fixture-personal.json`, `dev/fixture-org.json` and
 `dev/fixture-org-club.json` are in Bitwarden's JSON import format
-(`bw import bitwardenjson`). All data is made up. The shape follows "The vault
+(`bw import bitwardenjson`). `dev/fixture-personal-extras.json` lists what
+`seed` adds to the personal vault after the import: the files of
+`dev/attachments/` by the name of their item, and the items it moves to the
+trash. The demo's controller seeds each demo vault from the same files
+(dev/demo.md). All data is made up. The shape follows "The vault
 it is made for" in `docs/spec.md`.
 
 Personal vault, 69 items imported:
@@ -239,10 +243,11 @@ file its own. `seed` replaces them with the real ids before the import, so the
 server reuses the collections that `setup` made instead of creating new ones.
 
 After the imports `seed` attaches `dev/attachments/*.txt` to `Internal CA`,
-`ThinkPad X1` (personal), `Home insurance` and `Youth laptop` (org), then moves
-`Old forum account` and `Expired license key` to the trash. The active vault
-is 67 personal items plus 10 Family items and 1 Club item, with 2 items in the
-trash. With the tool note made at the first login the grid has 79 rows.
+`ThinkPad X1` (personal, from `dev/fixture-personal-extras.json`),
+`Home insurance` and `Youth laptop` (org, in `scripts/devlib/seed.py`). Then it
+moves `Old forum account` and `Expired license key` to the trash. The active
+vault is 67 personal items plus 10 Family items and 1 Club item, with 2 items in
+the trash. With the tool note made at the first login the grid has 79 rows.
 
 `bw import bitwardenjson` 2026.10.0 into Vaultwarden 1.37.4 keeps
 `fido2Credentials` (every key of the export format), `passwordHistory`,
