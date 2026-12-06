@@ -11,6 +11,8 @@ Changes on main that are not yet in a versioned Docker image.
 - See in the gateway's log why an account's worker stopped before it
   answered: its exit code and the last line it wrote
   ([#360](https://github.com/tnek213/bwtidy/pull/360))
+- See what the demo's cookies are for again in a browser whose content blocker
+  hid that text ([#361](https://github.com/tnek213/bwtidy/pull/361))
 
 ## 1.0.0-beta.6
 
