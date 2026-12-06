@@ -222,6 +222,27 @@ so the marker ends the line before.
   every backup holds `docs/restore.md` as plain text, where that syntax turns
   into code blocks.
 
+### How-to guides of the web UI
+
+- A how-to guide of the web UI can be followed on a fresh demo vault. It holds
+  the dev fixture's personal vault (`dev/fixture-personal.json` with its
+  attachments and trash).
+- It names the items it uses, and no two such guides use the same item. So
+  they work in any order. A guide that needs an item the fixture lacks adds one
+  with a name no test uses.
+- Each step has a screenshot from the docs suite.
+- When MCP tools can do the task, the guide has a tip box with an example
+  prompt that names its items, in the shape below.
+- The setup guides (`run.md`, `mcp.md`, `run-demo.md`) and `docs/restore.md`
+  are not guides of the web UI.
+
+The tip box has this shape:
+
+```text
+> [!TIP]
+> An agent connected through [MCP](mcp.md) can do this too. Ask it something like "PROMPT". Then approve its proposals on the [Queue](../reference/ui.md#queue) page.
+```
+
 ### Shell commands for Bash and PowerShell
 
 The one exception to the rule against tabs is a shell command for both Bash
