@@ -35,11 +35,14 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
         /src/demo \
     && /app/backend/.venv/bin/python -c "import bwtidy_demo.gateway, bwtidy_demo.controller, bwtidy_demo.init"
 
-## the vault every visitor gets, imported by the controller as its own user. The mode is set here,
-## as a checkout made with umask 077 leaves the file 0600. The directory is made first, as a COPY
-## --chmod that creates it gives it the file's mode under a recent BuildKit.
-RUN mkdir -m 0755 /app/demo
+## the vault every visitor gets, imported by the controller as its own user, with the attachments
+## and the trash of dev/fixture-personal-extras.json added after the import. The mode is set
+## here, as a checkout made with umask 077 leaves a file 0600. The directories are made first, as
+## a COPY --chmod that creates one gives it the file's mode under a recent BuildKit.
+RUN mkdir -m 0755 /app/demo /app/demo/attachments
 COPY --chmod=0644 dev/fixture-personal.json /app/demo/fixture-personal.json
+COPY --chmod=0644 dev/fixture-personal-extras.json /app/demo/fixture-personal-extras.json
+COPY --chmod=0644 dev/attachments/ca-notes.txt dev/attachments/thinkpad-recovery.txt /app/demo/attachments/
 
 ## the controller's own user (dev/demo.md, Controller): fixed ids that init gives the secrets'
 ## group and the ledger to (bwtidy_demo.init), below bwtidy's accounts (BWTIDY_UID_BASE, 70000)
@@ -53,7 +56,9 @@ RUN groupadd --system --gid 10100 controller \
     && chmod 0700 /ledger
 
 ENV PATH=/app/backend/.venv/bin:$PATH \
-    DEMO_FIXTURE=/app/demo/fixture-personal.json
+    DEMO_FIXTURE=/app/demo/fixture-personal.json \
+    DEMO_FIXTURE_EXTRAS=/app/demo/fixture-personal-extras.json \
+    DEMO_ATTACHMENTS=/app/demo/attachments
 
 ## the base's user (root, for the worker uids), its WORKDIR and its read-only file system stay.
 ## compose.demo.yaml runs the controller as its own user.

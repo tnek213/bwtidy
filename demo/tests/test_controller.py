@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from bwtidy_demo import controller
-from bwtidy_demo.controller import BwCli, Ledger, Pool, SeedError
+from bwtidy_demo.controller import BwCli, Extras, Ledger, Pool, SeedError
 from bwtidy_demo.vaultwarden import VaultwardenError
 
 TOKEN = "controller-token-1"
@@ -483,6 +483,12 @@ if args[0] == "generate":
     print("bold-ocean-quiet-river")
 elif args[0] == "unlock":
     print("session-key-1")
+elif args[:2] == ["list", "items"]:
+    print(json.dumps([
+        {"id": "id-ca", "name": "Internal CA"},
+        {"id": "id-other", "name": "Internal CA backup"},
+        {"id": "id-forum", "name": "Old forum account"},
+    ]))
 """
 
 
@@ -500,8 +506,12 @@ def calls(log: Path) -> list[dict]:
     return [json.loads(line) for line in log.read_text().splitlines()]
 
 
-def bw_cli(script: Path, tmp_path: Path) -> BwCli:
-    return BwCli(tmp_path / "fixture.json", tmp_path / "ca.crt", bw=str(script))
+def bw_cli(script: Path, tmp_path: Path, extras: Extras | None = None) -> BwCli:
+    return BwCli(tmp_path / "fixture.json", tmp_path / "ca.crt", extras=extras, bw=str(script))
+
+
+def extras(tmp_path: Path, *, trash: str = "Old forum account") -> Extras:
+    return Extras(attachments={tmp_path / "ca-notes.txt": "Internal CA"}, trash=[trash])
 
 
 def test_bw_generate_reads_stdout_only(fake_bw, tmp_path: Path):
@@ -545,6 +555,52 @@ def test_a_failed_bw_step_names_the_step_and_no_output(fake_bw, tmp_path: Path):
         asyncio.run(bw_cli(script, tmp_path).seed(SERVER, "a-b-c-d@demo.bwtidy.test", "pw-1"))
     assert str(error.value) == "bw import failed with exit status 3"
     assert not Path(calls(log)[0]["env"]["HOME"]).exists()
+
+
+def test_bw_seed_attaches_and_trashes_the_extras_by_exact_name(fake_bw, tmp_path: Path):
+    script, log = fake_bw
+    cli = bw_cli(script, tmp_path, extras(tmp_path))
+    asyncio.run(cli.seed(SERVER, "a-b-c-d@demo.bwtidy.test", "pw-1"))
+    made = calls(log)
+    assert [call["args"] for call in made[3:]] == [
+        ["import", "bitwardenjson", str(tmp_path / "fixture.json")],
+        ["sync"],
+        ["list", "items"],
+        ["create", "attachment", "--file", str(tmp_path / "ca-notes.txt"), "--itemid", "id-ca"],
+        ["delete", "item", "id-forum"],
+        ["sync"],
+    ]
+    assert all("--permanent" not in call["args"] for call in made)
+    assert [call["env"]["BW_SESSION"] for call in made[3:]] == ["session-key-1"] * 6
+    assert all(call["env"]["DEMO_PASSWORD"] is None for call in made[3:])
+
+
+def test_bw_seed_fails_on_an_extra_without_its_item(fake_bw, tmp_path: Path):
+    script, log = fake_bw
+    cli = bw_cli(script, tmp_path, extras(tmp_path, trash="Expired license key"))
+    with pytest.raises(SeedError, match="no item named 'Expired license key'"):
+        asyncio.run(cli.seed(SERVER, "a-b-c-d@demo.bwtidy.test", "pw-1"))
+    assert [call["args"][0] for call in calls(log)][-2:] == ["list", "create"]
+    assert not Path(calls(log)[0]["env"]["HOME"]).exists()
+
+
+def test_bw_seed_fails_on_a_failed_attachment(fake_bw, tmp_path: Path):
+    script, _ = fake_bw
+    (tmp_path / "fail").write_text("create")
+    with pytest.raises(SeedError) as error:
+        asyncio.run(bw_cli(script, tmp_path, extras(tmp_path)).seed(SERVER, "a@b.test", "pw-1"))
+    assert str(error.value) == "bw create attachment failed with exit status 3"
+
+
+def test_extras_load_the_dev_fixtures_extras():
+    dev = Path(__file__).resolve().parents[2] / "dev"
+    loaded = Extras.load(dev / "fixture-personal-extras.json", dev / "attachments")
+    assert loaded.attachments == {
+        dev / "attachments" / "ca-notes.txt": "Internal CA",
+        dev / "attachments" / "thinkpad-recovery.txt": "ThinkPad X1",
+    }
+    assert loaded.trash == ["Old forum account", "Expired license key"]
+    assert all(path.is_file() for path in loaded.attachments)
 
 
 def test_a_bw_step_that_hangs_times_out(tmp_path: Path):

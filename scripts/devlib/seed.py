@@ -18,6 +18,8 @@ from devlib.stacks import Stack
 
 DEV = ROOT / "dev"
 PERSONAL_FIXTURE = DEV / "fixture-personal.json"
+## what seed adds to the personal vault after the import, read by the demo's controller too
+PERSONAL_EXTRAS = DEV / "fixture-personal-extras.json"
 ORG_FIXTURE = DEV / "fixture-org.json"
 SECOND_ORG_FIXTURE = DEV / "fixture-org-club.json"
 
@@ -44,14 +46,14 @@ RESTORE_ORGS = [RESTORE_ORG, ORG, SECOND_ORG]
 ## setup's CLI state for the restore account, so the dev account's login stays as it is
 RESTORE_APPDATA = "/tmp/dev-vault-restore"
 
-## dev/attachments/<file> goes to the item with this name, two personal and two org items
-ATTACHMENTS = {
-    "ca-notes.txt": "Internal CA",
-    "thinkpad-recovery.txt": "ThinkPad X1",
+_EXTRAS = json.loads(PERSONAL_EXTRAS.read_text())
+## dev/attachments/<file> goes to the item with this name, the personal ones from PERSONAL_EXTRAS
+ORG_ATTACHMENTS = {
     "insurance-policy.txt": "Home insurance",
     "youth-laptop-recovery.txt": "Youth laptop",
 }
-TRASH = ["Old forum account", "Expired license key"]
+ATTACHMENTS = {**_EXTRAS["attachments"], **ORG_ATTACHMENTS}
+TRASH = list(_EXTRAS["trash"])
 ## where seed copies its files in the app container
 SEED_DIR = "/tmp/dev-vault-seed"
 

@@ -34,6 +34,27 @@ def test_attachments_and_trash_name_existing_items():
         assert (seed.DEV / "attachments" / file_name).is_file()
 
 
+def test_personal_extras_name_only_personal_items_and_dev_attachments():
+    ## the demo's controller reads the same file, and a demo vault has the personal part only
+    extras = json.loads(seed.PERSONAL_EXTRAS.read_text())
+    assert set(extras) == {"attachments", "trash"}
+    names = {i["name"] for i in PERSONAL["items"]}
+    assert extras["attachments"]
+    assert set(extras["attachments"].values()) <= names
+    assert extras["trash"]
+    assert set(extras["trash"]) <= names
+    for file_name in extras["attachments"]:
+        assert (seed.DEV / "attachments" / file_name).is_file()
+
+
+def test_seed_adds_the_personal_extras_and_the_org_attachments():
+    extras = json.loads(seed.PERSONAL_EXTRAS.read_text())
+    assert {**extras["attachments"], **seed.ORG_ATTACHMENTS} == seed.ATTACHMENTS
+    assert extras["trash"] == seed.TRASH
+    org_names = {i["name"] for i in ORG["items"] + SECOND_ORG["items"]}
+    assert set(seed.ORG_ATTACHMENTS.values()) <= org_names
+
+
 def test_personal_fixture_has_no_org_items():
     assert all(i["organizationId"] is None for i in PERSONAL["items"])
     assert all(i["collectionIds"] is None for i in PERSONAL["items"])

@@ -1,8 +1,8 @@
 # The demo
 
-The public demo of bwtidy: a visitor clicks Start demo and gets a vault of
-their own, seeded with the dev fixture, for one session. This page is the
-design every part of the demo follows. When a part of the demo changes what
+The public demo of bwtidy: a visitor clicks Start demo and gets a vault of their
+own, seeded like the dev vault's personal part, for one session. This page is
+the design every part of the demo follows. When a part of the demo changes what
 this page says, the page changes in the same commit.
 
 The demo is its own image, built `FROM` the normal bwtidy image, adding the
@@ -303,9 +303,14 @@ starts empty and fills at every start.
   through `NODE_EXTRA_CA_CERTS`: `bw config server`, `bw login
   --passwordenv`, `bw unlock --raw`, `bw import bitwardenjson` of the
   fixture (`dev/fixture-personal.json`, its path in `DEMO_FIXTURE`) and `bw
-  sync`, and deletes that directory. The password and the session key go to
-  bw in its environment, never in its arguments, and bw's output is never
-  logged.
+  sync`. Then it adds what `dev/fixture-personal-extras.json` (its path in
+  `DEMO_FIXTURE_EXTRAS`) lists, as the dev vault's `seed` does: `bw create
+  attachment` of each file (from the directory in `DEMO_ATTACHMENTS`) on the
+  item of that exact name, `bw delete item` (to the trash, never
+  `--permanent`) of each trash item, and a last `bw sync`. It deletes that
+  directory at the end. An item that is not there fails the seed like a
+  failed bw step. The password and the session key go to bw in its
+  environment, never in its arguments, and bw's output is never logged.
 - A vault that fails to register or seed is deleted through the admin API,
   and its id stays in the ledger. The next build waits a backoff (10
   seconds, doubled after each failure up to 5 minutes), so a broken step
@@ -342,7 +347,8 @@ A release of a user the controller does not know (one from before a
 restart) deletes it all the same, which is what the wrapper's cleanup at its
 start needs.
 
-Its settings: `DEMO_POOL_READY`, `DEMO_MAX`, `DEMO_FIXTURE` (required),
+Its settings: `DEMO_POOL_READY`, `DEMO_MAX`, `DEMO_FIXTURE`,
+`DEMO_FIXTURE_EXTRAS` and `DEMO_ATTACHMENTS` (the last three required),
 `DEMO_LEDGER`, `DEMO_SECRETS` (by default `/secrets`) and `DEMO_SERVER` (by
 default `https://vaultwarden`).
 
@@ -870,6 +876,9 @@ checks:
   start answers both cookies, the session is unlocked on
   `https://vaultwarden` with a four word id, the grid and MCP's
   `list_items` (with a token capped to one day) list the fixture's items.
+  The grid shows the attachments of `dev/fixture-personal-extras.json` on
+  their items and none of its trash items. A vault taken from the pool has
+  those items in its trash.
 - The usage stats: `/demo/stats.json` shows the vault start, the grid and
   `list_items` without the vault's id. `bwtidy stats` in the `demo`
   container lists the grid. A dump of the stats database holds no password
@@ -946,7 +955,8 @@ bwtidy in the demo image is the base's, never the checkout's sources.
 Both images set the mode of every file they copy from the build context
 (`COPY --chmod`), 0644 or 0755 for what runs, owned by root, and never take it
 from the checkout: a checkout made with umask 077 leaves its files 0600. The
-controller imports `dev/fixture-personal.json` as its own user, and a worker
+controller imports `dev/fixture-personal.json` and attaches the files of
+`dev/attachments/` as its own user, and a worker
 reads `docs/restore.md` for every backup's `RESTORE.md` as its account's uid,
 so neither could read a file of mode 0600 owned by root.
 
@@ -1246,8 +1256,8 @@ For a review of the demo's safety. The tests of the stack
 A visitor can:
 
 - Start one demo at a time, which logs bw in server side to a fresh vault of
-  its own on the demo's Vaultwarden, seeded with the dev fixture (made-up
-  data). No field of the demo asks for a credential.
+  its own on the demo's Vaultwarden, seeded like the dev vault's personal
+  part (made-up data). No field of the demo asks for a credential.
 - Use everything bwtidy does on that vault: sort, edit, delete, restore,
   commit and undo, with the backups of the account.
 - Create an MCP token (valid at most 1 day) and use `/mcp` for that vault
