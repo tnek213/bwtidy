@@ -978,6 +978,102 @@
       }
     },
     {
+      "id": "c702b14e-073c-5575-b093-e5a51db58beb",
+      "organizationId": null,
+      "folderId": null,
+      "type": 1,
+      "reprompt": 0,
+      "name": "Bookstore",
+      "notes": null,
+      "favorite": false,
+      "fields": [],
+      "collectionIds": null,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://books.example.test"
+          }
+        ],
+        "username": "dev@home.example.test",
+        "password": "pw-478d7cf7b8c22278",
+        "totp": null
+      }
+    },
+    {
+      "id": "48185314-6af2-59cf-981a-7f52185030f3",
+      "organizationId": null,
+      "folderId": null,
+      "type": 1,
+      "reprompt": 0,
+      "name": "Bookstore (old)",
+      "notes": "Loyalty card number 4471 2208 0193",
+      "favorite": false,
+      "fields": [],
+      "collectionIds": null,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://books.example.test/account"
+          },
+          {
+            "match": null,
+            "uri": "https://ebooks.example.test"
+          }
+        ],
+        "username": "dev@home.example.test",
+        "password": "pw-478d7cf7b8c22278",
+        "totp": null
+      }
+    },
+    {
+      "id": "80cc9ed9-72b8-567e-9662-2991c75cec97",
+      "organizationId": null,
+      "folderId": null,
+      "type": 1,
+      "reprompt": 0,
+      "name": "Pizza place",
+      "notes": null,
+      "favorite": false,
+      "fields": [],
+      "collectionIds": null,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://pizza.example.test"
+          }
+        ],
+        "username": "dev@home.example.test",
+        "password": "pw-d9ebb97e7f15c863",
+        "totp": null
+      }
+    },
+    {
+      "id": "07f881dc-68aa-51ed-93a9-09048cd8b8d6",
+      "organizationId": null,
+      "folderId": null,
+      "type": 1,
+      "reprompt": 0,
+      "name": "Pizza place (copy)",
+      "notes": null,
+      "favorite": false,
+      "fields": [],
+      "collectionIds": null,
+      "login": {
+        "uris": [
+          {
+            "match": null,
+            "uri": "https://pizza.example.test"
+          }
+        ],
+        "username": "dev@home.example.test",
+        "password": "pw-d9ebb97e7f15c863",
+        "totp": null
+      }
+    },
+    {
       "id": "e8da1a35-c2b9-5c18-964a-11c3ae32a2fb",
       "organizationId": null,
       "folderId": "85c31d85-c632-5a2f-964f-f9aefcd4de57",

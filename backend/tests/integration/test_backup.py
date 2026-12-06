@@ -415,7 +415,7 @@ def test_raw_items_equal_bw_serves_list(backup: Backup, served_items: list[dict]
     same = raw == served_items
     assert same, "raw/items.json differs from bw serve's item list"
     names = {i["name"] for i in raw}
-    assert len(names) == len(raw) == 79
+    assert len(names) == len(raw) == 83
     ## the tool note was created through bw serve at login, the backup's sync makes it show up
     assert TOOL_NOTE_NAME in names
     assert TRASH.isdisjoint(names)
@@ -538,7 +538,7 @@ def test_a_backup_right_after_a_change_elsewhere_holds_every_item(app: App, bw_c
             backup = Backup(app, response.json()["name"])
             raw = backup.json("raw/items.json")
             served = app.client.portal.call(list_items_settled, app.session.client)
-            assert len(served) == 79
+            assert len(served) == 83
             assert len(raw) == len(served), f"round {round_number}: items missing from the backup"
             ## the sync fetched the change, which is what makes bw serve decrypt again
             [saved] = [i for i in raw if i["id"] == note["id"]]

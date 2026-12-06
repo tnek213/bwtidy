@@ -54,7 +54,7 @@ RESTORE_EMAIL = "restore@bwtidy.test"
 ORG_TWINS = {"Family": b"family\n", "Club": b"club\n"}
 
 TWINS = {"first twin": b"one\n", "second twin": b"two\n"}
-SEEDED_ITEMS = 79
+SEEDED_ITEMS = 83
 SEEDED_ATTACHMENTS = 4
 ## the twins, the org twins, the four below and the two archived notes that are not in the
 ## trash (in raw/archived.json): the trashed notes are in neither file

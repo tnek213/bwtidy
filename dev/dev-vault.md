@@ -192,14 +192,18 @@ first.
 (`bw import bitwardenjson`). All data is made up. The shape follows "The vault
 it is made for" in `docs/spec.md`.
 
-Personal vault, 69 items imported:
+Personal vault, 73 items imported:
 
 <!-- markdownlint-disable MD038 -->
 
-- 40 plain logins with username, password and uris (one without uris), 8 of
-  them with a TOTP, 10 each in the folders Work, Home and Infra, 10 in no
+- 44 plain logins with username, password and uris (one without uris), 8 of
+  them with a TOTP, 10 each in the folders Work, Home and Infra, 14 in no
   folder. Three of them are favorites: `Wiki` (Work), `Streaming video`
   (Home) and `Dashboards` (Infra).
+- Two pairs of duplicates among those plain logins serve the how-to on
+  merging duplicates. `Bookstore (old)` has the host and username of
+  `Bookstore` plus a second URI and a note. `Pizza place (copy)` is the same
+  as `Pizza place`.
 - A computer in three shapes: `ThinkPad X1` (login: `MSDM Windows Key`,
   `BIOS Password`, `LUKS`, `User`, `User password`), `Gaming desktop` (login:
   `LUKS/dm-crypt and Bitlocker`, `Bitlocker RecoveryPassword`,
@@ -241,8 +245,8 @@ server reuses the collections that `setup` made instead of creating new ones.
 After the imports `seed` attaches `dev/attachments/*.txt` to `Internal CA`,
 `ThinkPad X1` (personal), `Home insurance` and `Youth laptop` (org), then moves
 `Old forum account` and `Expired license key` to the trash. The active vault
-is 67 personal items plus 10 Family items and 1 Club item, with 2 items in the
-trash. With the tool note made at the first login the grid has 79 rows.
+is 71 personal items plus 10 Family items and 1 Club item, with 2 items in the
+trash. With the tool note made at the first login the grid has 83 rows.
 
 `bw import bitwardenjson` 2026.10.0 into Vaultwarden 1.37.4 keeps
 `fido2Credentials` (every key of the export format), `passwordHistory`,
