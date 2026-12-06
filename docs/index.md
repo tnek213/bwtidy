@@ -130,6 +130,8 @@ the first starts from the vault as the one before it left it.
   CLI and Gemini CLI.
 - [Show or hide columns](how-to/show-hide-columns.md) in the grid and pick
   the columns for a merge.
+- [Find and merge duplicate items](how-to/merge-duplicates.md) by sorting
+  the grid and merging one item into another.
 - [Rename an attachment](how-to/rename-attachment.md) of an item.
 - [Restore a vault from a backup](restore.md) into an empty account without
   bwtidy. All you need is age and Python 3 along with bash and the Bitwarden
