@@ -159,7 +159,8 @@ bwtidy note every entry is disabled.
   the old one to the trash.
 - Merge into item… moves values of this item into another one. Each value goes
   into a column you pick or stays with Don't move. Then this item moves to the
-  trash. A list going into a list offers Add to the list or Replace.
+  trash. A list going into a list offers Add to the list or Replace. See
+  [Find and merge duplicate items](../how-to/merge-duplicates.md).
 - Move to trash moves the item to the trash after a question.
 
 ### Header menu

@@ -23,6 +23,7 @@ nav = [
     "how-to/run.md",
     "how-to/mcp.md",
     "how-to/show-hide-columns.md",
+    "how-to/merge-duplicates.md",
     "how-to/rename-attachment.md",
     "restore.md",
     "how-to/run-demo.md",
