@@ -50,8 +50,17 @@ in `backend/`).
   `127.0.0.1:<BWTIDY_APP_PORT>`, nothing listens there until a script or a
   test starts the app in the container.
 - The worktree's `backend/` is mounted at `/src/backend` in the app container,
-  its `docker/bitwarden-cli/` read-only at `/src/docker/bitwarden-cli` (for
+  its `docs/` read-only at `/src/docs` and its `docker/bitwarden-cli/`
+  read-only at `/src/docker/bitwarden-cli` (for
   `tests/integration/test_bw_cli_build.py`).
+- A worktree checked out with umask 077 has directories of mode 0700 and
+  files of mode 0600, which no worker's uid can read. So the scripts never
+  run a worker from the mount and leave the worktree's modes alone. Before a
+  run root copies `docs/restore.md` to `/app/docs/restore.md` with mode 0644
+  (every backup holds it). Before it starts the gateway it also copies the
+  package `bwtidy` to `/usr/local/lib/bwtidy-src`, readable by every uid and
+  writable by root alone (see
+  [The gateway in the dev stack](#the-gateway-in-the-dev-stack)).
   `BITWARDENCLI_APPDATA_DIR=/data/bw` and `BWTIDY_DATA_DIR=/data/app` (the
   single-user backend of the integration tests) and the gateway's
   `/data/accounts` are named volumes, wiped by `down`.
@@ -252,11 +261,19 @@ items up by name.
 user's), then start `/home/app/venv/bin/bwtidy-gateway` as root
 (`scripts/dev-vault exec --root`) with `BWTIDY_ALLOWED_SERVERS=https://vaultwarden`
 (the dev server has a private address) and `PYTHONDONTWRITEBYTECODE=1`.
-`NODE_EXTRA_CA_CERTS` comes from `compose.dev.yaml`. The gateway passes both
-on to the workers, which import bwtidy from the mounted worktree as their own
-uids. So neither the gateway nor a worker writes bytecode there, which would
-leave files that only root can remove. The gateway listens on the
-container's port 8000, so on `127.0.0.1:<BWTIDY_APP_PORT>` from the host.
+`NODE_EXTRA_CA_CERTS` comes from `compose.dev.yaml`. Each run first copies
+the worktree's package `bwtidy` as root to `/usr/local/lib/bwtidy-src` and
+sets `PYTHONPATH` to it. The gateway passes these variables on to the
+workers, so the gateway and every worker import bwtidy from that copy. A
+worker's uid can read it also when the worktree was checked out with umask
+077, and no worker can change it. Neither writes bytecode there or in the
+worktree. A change to the code reaches the workers with the next start of
+the gateway. The gateway listens on the container's port 8000, so on
+`127.0.0.1:<BWTIDY_APP_PORT>` from the host.
+
+A worker that exits before it answers leaves its exit code and its last line
+in the gateway's log (`.dev-vault/backend.log`), as the directory of a new
+account goes with its `worker.log`.
 
 Each account gets a worker as its own uid (70001 and up) and a directory in
 the volume at `/data/accounts/vaultwarden/EMAIL`: the SQLite file and the

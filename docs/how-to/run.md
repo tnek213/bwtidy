@@ -182,6 +182,8 @@ both settings.
 - Run `docker logs bwtidy` to read the gateway's log. Each account's worker
   writes `worker.log` in its account directory (see
   [Files and volumes](../reference/configuration.md#files-and-volumes)).
+  When a worker exits before it answers, the gateway's log also holds the
+  last line the worker wrote.
 
 The About page (More actions, About bwtidy) shows the version and the commit
 the running image was built from.

@@ -1,5 +1,7 @@
 import shlex
+import stat
 import subprocess
+from pathlib import Path
 
 import pytest
 from devlib import gateway, health
@@ -134,8 +136,59 @@ def test_the_backend_log_gets_a_header_and_the_output(monkeypatch, tmp_path, cap
 
 
 def test_the_gateway_and_its_workers_write_no_bytecode_into_the_worktree():
-    ## the workers import bwtidy from the mounted worktree as their own uids, so the variable
-    ## must reach them through the gateway's environment
+    ## the variable must reach the workers through the gateway's environment
     words = shlex.split(gateway.BACKEND)
     assert "PYTHONDONTWRITEBYTECODE=1" in words[words.index("export") :]
     assert "PYTHONDONTWRITEBYTECODE" in PASSED_ON
+
+
+def test_the_gateway_and_its_workers_import_the_copy_of_the_source():
+    words = shlex.split(gateway.BACKEND)
+    assert f"PYTHONPATH={gateway.SOURCE_COPY}" in words[words.index("export") :]
+    assert "PYTHONPATH" in PASSED_ON
+    assert gateway.BACKEND.startswith(f"{gateway.COPY_SOURCE} && ")
+
+
+def modes(root: Path) -> dict[str, int]:
+    return {
+        str(path.relative_to(root)): stat.S_IMODE(path.stat().st_mode)
+        for path in [root, *root.rglob("*")]
+    }
+
+
+@pytest.mark.parametrize("umask_mode", [0o700, 0o755], ids=["umask_077", "umask_022"])
+def test_the_copy_of_a_worktree_is_readable_by_every_uid(tmp_path: Path, umask_mode: int):
+    """A worker's uid can read the copy also of a worktree checked out with umask 077."""
+    file_mode = umask_mode & 0o666
+    worktree = tmp_path / "src"
+    package = worktree / "backend/src/bwtidy"
+    (package / "gateway").mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    (package / "gateway/app.py").write_text("")
+    (worktree / "docs").mkdir()
+    (worktree / "docs/restore.md").write_text("# Restore\n")
+    for path in worktree.rglob("*"):
+        path.chmod(umask_mode if path.is_dir() else file_mode)
+    worktree.chmod(umask_mode)
+    app_docs = tmp_path / "app/docs"
+    app_docs.mkdir(parents=True)
+    copy = tmp_path / "copy"
+    before = modes(worktree)
+    script = (
+        gateway.COPY_SOURCE.replace(gateway.SOURCE_COPY, str(copy))
+        .replace("/src/backend/", f"{worktree}/backend/")
+        .replace("/src/docs/", f"{worktree}/docs/")
+        .replace("/app/docs/", f"{app_docs}/")
+    )
+    subprocess.run(["sh", "-c", script], check=True)
+    subprocess.run(["sh", "-c", script], check=True)
+    assert modes(copy) == {
+        ".": 0o755,
+        "bwtidy": 0o755,
+        "bwtidy/__init__.py": 0o644,
+        "bwtidy/gateway": 0o755,
+        "bwtidy/gateway/app.py": 0o644,
+    }
+    assert stat.S_IMODE((app_docs / "restore.md").stat().st_mode) == 0o644
+    assert (app_docs / "restore.md").read_text() == "# Restore\n"
+    assert modes(worktree) == before

@@ -37,6 +37,10 @@ APP_SOCKET = "app.sock"
 BW_SOCKET = "bw.sock"
 ## the bytes a Unix socket path holds on Linux: sun_path is 108 with its NUL
 MAX_SOCKET_PATH = 107
+## how much of the end of worker.log the gateway reads for the line it logs when a worker exits
+## before it answered, and how long that line may be
+LOG_TAIL_BYTES = 4096
+LOG_LINE_CHARS = 300
 
 
 class WorkerStartError(Exception):
@@ -60,6 +64,7 @@ class Worker:
         uid: int,
         proc: asyncio.subprocess.Process,
         run: Path,
+        log_start: int = 0,
     ) -> None:
         self.key = key
         self.path = path
@@ -67,6 +72,8 @@ class Worker:
         self.proc = proc
         ## the socket directory, outside the account directory (run_directory)
         self.run = run
+        ## the size of worker.log when the worker started, what it wrote since comes after
+        self.log_start = log_start
         self.started = time.monotonic()
         self.socket = run / APP_SOCKET
         ## the transport alone, never a client: a client keeps a cookie jar and default headers,
@@ -220,6 +227,33 @@ def open_log(log_path: Path, owner: int | None) -> int:
     return fd
 
 
+def last_log_line(log_path: Path, owner: int | None, start: int) -> str | None:
+    """The last line the worker wrote to its log after byte start, None when there is none.
+
+    The file is opened as open_log does: a link is not followed, and it must be a regular file
+    owned by owner (when given), so a worker cannot point root at another file. The worker
+    writes the line, so only printable characters are kept and it is cut to LOG_LINE_CHARS.
+    """
+    try:
+        fd = os.open(log_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or (owner is not None and info.st_uid != owner):
+            return None
+        begin = max(start, info.st_size - LOG_TAIL_BYTES)
+        data = os.pread(fd, max(info.st_size - begin, 0), begin)
+    finally:
+        os.close(fd)
+    lines = [line.strip() for line in data.decode(errors="replace").splitlines()]
+    shown = [line for line in lines if line]
+    if not shown:
+        return None
+    text = "".join(char if char.isprintable() else "?" for char in shown[-1])
+    return text[:LOG_LINE_CHARS]
+
+
 def refuse_log(log_path: Path) -> NoReturn:
     log.warning("Refused to start a worker, %s is not the account's regular file", log_path)
     raise WorkerStartError(f"The account's {WORKER_LOG} is not usable.")
@@ -315,7 +349,7 @@ class Workers:
         if key not in self._starting:
             raise RuntimeError(f"No slot is reserved for the worker of {key.label}")
         try:
-            proc = await self._spawn(key, path, uid)
+            proc, log_start = await self._spawn(key, path, uid)
         except OSError as error:
             self.release(key)
             self.remove_run(key)
@@ -326,7 +360,7 @@ class Workers:
             self.release(key)
             self.remove_run(key)
             raise
-        worker = Worker(key, path, uid, proc, run_directory(self._settings, key))
+        worker = Worker(key, path, uid, proc, run_directory(self._settings, key), log_start)
         ## from the reservation to the running worker without an await, so it is counted once
         self.release(key)
         self._workers[key] = worker
@@ -341,10 +375,13 @@ class Workers:
             raise
         return worker
 
-    async def _spawn(self, key: AccountKey, path: Path, uid: int) -> asyncio.subprocess.Process:
+    async def _spawn(
+        self, key: AccountKey, path: Path, uid: int
+    ) -> tuple[asyncio.subprocess.Process, int]:
         """Start the worker's process with the account's worker.log as its stdout and stderr.
 
-        Its socket directory is made anew right before.
+        Its socket directory is made anew right before. Returns the process and the size the
+        log had before it started.
 
         The log is opened without following a link and must be the account's regular file: the
         account's uid owns the directory, so a worker could otherwise point root at any file.
@@ -356,8 +393,9 @@ class Workers:
             raise WorkerStartError("The worker's uid is not usable.")
         log_fd = open_log(path / WORKER_LOG, uid if switch else None)
         try:
+            log_start = os.fstat(log_fd).st_size
             self.make_run(key, uid)
-            return await asyncio.create_subprocess_exec(
+            proc = await asyncio.create_subprocess_exec(
                 str(self._settings.worker_bin),
                 stdin=asyncio.subprocess.DEVNULL,
                 stdout=log_fd,
@@ -370,6 +408,7 @@ class Workers:
                 group=uid if switch else None,
                 extra_groups=[] if switch else None,
             )
+            return proc, log_start
         finally:
             os.close(log_fd)
 
@@ -378,12 +417,25 @@ class Workers:
         deadline = loop.time() + self._settings.start_timeout
         while loop.time() < deadline:
             if not worker.running:
+                self._log_early_exit(worker)
                 raise WorkerStartError("The worker exited before it answered.")
             if await worker.answers():
                 return
             await asyncio.sleep(HEALTH_POLL)
         log.warning("The worker for %s did not answer, killing it", worker.key.label)
         raise WorkerStartError("The worker did not answer in time.")
+
+    def _log_early_exit(self, worker: Worker) -> None:
+        """Log the worker's last line, as a pending account's worker.log goes with it."""
+        owner = worker.uid if self._settings.switch_uid else None
+        line = last_log_line(worker.path / WORKER_LOG, owner, worker.log_start)
+        code = worker.proc.returncode
+        log.warning(
+            "The worker for %s exited with code %s before it answered, its last line: %s",
+            worker.key.label,
+            code,
+            line or "(none)",
+        )
 
     async def _watch(self, worker: Worker) -> None:
         try:

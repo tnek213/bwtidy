@@ -36,7 +36,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
-from devlib import stacks, suites
+from devlib import gateway, stacks, suites
 from devlib.paths import DEV_VAULT, ROOT
 
 ## each run's output when the scheduler runs the suite, emptied at the start of such a run
@@ -47,9 +47,10 @@ SUITE = "tests/integration"
 OPTIONS = ["--root"]
 ## short tracebacks, so a failure never prints an item (and its secrets) as a fixture value
 PYTEST = 'cd /src/backend && {env}exec uv run --locked --quiet {sync}pytest --tb=short {cache}"$@"'
-## the root run must leave nothing root-owned in the mounted worktree: no bytecode, no cache
+## the root run must leave nothing root-owned in the mounted worktree: no bytecode, no cache.
+## Its workers import the readable copy of bwtidy (devlib/gateway.py, SOURCE_COPY).
 AS_ROOT = {
-    "env": "export PYTHONDONTWRITEBYTECODE=1 && ",
+    "env": f"export PYTHONDONTWRITEBYTECODE=1 PYTHONPATH={gateway.SOURCE_COPY} && ",
     "sync": "--no-sync ",
     "cache": "-p no:cacheprovider ",
 }
@@ -399,6 +400,13 @@ def main(args: list[str]) -> int:
         exec_args.append("--root")
         command_options = AS_ROOT
     command = PYTEST.format(**command_options)
+    ## the backups the tests make read docs/restore.md, test_backup_import.py as the worktree has it
+    prepare = gateway.COPY_SOURCE if "--root" in options else gateway.RESTORE_COPY
+    subprocess.run(
+        [str(DEV_VAULT), "exec", "--root", "sh", "-c", prepare],
+        stdin=subprocess.DEVNULL,
+        check=True,
+    )
     return subprocess.run(
         [str(DEV_VAULT), *exec_args, "sh", "-c", command, "sh", *pytest]
     ).returncode

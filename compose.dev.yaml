@@ -46,8 +46,10 @@ services:
       ## the pins of the image's Bitwarden CLI, for backend/tests/integration/test_bw_cli_build.py
       - ./docker/bitwarden-cli:/src/docker/bitwarden-cli:ro
       ## docs/restore.md for every backup's RESTORE.md, as the worktree has it now (a mount of
-      ## the file alone would keep the old one once an editor replaces the file)
-      - ./docs:/app/docs:ro
+      ## the file alone would keep the old one once an editor replaces the file). Root copies it
+      ## to /app/docs before each run (scripts/devlib/gateway.py, RESTORE_COPY), as a worker's
+      ## uid cannot read a worktree checked out with umask 077.
+      - ./docs:/src/docs:ro
       - ./${BWTIDY_TLS_DIR:-.dev-vault}/cert.pem:/tls/cert.pem:ro
     ports:
       - "127.0.0.1:${BWTIDY_APP_PORT:?run scripts/dev-vault up}:8000"

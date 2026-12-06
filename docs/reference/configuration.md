@@ -116,8 +116,8 @@ and the ones below. You never set them.
 | `BWTIDY_STATS_REPORT` | `0` | `1` when the gateway's usage stats are on. The worker then tells the gateway its route templates and tool names as well as the type and code locations of an unhandled error. |
 
 The gateway also gives a worker its own `PATH` (or the system default). It
-passes on its `NODE_EXTRA_CA_CERTS` (for the Bitwarden CLI) and its
-`PYTHONDONTWRITEBYTECODE` when it has them. It sets `HOME` and
+passes on its `NODE_EXTRA_CA_CERTS` (for the Bitwarden CLI) as well as its
+`PYTHONDONTWRITEBYTECODE` and `PYTHONPATH` when it has them. It sets `HOME` and
 `BITWARDENCLI_APPDATA_DIR` to directories of the account.
 
 A worker reads five more variables that the gateway does not pass on. Each of

@@ -431,7 +431,10 @@ scripts/integration --root tests/integration/test_gateway.py
 `--root` runs pytest as uid 0 (`scripts/dev-vault exec --root ...` does the
 same for any command) with `uv run --locked --no-sync`, so uv never touches the
 container's venv, which belongs to uid 1000, and without bytecode or the
-pytest cache, so nothing root-owned is left in the mounted worktree. Run a
+pytest cache, so nothing root-owned is left in the mounted worktree. It
+imports bwtidy from the readable copy that the gateway of the dev stack uses
+(see The gateway in the dev stack in dev/dev-vault.md). So its workers start
+also from a worktree checked out with umask 077. Run a
 plain `scripts/integration` once before, it creates that venv. The test makes
 the account directories under `/tmp` in the container (the workers' uids can
 enter them) and deletes them at the end. Root in
