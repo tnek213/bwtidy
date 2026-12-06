@@ -548,6 +548,48 @@ def test_a_diagram_becomes_a_picture_of_a_png(repo, monkeypatch, tmp_path, kroki
     assert "```graphviz" in (repo / "docs" / "how-to" / "run.md").read_text()
 
 
+## what Kroki answers for pikchr: text without a font family anywhere
+PIKCHR_SVG = (
+    "<svg xmlns='http://www.w3.org/2000/svg' style='font-size:initial;' class=\"pikchr\""
+    ' viewBox="0 0 120 40"><text x="10" y="30" fill="#000">Kroki</text></svg>'
+)
+
+
+def converted(repo, monkeypatch, tmp_path, kroki, docs_site, kind: str, answer: str) -> bytes:
+    """The SVG that the build hands resvg for one diagram of kind that Kroki answers with."""
+    kroki.answer = answer
+    handed: dict[str, bytes] = {}
+    convert = docs_site.convert
+
+    def recording(svgs: dict[str, bytes], cache: Path) -> dict[str, str]:
+        handed.update(svgs)
+        return convert(svgs, cache)
+
+    monkeypatch.setattr(docs_site, "convert", recording)
+    page = f'# Run\n\n```{kind} alt="Two boxes"\nbox "a"\n```\n'
+    build_with_diagrams(repo, monkeypatch, tmp_path, docs_site, page)
+    [svg] = handed.values()
+    return svg
+
+
+def test_a_pikchr_svg_gets_sans_serif_before_resvg(repo, monkeypatch, tmp_path, kroki, docs_site):
+    svg = converted(repo, monkeypatch, tmp_path, kroki, docs_site, "pikchr", PIKCHR_SVG)
+    family = 'viewBox="0 0 120 40" font-family="sans-serif"'
+    assert svg == PIKCHR_SVG.replace('viewBox="0 0 120 40"', family).encode()
+
+
+def test_a_graphviz_svg_without_a_family_reaches_resvg_unchanged(
+    repo, monkeypatch, tmp_path, kroki, docs_site
+):
+    svg = converted(repo, monkeypatch, tmp_path, kroki, docs_site, "graphviz", PIKCHR_SVG)
+    assert svg == PIKCHR_SVG.encode()
+
+
+def test_a_pikchr_svg_that_names_a_family_keeps_it(docs_site):
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" font-family="monospace"><text>a</text></svg>'
+    assert docs_site.with_default_family("pikchr", svg) == svg
+
+
 def test_a_diagram_sized_in_pt_is_drawn_at_96_dpi(repo, monkeypatch, tmp_path, kroki, docs_site):
     """As Graphviz and PlantUML size their SVG, 90 by 30 pt being 120 by 40 CSS pixels."""
     kroki.answer = SVG.replace('width="120" height="40"', 'width="90pt" height="30pt"')
