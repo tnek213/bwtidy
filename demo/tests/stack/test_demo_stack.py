@@ -95,6 +95,42 @@ request = urllib.request.Request(
 print(urllib.request.urlopen(request, timeout=10).read().decode())
 """
 
+## runs in the controller: the names of the trash of a vault taken from the pool, read with the
+## controller's own bw, and the vault released again. The web UI lists no trash.
+TRASH = """
+import asyncio, json, urllib.request
+from pathlib import Path
+from bwtidy_demo.controller import BwCli
+
+def call(path, body=None):
+    token = open("/secrets/controller-token").read().strip()
+    request = urllib.request.Request(
+        "http://127.0.0.1:8100" + path,
+        data=json.dumps(body or {}).encode(),
+        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+        method="POST",
+    )
+    return urllib.request.urlopen(request, timeout=30).read().decode()
+
+async def trash(vault):
+    cli = BwCli(Path("/dev/null"), Path("/secrets/ca.crt"))
+    async with cli._home() as home:
+        env = cli._env(home, DEMO_PASSWORD=vault["password"])
+        await cli._run("config server", ["config", "server", vault["server"]], env)
+        login = ["login", vault["email"], "--passwordenv", "DEMO_PASSWORD"]
+        await cli._run("login", login, env)
+        unlock = ["unlock", "--passwordenv", "DEMO_PASSWORD", "--raw"]
+        env = cli._env(home, BW_SESSION=(await cli._run("unlock", unlock, env)).strip())
+        items = json.loads(await cli._run("list", ["list", "items", "--trash"], env))
+    return sorted(item["name"] for item in items)
+
+vault = json.loads(call("/take"))
+try:
+    print(json.dumps(asyncio.run(trash(vault))))
+finally:
+    call("/release", {"email": vault["email"]})
+"""
+
 ## runs in the demo container: every row of the usage stats as SQL
 DUMP = """
 import sqlite3
@@ -285,6 +321,11 @@ def second(first: Visitor) -> Iterator[Visitor]:
 def fixture_names() -> set[str]:
     fixture = json.loads((ROOT / "dev" / "fixture-personal.json").read_text())
     return {item["name"] for item in fixture["items"]}
+
+
+def fixture_extras() -> dict:
+    """What the controller adds after the import: attachments by file name and the trash."""
+    return json.loads((ROOT / "dev" / "fixture-personal-extras.json").read_text())
 
 
 def fixture_secrets() -> set[str]:
@@ -532,7 +573,31 @@ def test_the_grid_lists_the_seeded_items(first: Visitor):
     grid = first.client.get("/api/grid")
     assert grid.status_code == 200
     names = {row["cells"]["name"] for row in grid.json()["rows"]}
-    assert fixture_names() <= names
+    trash = set(fixture_extras()["trash"])
+    assert trash == {"Old forum account", "Expired license key"}
+    assert fixture_names() - trash <= names
+    assert not trash & names
+
+
+def test_the_seeded_items_have_their_attachments(first: Visitor):
+    rows = {row["cells"]["name"]: row for row in first.client.get("/api/grid").json()["rows"]}
+    attached = {
+        name: sorted(a["fileName"] for a in row.get("attachments", []))
+        for name, row in rows.items()
+        if row.get("attachments")
+    }
+    assert attached == {"Internal CA": ["ca-notes.txt"], "ThinkPad X1": ["thinkpad-recovery.txt"]}
+    expected = {item: [file] for file, item in fixture_extras()["attachments"].items()}
+    assert attached == expected
+
+
+def test_a_seeded_vault_has_the_fixtures_trash(first: Visitor):
+    ## a vault of the same seed as the visitor's, taken from the pool and released again
+    assert json.loads(python_in("controller", TRASH)) == [
+        "Expired license key",
+        "Old forum account",
+    ]
+    wait_status(lambda counts: counts["ready"] >= 1 and counts["building"] == 0)
 
 
 def mcp_items(token: str) -> list[dict]:
@@ -564,7 +629,9 @@ def mcp_token(first: Visitor) -> str:
 
 def test_mcp_lists_the_items_of_the_visitors_vault(mcp_token: str):
     names = {item["name"] for item in mcp_items(mcp_token)}
-    assert fixture_names() <= names
+    trash = set(fixture_extras()["trash"])
+    assert fixture_names() - trash <= names
+    assert not trash & names
 
 
 def test_the_stats_show_the_start_the_operation_and_the_mcp_tool(first: Visitor, mcp_token: str):

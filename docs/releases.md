@@ -16,6 +16,8 @@ Changes on main that are not yet in a versioned Docker image.
 - Have the browser extension I still don't care about cookies accept bwtidy's
   cookie notice for you, in the web UI and the demo
   ([#362](https://github.com/tnek213/bwtidy/pull/362))
+- Run an image with Debian's security fixes for OpenSSL, which its base image
+  does not have yet ([#385](https://github.com/tnek213/bwtidy/pull/385))
 
 ## 1.0.0-beta.6
 

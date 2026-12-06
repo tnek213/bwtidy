@@ -1,5 +1,6 @@
 """The Dockerfile's app stage gives the commands the docs run in the container."""
 
+import json
 import re
 from pathlib import Path
 
@@ -75,7 +76,7 @@ def test_every_copy_with_a_mode_goes_into_a_directory_made_0755_before_it():
     demo = (ROOT / "demo" / "Dockerfile").read_text()
     copies = copies_with_a_mode_and_the_directories_made_before(stage("app"))
     copies += copies_with_a_mode_and_the_directories_made_before(demo)
-    assert len(copies) == 3
+    assert len(copies) == 5
     for destination, made in copies:
         directory = Path(destination) if destination.endswith("/") else Path(destination).parent
         assert str(directory) in made, destination
@@ -89,3 +90,16 @@ def test_the_image_build_runs_bw_as_a_user_that_is_not_root():
     assert 'chown 65534:65534 "$home"' in wrapper
     setpriv = "setpriv --reuid=65534 --regid=65534 --clear-groups"
     assert f'{setpriv} env HOME="$home" bw --version' in wrapper
+
+
+def test_the_demo_image_holds_the_fixture_extras_and_the_files_they_attach():
+    ## the controller attaches these files after the import (dev/demo.md, Controller)
+    demo = (ROOT / "demo" / "Dockerfile").read_text()
+    extras = json.loads((ROOT / "dev" / "fixture-personal-extras.json").read_text())
+    files = " ".join(f"dev/attachments/{name}" for name in extras["attachments"])
+    copies = copies_from_the_build_context(demo)
+    assert f"COPY --chmod=0644 {files} /app/demo/attachments/" in copies
+    extras_copy = "dev/fixture-personal-extras.json /app/demo/fixture-personal-extras.json"
+    assert f"COPY --chmod=0644 {extras_copy}" in copies
+    assert "DEMO_FIXTURE_EXTRAS=/app/demo/fixture-personal-extras.json" in demo
+    assert "DEMO_ATTACHMENTS=/app/demo/attachments\n" in demo
