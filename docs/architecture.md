@@ -1,37 +1,37 @@
 # How bwtidy is built
 
-This page maps the code for someone who changes it. It shows what runs where
-and what each layer may import. It says where a new thing goes and who writes
-each kind of data, and it follows one write from the cell to the vault. The
-rules bwtidy follows and their reasons are in [spec.md](spec.md). How one
+This page maps the code for someone who changes it. It goes from the outside
+in. It starts with what bwtidy talks to and the container it runs in. Its
+three parts follow, each in its own section. The frontend comes first and the
+backend last, with the HTTP API between them. After them come the flows that
+cross the parts and then the rules for working on the code. You can stop after
+the parts you need.
+
+The rules bwtidy follows and their reasons are in [spec.md](spec.md). How one
 function works is in its module's docstring.
 `backend/tests/repo/test_architecture_doc.py` checks that every backend
 module and every frontend directory is named here and that every path named
 exists.
 
-## The whole on one page
+## What bwtidy talks to
+
+bwtidy talks to three things outside its container. Your browser loads the web
+page and calls the HTTP API. An MCP client such as an AI agent calls the MCP
+server with its token. Both reach bwtidy over HTTP and nothing else.
+
+The vault server is the third. Only bw talks to it. That is the Bitwarden CLI
+that each worker runs, and no other code of bwtidy opens a connection to the
+server.
+
+## The container
 
 bwtidy is one container with two kinds of process. Both are entry points of
-the Python package `bwtidy`.
+the Python package `bwtidy`. [How bwtidy fits together](explanation/overview.md)
+draws them for two accounts.
 
 The gateway (`gateway/`, entry point `bwtidy-gateway`) runs as root and is the
-only listener. It serves the built frontend at `/` and the docs site at
-`/docs/`. It keeps the browser's routing cookie. It answers `/api/health`
-itself and proxies the rest of `/api/*` to the worker of that cookie's
-account. It proxies `/mcp` to the worker of the bearer token's account. A
-vault login for a new account makes the gateway create the account's
-directory. When the browser unlocks or starts a vault login, the gateway
-starts the account's worker. Before a worker runs it answers from the account
-directory whether the account exists and whether it is pending and has its CLI
-logged in.
-
-With `BWTIDY_STATS=1` the gateway also records the usage stats of the requests
-it proxies in a file of its own. The code for that is in `stats/`
-([spec.md, Usage stats](spec.md#usage-stats)). `create_gateway_app` takes
-extra routers and an `on_worker_exit` hook as well. The routers come before
-the docs site and the static files. So an outside package such as the demo
-can wrap the gateway without bwtidy knowing about it
-([spec.md, Extra routes and the exit hook](spec.md#extra-routes-and-the-exit-hook)).
+only listener. It serves the web page and proxies the API and MCP requests to
+the workers ([The gateway](#the-gateway) says how).
 
 A worker (`main.py`, entry point `bwtidy`) serves one account for one
 session. It runs as the account's own uid on a unix socket in the account's
@@ -39,263 +39,10 @@ socket directory. It starts its own `bw serve` as a child on a second socket
 and holds the unlocked vault in RAM. It exits when the session ends. Only bw
 talks to the vault server.
 
-[How bwtidy fits together](explanation/overview.md) draws these processes for
-two accounts. The gateway listens on port 8000 in the container. A worker
-answers on `app.sock` in its account's socket directory under
-`/data/accounts/.run/` and its `bw serve` on `bw.sock` beside it
+The gateway listens on port 8000 in the container. A worker answers on
+`app.sock` in its account's socket directory under `/data/accounts/.run/` and
+its `bw serve` on `bw.sock` beside it
 ([spec.md, Socket directories](spec.md#socket-directories)).
-
-The worker's code lies in fifteen layers under `backend/src/bwtidy`. A module
-imports from its own layer and the layers below it but never from a layer
-above. The picture shows the stack with `main.py` on top and the gateway
-beside it.
-
-```mermaid alt="The fifteen layers of the worker with main.py on top, and the gateway beside the two lowest"
-block-beta
-  columns 3
-  main["main.py, the composition root"]:2 space
-  api["api/, the browser's door"]:2 space
-  mcp["mcp/, the agent's door"]:2 space
-  queue["queue/, the review queue"]:2 space
-  writes["writes/, the one write path"]:2 space
-  worker["worker.py, the worker's life around the session"]:2 space
-  session["session.py, the session"]:2 space
-  backups["backups/, making and keeping backups"]:2 space
-  vault["vault/, the account's state in RAM"]:2 space
-  operations["operations.py, the operation models"]:2 space
-  sections["sections/, the tool note's sections"]:2 space
-  items["items/, the vocabulary"]:2 space
-  bw["bw/, talking to the Bitwarden CLI"]:2 space
-  config["config.py, login_state.py and stats/"]:2 gateway["gateway/"]
-  basics["the basics, eight flat modules"]:2 space
-  gateway --> config
-  gateway --> basics
-```
-
-At the bottom lie the basics. They are eight flat modules that import nothing
-of bwtidy and nothing of each other ([Backend packages](#backend-packages)
-names them). Above them `config.py` and `login_state.py` as well as `stats/`
-form a layer of their own. They are basics too but read other basics, as
-`config.py` reads the version and `login_state.py` the names of
-`protocol.py`. `stats/` holds the usage stats and reads those names too.
-
-Next comes `bw/`, which talks to the Bitwarden CLI. It covers HTTP to bw serve
-as well as bw's processes and its JSON. The vocabulary follows. `items/` holds
-pure functions and models on item dicts. `sections/` holds the tool note's
-sections and the scoring of an item against the templates and datatypes.
-`operations.py` is one flat module with the operation models and what each
-touches.
-
-The state comes next. `vault/` keeps the account's state in RAM. That is the
-vault and the chain of bwtidy's own writes as well as the tool note's id, the
-formats of the values and the hidden values. `backups/` makes a backup, keeps
-them and reads one back. Above them `session.py` holds the session and
-`worker.py` the worker's life around it.
-
-The top layers are the write path and the doors. `writes/` is the one write
-path. It holds the check of a batch and the batch driver as well as the writes
-by kind of operation. `queue/` is the review queue, where every edit becomes
-an entry that is checked on arrival and approved into the write path. `mcp/`
-is the agent's door with read tools that hold no secrets and propose tools
-that feed the queue. `api/` is the browser's door with one route module per
-resource. At the top `main.py` is the composition root. Its `create_app`
-builds every object and passes the hooks at construction.
-
-The gateway stands beside the layers. Of the worker's code it imports only the
-basics (`config.py` and `login_state.py` as well as `stats/` among them). It
-never imports `db.py` or `stats/report.py`. That module is the worker's side
-of the stats and brings the MCP SDK along. What the gateway, the worker and
-the frontend all read lives in `protocol.py`. That covers the cookie names
-and the headers as well as the file names of the account directory and the
-backup file name.
-
-A lower layer calls up only through a hook. `main.create_app` passes each hook
-when it builds the object, which makes it the one place where the flow of a
-session is visible. The hooks are these:
-
-- `SessionHooks` (`session.py`) has four. `on_unlocked` starts the background
-  backup, records the login state and clears the pending marker. `before_end`
-  commits the pending UI edits. `on_ended` stops the background backup and
-  drops the decrypted one. `after_end` makes the worker exit.
-- `VaultCache` calls `on_load` to keep the tool note's id, prune the to-fill
-  list and refresh the formats.
-- `ReviewQueue` calls `on_ui_entry` for the auto-commit's clock and
-  `on_written` for the to-fill list.
-- `BwServeProcess` calls `on_restart` to unlock the new bw serve.
-- `BackupKeeper` asks `queue_in_use` whether a backup is in use. The queue
-  answers with `backup_in_use` (`queue/wipe.py`) on the database, so the
-  keeper is built before the write path and the queue. The queue in turn gets
-  the keeper as a peer of the write path for the account data deletion.
-
-The frontend (`frontend/src`) uses React, MUI and AG Grid. `App.tsx` is the
-gate and the page switch. As the gate it shows the account form, the vault
-login or the unlock until the app opens. React Query holds the server's data
-and one context holds the commit tracker. The pages share `api/` and
-`shared/` as well as `commit/` and `theme/` but never import each other.
-Every edit posts an operation to `POST /api/queue`. The page refetches its
-data once the backend's commit count says that the auto-commit wrote it.
-
-## Layers and their rules
-
-Linters in `scripts/ci` hold the layers, so a change that breaks one fails
-before it lands. A change that breaks a rule moves the import to the layer it
-belongs in. When the rule itself is what changes, the config file and this
-section change in the same commit.
-
-The backend's rules are the contracts of `[tool.importlinter]` in
-`backend/pyproject.toml`. import-linter checks them
-(`uv run --locked lint-imports` in `backend/`). A contract holds for indirect
-imports too, so a chain through other modules breaks it just like a direct
-import. The contracts are these:
-
-- "Layers of the worker" holds the fifteen layers above from `main.py` down to
-  the basics. The modules of a package may import each other but the flat
-  modules that share a layer never do.
-- "The gateway takes only basics from the worker" lets `gateway/` import no
-  layer but the basics (`stats/` among them). Of those it never imports
-  `db.py` or `stats/report.py`.
-- "Route modules are independent" means that no route module of `api/`
-  imports another. Of `api/` they import only `api/deps.py` and
-  `api/app_state.py` as well as `api/errors.py` and `api/sections.py`.
-- "bw knows no vocabulary" means that `bw/` imports nothing of `items/`,
-  `sections/` or `vault/`.
-- "The vocabulary knows no state and no bw" covers `operations.py` with
-  `sections/` and `items/`. They import nothing of `bw/` and nothing of the
-  state in `vault/`, `writes/` and `queue/`.
-
-The frontend's rules live in three config files under `frontend/`:
-
-- `frontend/.dependency-cruiser.cjs` (`npm run lint:deps`) says what imports
-  what under `src/`. `api/` imports only itself and `shared/` imports `api/`.
-  `commit/` imports `api/` and `shared/` while `theme/` is a leaf. A page
-  directory (`appbar/` among them) imports those four and itself but never
-  another page. Only `App.tsx` and `main.tsx` import a page's `*Page.tsx`. No
-  cycle is allowed, and a type-only import counts.
-- `frontend/knip.json` (`npm run lint:exports`) allows no file, export or type
-  that nothing uses. The test files are entries besides `main.tsx`.
-- `frontend/.oxlintrc.json` (`npm run lint`) runs oxlint with the import rules
-  and `consistent-type-imports`. The import rules forbid a cycle, a self
-  import and a duplicate import.
-
-The rules hold for the production code. A test may import what it tests from
-anywhere. So may `test-utils.tsx` and `test-setup.ts` as well as a page's
-test support such as `grid/testSupport.tsx`. No production file imports any of
-them.
-
-## Where a new thing goes
-
-- An operation kind has its model in `operations.py`. It joins the union
-  `Operation` there and gets a branch in `touched` and in `item_ids`. Its
-  check goes in `_check_op` of `writes/check.py`. The function that applies it
-  lives in the `writes/` module of its kind with its entry in `APPLY` of
-  `writes/path.py`. When it computes an item it also gets a planner in
-  `writes/planners.py`. Its `diff` and `summarize` go in `queue/view.py` and
-  it needs an entry in `MINIMAL_OPERATIONS` of
-  `tests/support/queue_helpers.py`.
-
-    In the frontend it gets a builder in `api/operations.ts` and a label in
-    `shared/operationLabels.ts`. If the agent may ask for it, it also gets a
-    propose tool in `mcp/propose_tools.py` with its description in
-    `mcp/texts.py` and its line in `TOOLS` of `mcp/server.py`. Every
-    chain ends with `assert_never`, so a forgotten branch fails the type
-    check. A forgotten entry in `APPLY` fails
-    `tests/unit/writes/test_path.py`.
-- A tool note section is one module in `sections/` that fills in a
-  `SectionRules`. Its name goes into `Section` and `SECTIONS` and its change
-  models into `SectionChange` (all in `sections/__init__.py`). It needs a
-  route module in `api/` that saves through `queue_changes` and reads the
-  section as the saves under way leave it (both in `api/sections.py`). It
-  also needs its page or tab.
-- A route goes in the `api/` module of its resource or in a new module whose
-  router `main.create_app` includes. It takes `Session` from `api/deps.py` and
-  reaches the parts through `app_state(request)`. It raises domain errors,
-  which `api/errors.py` answers. What two route modules need goes into
-  `api/deps.py`.
-- A name that the gateway and the worker (or the frontend) both read goes into
-  `protocol.py`. A cookie, a header and a file of the account directory are
-  such names.
-- A page is a directory under `frontend/src` with its components and its
-  rules. The fetchers it needs go in the `api/` module of their resource. It
-  also gets a value of `Page` in `appbar/AppBar.tsx` and a line in the page
-  switch of `App.tsx`. A rule that two pages need goes into `shared/`.
-- A dialog is a file in the directory of its page. A dialog of the grid is a
-  file in `grid/dialogs/` named for the dialog, with a case in the
-  `GridDialog` or `NormalizeDialog` switch of `grid/dialogs/index.tsx`.
-- A setting of the deployment is an environment variable read in `config.py`
-  or `gateway/settings.py` and named in `example.env`. Where a setting of the
-  user lives depends on what it belongs to. One that travels with the vault
-  lives in the tool note as a section (like the generator's). One that belongs
-  to the account on this machine lives in the SQLite settings table (like the
-  auto-commit numbers and the date format). One that belongs to the browser
-  lives in a cookie or localStorage (like the color mode).
-- A test goes where [Tests](#tests) says. A helper that two test files share
-  goes into a support module and never into a test.
-
-## Changing the architecture
-
-The layers, the packages and the contracts that hold them are the
-maintainers' choice. They are never the side effect of a change. A change fits
-into them, so a new module goes where [Where a new thing
-goes](#where-a-new-thing-goes) says and a new import follows the layers.
-
-When a change does not fit, it waits for the maintainers to change the
-architecture. That change updates this document and the contract in one
-commit with the reason beside the rule. It lands before the change that needs
-it or together with it.
-
-A contract is never loosened to let a change pass. That means no new ignore or
-exception in a contract and no modules merged to break a cycle. It also means
-no import moved into a function or under `TYPE_CHECKING` to hide it.
-
-A review judges the code against this document, and code that breaks it is a
-defect. Another way to organize the code is a proposal for the maintainers
-rather than a defect. Nothing moves until they take it.
-
-These are the contracts and what runs each:
-
-- The `[tool.importlinter]` contracts in `backend/pyproject.toml`, run by
-  `uv run --locked lint-imports`.
-- `frontend/.dependency-cruiser.cjs`, run by `npm run lint:deps`.
-- `frontend/knip.json`, run by `npm run lint:exports`.
-- `backend/tests/repo/test_package_surfaces.py`, one rule for the `__init__`
-  of every package.
-- `backend/tests/repo/test_architecture_doc.py`, which checks that this
-  document names every module and directory and that its paths exist.
-
-## Who writes each kind of data
-
-Each kind of data has one writer. Where another module writes it too, the
-table says why.
-
-| Data | Writer | Module | Exception, and why |
-| --- | --- | --- | --- |
-| Vault items | `WritePath.apply` under its lock, each kind through its function in `APPLY` | `writes/path.py`, `writes/items.py`, `writes/create.py`, `writes/attachments.py`, `writes/restore.py` | `ensure_tool_note` (`vault/tool_note.py`) creates the tool note at the unlock. No session exists yet then and the write path needs the session's backup |
-| Folders | the folder writes under the same lock | `writes/folders.py` | None |
-| The tool note's notes JSON | `_write_note`, for a section save and for the entries of a converted item | `writes/note.py` | `new_tool_note` (`vault/tool_note.py`) gives a new note its first notes at the unlock |
-| The tool note's fields, the backup passwords | `set_backup_passwords` from the unlock in `session.py` and `new_tool_note` for a new note | `vault/tool_note.py` | The whole kind is outside the write path. It runs at the unlock before the backups are re-encrypted to a new master password |
-| SQLite schema | `create_schema`, for a new file only | `db.py` | None. Nothing changes the tables of an existing file |
-| SQLite `change_log` | `Database.record`, from `WritePath.apply` only | `writes/path.py` | `wipe_account_data` (`queue/wipe.py`) clears it for the account data deletion |
-| SQLite `queue` | The intake stores the rows with `enqueue` and `store_refused_secret` or with `store_ui` in one transaction. `decide` writes every status, and `decide_all` writes those of a batch in one transaction. `dismiss` and `forget_failed_values` delete failed rows and their hidden values | `queue/intake.py`, `queue/entries.py` | `retry` (`queue/commit.py`) puts failed rows back to pending with their operations refreshed in one transaction (`reset_queue_entries`). `wipe_account_data` deletes every row except the pending MCP proposals kept on Write first |
-| `tool_note_id` in SQLite `settings` | `ToolNoteId` | `vault/tool_note.py` | None |
-| `auto_commit_after_seconds`, `auto_commit_max_entries` in SQLite `settings` | `AutoCommit.configure` | `queue/autocommit.py` | None |
-| `hidden_identity` in SQLite `settings` | `HiddenValues` | `vault/hidden.py` | None |
-| `mcp_token_last_used` in SQLite `settings` | `McpToken`, deleted with the token | `mcp/auth.py` | None |
-| `date_format`, `hide_tool_note`, `rare_fields_max` in SQLite `settings` | `set_display` | `api/settings.py` | None |
-| SQLite `backup_fingerprints` | `create_backup`, one row per backup | `backups/collect.py` | `BackupKeeper` (`backups/keeper.py`) forgets a row with its backup and `wipe_account_data` clears the table |
-| Backups `*.zip.age` | `write_encrypted`, from `create_backup` and `reencrypt_all` | `backups/crypto.py` | `BackupKeeper` deletes them for the retention (`prune` in `backups/files.py`), for Delete and for the account data deletion (`wipe_account_data` in `queue/wipe.py`) |
-| `mcp-token.sha256` | `McpToken.create` and `remove` | `mcp/auth.py` | None |
-| `bw-login-state` | `LoginStateFile.record`, through `BwLogin.note` | `login_state.py`, `bw/login.py` | None |
-| The delete marker `app/delete-requested` | `write_delete_marker`, for Delete my account | `api/account.py` | At a worker's start `drop_stale_delete_marker` deletes one that an earlier worker left. The gateway acts on it when the worker exits (`Gateway.delete_on_request`) |
-| The pending marker `.pending` | `Accounts.create` | `gateway/accounts.py` | `WorkerLifetime.unlocked` (`worker.py`) deletes it after the first unlock, which only the worker sees |
-| The account directories | `Accounts.create` (under a temporary name that it renames into place last) as well as `Accounts.delete` and `sweep_pending` | `gateway/accounts.py` | None |
-| An account's directory under the backups root | `BackupsRoot.make` and `remove` | `gateway/backups.py` | None |
-| `stats.db`, the usage stats | `Recorder.write` in batches from what `StatsMiddleware` notes and from the samples of `Recorder.capacity`, both through `stats/db.py` | `stats/recorder.py`, `gateway/stats.py` | `open_stats` (`stats/db.py`) runs the migrations at the gateway's start and `roll_up` runs the retention |
-| `worker.log` | `Accounts.create` makes it and `open_log` opens it for the worker without following a link or blocking | `gateway/accounts.py`, `gateway/workers.py` | None |
-| The CLI state `bw/` of an account | bw itself, run by `BwLogin` and `BwServeProcess` as well as `run_cli` | `bw/` | None |
-| The vault in RAM | `VaultCache.load` | `vault/cache.py` | `replace_item` puts a tool note just written in at once (from `WritePath` and `set_backup_passwords`), so a save reads as saved before the next load |
-| The chain of own writes | `OwnWrites`, recorded by the write path's PUTs | `vault/own_writes.py` | None |
-
-## The container
 
 `compose.yaml` runs the image of the `Dockerfile` target `app` as the
 container `bwtidy`. `BWTIDY_IMAGE` and `BWTIDY_VERSION` name the image in the
@@ -348,10 +95,303 @@ runs the tests from a mount of `backend/` and mounts the worktree's `docs/` at
 `/app/docs` read-only. Its docs site is the one its image was built with, so
 `scripts/docs-site serve` previews a change of the docs.
 
-## Backend packages
+## The frontend
+
+The frontend under `frontend/src` uses React, MUI and AG Grid with MUI X's
+date picker for date fields. `main.tsx` mounts `App.tsx`. That is the gate
+and the page switch. As the gate it shows the account form, the vault login
+or the unlock until the app opens. Then it shows the app bar and one page.
+
+React Query holds the server's data and one context holds the commit tracker.
+Every edit posts an operation to `POST /api/queue`. The page refetches its
+data once the backend's commit count says that the auto-commit wrote it.
+
+The other directories hold the pages and the app bar, and none imports
+another:
+
+- `about/` the About page with the version and the license as well as the
+  credits and the third-party packages.
+- `appbar/` the app bar. It holds the page links and Commit now as well as the
+  MCP switch and the color mode. Log out and the more menu sit there too.
+- `backups/` the alert about backups to re-encrypt after a new master password.
+- `changelog/` the Change log page with its filters and restore as well as
+  delete backup and the diff report.
+- `grid/` the Vault grid page with its cells, toolbar and dialogs. Each dialog
+  is one file in `grid/dialogs/`.
+- `queue/` the Queue page.
+- `session/` the account form and the vault login as well as the unlock and
+  the heartbeat.
+- `settings/` the Settings page with the display settings and the default
+  generator as well as deleting the data.
+- `statistics/` the Statistics page.
+- `templates/` the Types page with the templates and the datatypes.
+
+Four directories hold what the pages share. The pages share `api/` and
+`shared/` as well as `commit/` and `theme/`. What each may import is in
+[Layers and their rules](#layers-and-their-rules).
+
+- `api/` the backend's resources, one file each with its fetchers and React
+  Query keys and JSON types. It also holds `apiFetch` in `api/api.ts` and the
+  operation builders in `api/operations.ts`. The rules of a page live in the
+  page.
+- `shared/` the helpers and small components that belong to no page:
+    - the coordinates (a mirror of `items/coordinates.py`)
+    - the account's lifecycle (reopening, switching and the other tabs) and the
+      lock
+    - how a cell value shows
+    - the queue's failure text
+    - the generator's limits and checks
+    - the item types and template coordinates that the grid and the Types page share
+    - the date and time format and the date field
+    - the form dialog and the generator form
+    - the password managers' opt-out
+- `commit/` the commit tracker, which is `AutoCommitProvider` with its context
+  and the unread marks.
+- `theme/` the color mode and the layout (Normal or Compact) as well as `Prose`,
+  the paragraph with balanced lines.
+
+## The API between them
+
+The frontend reaches the backend only through HTTP. The browser sends every
+call to the gateway. The gateway answers `/api/health` and its own account
+routes under `/gateway/` itself. It proxies the rest of `/api/*` to the worker
+of the account that the routing cookie names
+([spec.md, Routing cookie and proxy](spec.md#routing-cookie-and-proxy)).
+
+No OpenAPI file describes the API, as the gateway turns off FastAPI's API
+pages. Each module of the frontend's `api/` calls the routes of a route module
+of the backend's `api/` by hand. The table pairs them, and the spec sections
+in the last column hold the routes of each group.
+
+| Frontend | Backend | What the group does | Routes in the spec |
+| --- | --- | --- | --- |
+| `api/account.ts` | `gateway/app.py` | the account the browser opens, before any worker runs | [Routes of the gateway itself](spec.md#routes-of-the-gateway-itself) |
+| `api/version.ts` | `gateway/app.py` | the version, from the gateway's `/api/health` | [Routes of the gateway itself](spec.md#routes-of-the-gateway-itself) |
+| `api/session.ts` | `api/session.py`, `api/bwlogin.py`, `api/mcp.py` | the unlock, the heartbeat and log out, the vault login from the web UI and the MCP switch and token | [Session and access](spec.md#session-and-access), [The server, the switch and the token](spec.md#the-server-the-switch-and-the-token) |
+| `api/grid.ts` | `api/grid.py` | the vault as a grid and the one route that answers a secret | [Grid](spec.md#grid), [Secret values](spec.md#secret-values) |
+| `api/queue.ts` | `api/queue.py` | the queue with the UI edits and the decisions | [The queue](spec.md#the-queue), [UI edits and the auto-commit](spec.md#ui-edits-and-the-auto-commit) |
+| `api/changeLog.ts` | `api/operations.py`, `api/backups.py` | the change log and the restore plans, and listing, downloading and deleting backups | [The Change log page](spec.md#the-change-log-page), [Restoring a change log row](spec.md#restoring-a-change-log-row) |
+| `api/templates.ts` | `api/templates.py` | the templates section and the matches, and the tool note's rename back and keep name | [Routes and `applyTemplate`](spec.md#routes-and-applytemplate), [The `note` section](spec.md#the-note-section) |
+| `api/datatypes.ts` | `api/datatypes.py` | the datatypes section and the live pattern checks | [Datatypes, The routes](spec.md#the-routes) |
+| `api/generator.ts` | `api/generator.py` | the generator settings and an example value | [The `generator` section](spec.md#the-generator-section) |
+| `api/statistics.ts` | `api/statistics.py` | the numbers of the Statistics page | [Statistics](spec.md#statistics) |
+| `api/settings.ts` | `api/settings.py` | the display settings | [Settings](spec.md#settings) |
+| `api/deleteData.ts` | `api/account.py` | deleting the account's data, or the whole account | [Deleting data](spec.md#deleting-data) |
+
+Two modules of the frontend's `api/` call no route of their own.
+`api/api.ts` holds `apiFetch`, which every call goes through.
+`api/operations.ts` builds the operations that `api/queue.ts` posts. A few
+fetchers sit in the page that uses them. `grid/toFill.ts` calls
+`api/grid.py` for the to-fill list ([The to-fill list](spec.md#the-to-fill-list)).
+`grid/normalize.ts` calls it for the near-duplicates
+([Normalizing](spec.md#normalizing)). `commit/autoCommit.ts` calls
+`api/queue.py` for the auto-commit ([Auto-commit](spec.md#auto-commit)).
+`POST /api/operations` in `api/operations.py` has no caller in the frontend.
+It is there for scripts and test setup ([Writes](spec.md#writes)).
+
+These conventions hold for every route:
+
+- A body goes as JSON in both directions. `apiFetch` sets `Content-Type` and
+  `Accept` to `application/json` and returns nothing for a 204.
+- An error answers JSON with `detail`, the text the UI may show. A few errors
+  add more. A conflict adds `conflicts` or `mergeConflicts`, and a write that
+  failed midway adds what was applied and what failed or waits. `apiFetch`
+  throws `ApiError` with the status and the detail as well as the whole body.
+- `api/errors.py` answers each domain error with its status. That is 401 for
+  a locked vault and 409 for a conflict. It is also 422 for a refused
+  operation and 500 for a failed backup or write, while bw out of reach
+  is 502. `validation.py` answers a refused body with 422 and never quotes
+  its value.
+- The session is the cookie `bwtidy_session` that the unlock sets. A route
+  takes `Session` from `api/deps.py`, which answers 401 without a valid one.
+  The gateway answers 401 "No account" when no worker runs for the routing
+  cookie.
+- The lock shows up as that 401. `apiFetch` tells every listener of
+  `onLocked`, and the app switches to the login.
+- A request on a timer carries `X-Bwtidy-Background: 1` and does not count as
+  activity for the session's timeout. The routes that delete data need
+  `X-Bwtidy-Request: 1` and answer 403 without it, as a page of another site
+  cannot send it.
+
+The agent's door `/mcp` sits beside the API. The gateway proxies it through
+the same listener to the worker of the bearer token's account, where `mcp/`
+serves it ([spec.md, MCP](spec.md#mcp)). The MCP tools are listed in
+[MCP tools](reference/mcp-tools.md).
+
+## The backend
+
+The backend is the Python package `bwtidy` under `backend/src/bwtidy`. The
+gateway and the worker share it, and each takes only what its process needs.
+
+### The gateway
+
+The gateway serves the built frontend at `/` and the docs site at `/docs/`.
+It keeps the browser's routing cookie. It answers `/api/health` itself and
+proxies the rest of `/api/*` to the worker of that cookie's account. It
+proxies `/mcp` to the worker of the bearer token's account. A vault login for
+a new account makes the gateway create the account's directory. When the
+browser unlocks or starts a vault login, the gateway starts the account's
+worker. Before a worker runs it answers from the account directory whether
+the account exists and whether it is pending and has its CLI logged in.
+
+With `BWTIDY_STATS=1` the gateway also records the usage stats of the requests
+it proxies in a file of its own. The code for that is in `stats/`
+([spec.md, Usage stats](spec.md#usage-stats)). `create_gateway_app` takes
+extra routers and an `on_worker_exit` hook as well. The routers come before
+the docs site and the static files. So an outside package such as the demo
+can wrap the gateway without bwtidy knowing about it
+([spec.md, Extra routes and the exit hook](spec.md#extra-routes-and-the-exit-hook)).
+
+The gateway stands beside the worker's tiers. Of the worker's code it imports
+only the Foundation (`config.py` and `login_state.py` as well as `stats/`
+among it). It never imports `db.py` or `stats/report.py`. That module is the
+worker's side of the stats and brings the MCP SDK along. What the gateway, the
+worker and the frontend all read lives in `protocol.py`. That covers the
+cookie names and the headers as well as the file names of the account
+directory and the backup file name.
+
+### The worker
+
+By what imports what, the worker's code falls into seven tiers. A tier
+imports from the tiers below it and never from one above. The picture shows
+them with `main.py` on top and the gateway beside the Foundation.
+
+```pikchr alt="The worker's seven tiers from Entry on top through Doors, Write flow, Session, Vault model and Bitwarden CLI down to the Foundation in two rows, with their packages as boxes. The gateway stands beside the Foundation with an arrow to each of its rows."
+$x0 = 1.4
+$w = 5.4
+$g = 0.1
+$s = 0.5
+boxht = 0.36
+$y7 = -3 - 0.18 - 0.14 - 0.3
+
+text "Entry" ljust at (0, 0)
+box "main.py" wid $w with .w at ($x0, 0)
+
+text "Doors" ljust at (0, -0.5)
+box "api/" wid ($w - $g) / 2 with .w at ($x0, -0.5)
+move $g
+box "mcp/" wid ($w - $g) / 2
+
+text "Write flow" ljust at (0, -1)
+box "queue/" wid ($w - $g) / 2 with .w at ($x0, -1)
+move $g
+box "writes/" wid ($w - $g) / 2
+
+text "Session" ljust at (0, -1.5)
+box "worker.py" wid ($w - $g) / 2 with .w at ($x0, -1.5)
+move $g
+box "session.py" wid ($w - $g) / 2
+
+text "Vault model" ljust at (0, -2)
+box "backups/" wid ($w - 4 * $g) / 5 with .w at ($x0, -2)
+move $g
+box "vault/" wid ($w - 4 * $g) / 5
+move $g
+box "operations.py" wid ($w - 4 * $g) / 5
+move $g
+box "sections/" wid ($w - 4 * $g) / 5
+move $g
+box "items/" wid ($w - 4 * $g) / 5
+
+text "Bitwarden CLI" ljust at (0, -2.5)
+box "bw/" wid $w with .w at ($x0, -2.5)
+
+text "Foundation" ljust at (0, (-3 + $y7) / 2)
+box "config.py" wid ($w - 2 * $g) / 3 with .w at ($x0, -3)
+move $g
+box "login_state.py" wid ($w - 2 * $g) / 3
+move $g
+F1: box "stats/" wid ($w - 2 * $g) / 3
+F2: box "version.py, protocol.py, logs.py, timing.py," \
+  "validation.py, passphrase.py, mcp_token.py, db.py" \
+  wid $w ht 0.6 with .w at ($x0, $y7)
+
+G: box "gateway/" wid 1 ht 1.1 with .w at ($x0 + $w + 0.7, (-2.82 + $y7 - 0.3) / 2)
+arrow from (G.w, F1) to F1.e
+arrow from (G.w, F2) to F2.e
+```
+
+The tiers group the fifteen rungs of the contract "Layers of the worker" in
+`backend/pyproject.toml`. That contract orders every package strictly, so a
+module imports only from its own rung and the rungs below it. Two packages of
+one tier are on two rungs as well. The rungs from the top are these:
+
+| Rung | Modules | Tier |
+| --- | --- | --- |
+| 1 | `main.py` | Entry |
+| 2 | `api/` | Doors |
+| 3 | `mcp/` | Doors |
+| 4 | `queue/` | Write flow |
+| 5 | `writes/` | Write flow |
+| 6 | `worker.py` | Session |
+| 7 | `session.py` | Session |
+| 8 | `backups/` | Vault model |
+| 9 | `vault/` | Vault model |
+| 10 | `operations.py` | Vault model |
+| 11 | `sections/` | Vault model |
+| 12 | `items/` | Vault model |
+| 13 | `bw/` | Bitwarden CLI |
+| 14 | `config.py`, `login_state.py`, `stats/` | Foundation |
+| 15 | the eight basics | Foundation |
+
+At the top `main.py` is the composition root. Its `create_app` builds every
+object and passes the hooks at construction.
+
+The doors come next. `api/` is the browser's door with one route module per
+resource. `mcp/` is the agent's door with read tools that hold no secrets and
+propose tools that feed the queue.
+
+The write flow is the queue and the one write path. `queue/` is the review
+queue, where every edit becomes an entry that is checked on arrival and
+approved into the write path. `writes/` is the one write path. It holds the
+check of a batch and the batch driver as well as the writes by kind of
+operation.
+
+The session tier holds the session in `session.py` and the worker's life
+around it in `worker.py`.
+
+The vault model is the state and the vocabulary. `backups/` makes a backup,
+keeps them and reads one back. `vault/` keeps the account's state in RAM. That
+is the vault and the chain of bwtidy's own writes as well as the tool note's
+id, the formats of the values and the hidden values. `operations.py` is one
+flat module with the operation models and what each touches. `sections/`
+holds the tool note's sections and the scoring of an item against the
+templates and datatypes. `items/` holds pure functions and models on item
+dicts.
+
+Below them `bw/` talks to the Bitwarden CLI. It covers HTTP to bw serve as
+well as bw's processes and its JSON.
+
+At the bottom lies the Foundation. Its lower rung holds the basics. They are
+eight flat modules that import nothing of bwtidy and nothing of each other
+([Backend packages](#backend-packages) names them). Above them `config.py`
+and `login_state.py` as well as `stats/` form a rung of their own. They are
+basics too but read other basics, as `config.py` reads the version and
+`login_state.py` the names of `protocol.py`. `stats/` holds the usage stats
+and reads those names too.
+
+A lower rung calls up only through a hook. `main.create_app` passes each hook
+when it builds the object, which makes it the one place where the flow of a
+session is visible. The hooks are these:
+
+- `SessionHooks` (`session.py`) has four. `on_unlocked` starts the background
+  backup, records the login state and clears the pending marker. `before_end`
+  commits the pending UI edits. `on_ended` stops the background backup and
+  drops the decrypted one. `after_end` makes the worker exit.
+- `VaultCache` calls `on_load` to keep the tool note's id, prune the to-fill
+  list and refresh the formats.
+- `ReviewQueue` calls `on_ui_entry` for the auto-commit's clock and
+  `on_written` for the to-fill list.
+- `BwServeProcess` calls `on_restart` to unlock the new bw serve.
+- `BackupKeeper` asks `queue_in_use` whether a backup is in use. The queue
+  answers with `backup_in_use` (`queue/wipe.py`) on the database, so the
+  keeper is built before the write path and the queue. The queue in turn gets
+  the keeper as a peer of the write path for the account data deletion.
+
+### Backend packages
 
 Under `backend/src/bwtidy` each module gets one line, in the order of the
-layers. A package's `__init__.py` names its theme and takes one of three
+rungs. A package's `__init__.py` names its theme and takes one of three
 forms:
 
 - It re-exports exactly what modules outside the package import from it.
@@ -579,88 +619,54 @@ The gateway in `gateway/`:
 - `gateway/stats.py` `StatsMiddleware` around the proxy, which notes each
   request that reaches a worker for the recorder and learns the workers' names.
 
-## Frontend
+## Across the parts
 
-The frontend under `frontend/src` uses React, MUI and AG Grid with MUI X's
-date picker for date fields. `main.tsx` mounts `App.tsx`. Four directories
-hold what the pages share and the others are the pages and the app bar. What
-each may import is in [Layers and their rules](#layers-and-their-rules).
+These sections follow what crosses the frontend, the API and the backend. They
+show one write from the cell to the vault, where state lives and who writes
+each kind of data. The last one lists where the secret rules are enforced.
 
-- `api/` the backend's resources, one file each with its fetchers and React
-  Query keys and JSON types. It also holds `apiFetch` in `api/api.ts` and the
-  operation builders in `api/operations.ts`. The rules of a page live in the
-  page.
-- `shared/` the helpers and small components that belong to no page:
-    - the coordinates (a mirror of `items/coordinates.py`)
-    - the account's lifecycle (reopening, switching and the other tabs) and the
-      lock
-    - how a cell value shows
-    - the queue's failure text
-    - the generator's limits and checks
-    - the item types and template coordinates that the grid and the Types page share
-    - the date and time format and the date field
-    - the form dialog and the generator form
-    - the password managers' opt-out
-- `commit/` the commit tracker, which is `AutoCommitProvider` with its context
-  and the unread marks.
-- `theme/` the color mode and the layout (Normal or Compact) as well as `Prose`,
-  the paragraph with balanced lines.
-- `about/` the About page with the version and the license as well as the
-  credits and the third-party packages.
-- `appbar/` the app bar. It holds the page links and Commit now as well as the
-  MCP switch and the color mode. Log out and the more menu sit there too.
-- `backups/` the alert about backups to re-encrypt after a new master password.
-- `changelog/` the Change log page with its filters and restore as well as
-  delete backup and the diff report.
-- `grid/` the Vault grid page with its cells, toolbar and dialogs. Each dialog
-  is one file in `grid/dialogs/`.
-- `queue/` the Queue page.
-- `session/` the account form and the vault login as well as the unlock and
-  the heartbeat.
-- `settings/` the Settings page with the display settings and the default
-  generator as well as deleting the data.
-- `statistics/` the Statistics page.
-- `templates/` the Types page with the templates and the datatypes.
-
-## How a write flows
+### How a write flows
 
 A grid edit travels from the cell to a reload in the browser. The picture
 shows who hands what to whom, and the text below walks through the same
 steps.
 
-```mermaid alt="A grid edit is queued, approved by the auto-commit and written by the write path one operation at a time"
-%%{init: {"htmlLabels": false, "sequence": {"actorMargin": 12, "width": 96, "mirrorActors": false}}}%%
-sequenceDiagram
-  participant Grid as Browser
-  participant Queue as ReviewQueue
-  participant DB as SQLite
-  participant Path as WritePath
-  participant Keeper as BackupKeeper
-  participant Bw as bw serve
-  Grid->>Queue: POST /api/queue
-  Queue->>Queue: validate
-  Queue->>DB: pending entries
-  Note over Queue: auto-commit
-  Queue->>DB: approved
-  Queue->>Path: one batch
-  Path->>Bw: sync and load
-  Path->>Path: validate again
-  Path->>Keeper: backup
-  Path->>Bw: sync and load again
-  loop every operation
-    Path->>Bw: GET item
-    Path->>Path: check
-    Path->>Bw: PUT item
-    Path->>DB: change log row
-    Path->>Queue: on_applied
-    Queue->>DB: applied
-  end
-  Path->>Bw: reload
-  Path->>Keeper: background backup
-  Note over Queue: settle, count
-  Grid->>Queue: auto-commit status
-  Queue-->>Grid: commitCount
-  Grid->>Grid: refetch
+```plantuml alt="A grid edit is queued, approved by the auto-commit and written by the write path one operation at a time, and the browser refetches once the commit has settled"
+@startuml
+hide footbox
+skinparam defaultFontName sans-serif
+skinparam shadowing false
+participant "Browser" as Grid
+participant "ReviewQueue" as Queue
+database "SQLite" as DB
+participant "WritePath" as Path
+participant "BackupKeeper" as Keeper
+participant "bw serve" as Bw
+Grid -> Queue: POST /api/queue
+Queue -> Queue: validate
+Queue -> DB: pending entries
+== auto-commit ==
+Queue -> DB: approved
+Queue -> Path: one batch
+Path -> Bw: sync and load
+Path -> Path: validate again
+Path -> Keeper: backup
+Path -> Bw: sync and load again
+loop every operation
+  Path -> Bw: GET item
+  Path -> Path: check
+  Path -> Bw: PUT item
+  Path -> DB: change log row
+  Path -> Queue: on_applied
+  Queue -> DB: applied
+end
+Path -> Bw: reload
+Path ->> Keeper: background backup
+== settle ==
+Grid -> Queue: auto-commit status
+Queue --> Grid: commitCount
+Grid -> Grid: refetch
+@enduml
 ```
 
 AG Grid runs with `readOnlyEdit`, so an edit in a cell becomes an operation
@@ -727,7 +733,7 @@ The other ways in:
 - `POST /api/operations` (`api/operations.py`) calls the write path directly
   without the queue, for scripts and test setup.
 
-## Where state lives
+### Where state lives
 
 - Worker RAM goes with the session. It holds the master password with its
   hash and the session key (`session.py`) as well as the vault and the chain
@@ -781,7 +787,40 @@ The other ways in:
 
     Drafts and typed secrets stay in their component.
 
-## Where the secret rules are enforced
+### Who writes each kind of data
+
+Each kind of data has one writer. Where another module writes it too, the
+table says why.
+
+| Data | Writer | Module | Exception, and why |
+| --- | --- | --- | --- |
+| Vault items | `WritePath.apply` under its lock, each kind through its function in `APPLY` | `writes/path.py`, `writes/items.py`, `writes/create.py`, `writes/attachments.py`, `writes/restore.py` | `ensure_tool_note` (`vault/tool_note.py`) creates the tool note at the unlock. No session exists yet then and the write path needs the session's backup |
+| Folders | the folder writes under the same lock | `writes/folders.py` | None |
+| The tool note's notes JSON | `_write_note`, for a section save and for the entries of a converted item | `writes/note.py` | `new_tool_note` (`vault/tool_note.py`) gives a new note its first notes at the unlock |
+| The tool note's fields, the backup passwords | `set_backup_passwords` from the unlock in `session.py` and `new_tool_note` for a new note | `vault/tool_note.py` | The whole kind is outside the write path. It runs at the unlock before the backups are re-encrypted to a new master password |
+| SQLite schema | `create_schema`, for a new file only | `db.py` | None. Nothing changes the tables of an existing file |
+| SQLite `change_log` | `Database.record`, from `WritePath.apply` only | `writes/path.py` | `wipe_account_data` (`queue/wipe.py`) clears it for the account data deletion |
+| SQLite `queue` | The intake stores the rows with `enqueue` and `store_refused_secret` or with `store_ui` in one transaction. `decide` writes every status, and `decide_all` writes those of a batch in one transaction. `dismiss` and `forget_failed_values` delete failed rows and their hidden values | `queue/intake.py`, `queue/entries.py` | `retry` (`queue/commit.py`) puts failed rows back to pending with their operations refreshed in one transaction (`reset_queue_entries`). `wipe_account_data` deletes every row except the pending MCP proposals kept on Write first |
+| `tool_note_id` in SQLite `settings` | `ToolNoteId` | `vault/tool_note.py` | None |
+| `auto_commit_after_seconds`, `auto_commit_max_entries` in SQLite `settings` | `AutoCommit.configure` | `queue/autocommit.py` | None |
+| `hidden_identity` in SQLite `settings` | `HiddenValues` | `vault/hidden.py` | None |
+| `mcp_token_last_used` in SQLite `settings` | `McpToken`, deleted with the token | `mcp/auth.py` | None |
+| `date_format`, `hide_tool_note`, `rare_fields_max` in SQLite `settings` | `set_display` | `api/settings.py` | None |
+| SQLite `backup_fingerprints` | `create_backup`, one row per backup | `backups/collect.py` | `BackupKeeper` (`backups/keeper.py`) forgets a row with its backup and `wipe_account_data` clears the table |
+| Backups `*.zip.age` | `write_encrypted`, from `create_backup` and `reencrypt_all` | `backups/crypto.py` | `BackupKeeper` deletes them for the retention (`prune` in `backups/files.py`), for Delete and for the account data deletion (`wipe_account_data` in `queue/wipe.py`) |
+| `mcp-token.sha256` | `McpToken.create` and `remove` | `mcp/auth.py` | None |
+| `bw-login-state` | `LoginStateFile.record`, through `BwLogin.note` | `login_state.py`, `bw/login.py` | None |
+| The delete marker `app/delete-requested` | `write_delete_marker`, for Delete my account | `api/account.py` | At a worker's start `drop_stale_delete_marker` deletes one that an earlier worker left. The gateway acts on it when the worker exits (`Gateway.delete_on_request`) |
+| The pending marker `.pending` | `Accounts.create` | `gateway/accounts.py` | `WorkerLifetime.unlocked` (`worker.py`) deletes it after the first unlock, which only the worker sees |
+| The account directories | `Accounts.create` (under a temporary name that it renames into place last) as well as `Accounts.delete` and `sweep_pending` | `gateway/accounts.py` | None |
+| An account's directory under the backups root | `BackupsRoot.make` and `remove` | `gateway/backups.py` | None |
+| `stats.db`, the usage stats | `Recorder.write` in batches from what `StatsMiddleware` notes and from the samples of `Recorder.capacity`, both through `stats/db.py` | `stats/recorder.py`, `gateway/stats.py` | `open_stats` (`stats/db.py`) runs the migrations at the gateway's start and `roll_up` runs the retention |
+| `worker.log` | `Accounts.create` makes it and `open_log` opens it for the worker without following a link or blocking | `gateway/accounts.py`, `gateway/workers.py` | None |
+| The CLI state `bw/` of an account | bw itself, run by `BwLogin` and `BwServeProcess` as well as `run_cli` | `bw/` | None |
+| The vault in RAM | `VaultCache.load` | `vault/cache.py` | `replace_item` puts a tool note just written in at once (from `WritePath` and `set_backup_passwords`), so a save reads as saved before the next load |
+| The chain of own writes | `OwnWrites`, recorded by the write path's PUTs | `vault/own_writes.py` | None |
+
+### Where the secret rules are enforced
 
 The rules are in [spec.md (Secret values)](spec.md#secret-values). These
 places keep them:
@@ -816,7 +855,141 @@ places keep them:
 - Tests compare a secret with the value they expect and assert only the bool
   (`secret_is` in `tests/e2e/support/api.py`).
 
-## Tests
+## Working on the code
+
+These sections are for changing the code. They hold the layers with their
+rules and where a new thing goes. Then come how the architecture itself
+changes and where each kind of test lives.
+
+### Layers and their rules
+
+Linters in `scripts/ci` hold the layers, so a change that breaks one fails
+before it lands. A change that breaks a rule moves the import to the layer it
+belongs in. When the rule itself is what changes, the config file and this
+section change in the same commit.
+
+The backend's rules are the contracts of `[tool.importlinter]` in
+`backend/pyproject.toml`. import-linter checks them
+(`uv run --locked lint-imports` in `backend/`). A contract holds for indirect
+imports too, so a chain through other modules breaks it just like a direct
+import. The contracts are these:
+
+- "Layers of the worker" orders the fifteen rungs of
+  [The worker](#the-worker) from `main.py` down to the basics. The modules of
+  a package may import each other but the flat modules that share a rung
+  never do.
+- "The gateway takes only basics from the worker" lets `gateway/` import no
+  rung but the Foundation (`stats/` among it). Of those it never imports
+  `db.py` or `stats/report.py`.
+- "Route modules are independent" means that no route module of `api/`
+  imports another. Of `api/` they import only `api/deps.py` and
+  `api/app_state.py` as well as `api/errors.py` and `api/sections.py`.
+- "bw knows no vocabulary" means that `bw/` imports nothing of `items/`,
+  `sections/` or `vault/`.
+- "The vocabulary knows no state and no bw" covers `operations.py` with
+  `sections/` and `items/`. They import nothing of `bw/` and nothing of the
+  state in `vault/`, `writes/` and `queue/`.
+
+The frontend's rules live in three config files under `frontend/`:
+
+- `frontend/.dependency-cruiser.cjs` (`npm run lint:deps`) says what imports
+  what under `src/`. `api/` imports only itself and `shared/` imports `api/`.
+  `commit/` imports `api/` and `shared/` while `theme/` is a leaf. A page
+  directory (`appbar/` among them) imports those four and itself but never
+  another page. Only `App.tsx` and `main.tsx` import a page's `*Page.tsx`. No
+  cycle is allowed, and a type-only import counts.
+- `frontend/knip.json` (`npm run lint:exports`) allows no file, export or type
+  that nothing uses. The test files are entries besides `main.tsx`.
+- `frontend/.oxlintrc.json` (`npm run lint`) runs oxlint with the import rules
+  and `consistent-type-imports`. The import rules forbid a cycle, a self
+  import and a duplicate import.
+
+The rules hold for the production code. A test may import what it tests from
+anywhere. So may `test-utils.tsx` and `test-setup.ts` as well as a page's
+test support such as `grid/testSupport.tsx`. No production file imports any of
+them.
+
+### Where a new thing goes
+
+- An operation kind has its model in `operations.py`. It joins the union
+  `Operation` there and gets a branch in `touched` and in `item_ids`. Its
+  check goes in `_check_op` of `writes/check.py`. The function that applies it
+  lives in the `writes/` module of its kind with its entry in `APPLY` of
+  `writes/path.py`. When it computes an item it also gets a planner in
+  `writes/planners.py`. Its `diff` and `summarize` go in `queue/view.py` and
+  it needs an entry in `MINIMAL_OPERATIONS` of
+  `tests/support/queue_helpers.py`.
+
+    In the frontend it gets a builder in `api/operations.ts` and a label in
+    `shared/operationLabels.ts`. If the agent may ask for it, it also gets a
+    propose tool in `mcp/propose_tools.py` with its description in
+    `mcp/texts.py` and its line in `TOOLS` of `mcp/server.py`. Every
+    chain ends with `assert_never`, so a forgotten branch fails the type
+    check. A forgotten entry in `APPLY` fails
+    `tests/unit/writes/test_path.py`.
+- A tool note section is one module in `sections/` that fills in a
+  `SectionRules`. Its name goes into `Section` and `SECTIONS` and its change
+  models into `SectionChange` (all in `sections/__init__.py`). It needs a
+  route module in `api/` that saves through `queue_changes` and reads the
+  section as the saves under way leave it (both in `api/sections.py`). It
+  also needs its page or tab.
+- A route goes in the `api/` module of its resource or in a new module whose
+  router `main.create_app` includes. It takes `Session` from `api/deps.py` and
+  reaches the parts through `app_state(request)`. It raises domain errors,
+  which `api/errors.py` answers. What two route modules need goes into
+  `api/deps.py`.
+- A name that the gateway and the worker (or the frontend) both read goes into
+  `protocol.py`. A cookie, a header and a file of the account directory are
+  such names.
+- A page is a directory under `frontend/src` with its components and its
+  rules. The fetchers it needs go in the `api/` module of their resource. It
+  also gets a value of `Page` in `appbar/AppBar.tsx` and a line in the page
+  switch of `App.tsx`. A rule that two pages need goes into `shared/`.
+- A dialog is a file in the directory of its page. A dialog of the grid is a
+  file in `grid/dialogs/` named for the dialog, with a case in the
+  `GridDialog` or `NormalizeDialog` switch of `grid/dialogs/index.tsx`.
+- A setting of the deployment is an environment variable read in `config.py`
+  or `gateway/settings.py` and named in `example.env`. Where a setting of the
+  user lives depends on what it belongs to. One that travels with the vault
+  lives in the tool note as a section (like the generator's). One that belongs
+  to the account on this machine lives in the SQLite settings table (like the
+  auto-commit numbers and the date format). One that belongs to the browser
+  lives in a cookie or localStorage (like the color mode).
+- A test goes where [Tests](#tests) says. A helper that two test files share
+  goes into a support module and never into a test.
+
+### Changing the architecture
+
+The layers, the packages and the contracts that hold them are the
+maintainers' choice. They are never the side effect of a change. A change fits
+into them, so a new module goes where [Where a new thing
+goes](#where-a-new-thing-goes) says and a new import follows the layers.
+
+When a change does not fit, it waits for the maintainers to change the
+architecture. That change updates this document and the contract in one
+commit with the reason beside the rule. It lands before the change that needs
+it or together with it.
+
+A contract is never loosened to let a change pass. That means no new ignore or
+exception in a contract and no modules merged to break a cycle. It also means
+no import moved into a function or under `TYPE_CHECKING` to hide it.
+
+A review judges the code against this document, and code that breaks it is a
+defect. Another way to organize the code is a proposal for the maintainers
+rather than a defect. Nothing moves until they take it.
+
+These are the contracts and what runs each:
+
+- The `[tool.importlinter]` contracts in `backend/pyproject.toml`, run by
+  `uv run --locked lint-imports`.
+- `frontend/.dependency-cruiser.cjs`, run by `npm run lint:deps`.
+- `frontend/knip.json`, run by `npm run lint:exports`.
+- `backend/tests/repo/test_package_surfaces.py`, one rule for the `__init__`
+  of every package.
+- `backend/tests/repo/test_architecture_doc.py`, which checks that this
+  document names every module and directory and that its paths exist.
+
+### Tests
 
 - Unit tests (`scripts/ci`) live in `backend/tests/unit` and cover logic and
   routes. They mirror the packages and are named after the module, like

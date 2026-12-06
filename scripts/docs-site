@@ -64,25 +64,26 @@ source to BWTIDY_KROKI_URL (https://kroki.io when unset or empty) as TYPE/svg, a
 with MERMAID_INIT as its first line unless it starts with an init directive of its own, and resvg
 (resvg-py of the group docs, run through uv) converts the SVG at ZOOM and DPI on BACKGROUND,
 drawing the text with the system's fonts (GENERIC_FONTS: the first installed one of each list
-stands in for serif, sans-serif and monospace). Before resvg runs, a font-family list that names
-no generic family gets the one of its first font in NAMED_FONTS (Helvetica and Arial sans-serif,
-Times serif, Courier monospace), and of a font d2 embeds sans-serif or monospace with its weight
-and style, as resvg loads no font an SVG embeds and draws a missing font in the serif one. A
-generic family in another case is written in lower case, the only one resvg knows. A diagram with
-a text that none of them draws (resvg would leave it out without a word) fails the build, naming
-the page, the line, the generic family and the fonts it tried, and so does a text whose list
-names neither an installed font nor a generic family. The PNG is named after a hash of the type,
-the source and the converter's settings, and kept under that hash in .cache/kroki/ at the repo
-root, so a later build finds it there and makes no request. resvg writes the PNGs into a temp
-directory inside that cache, so each one is renamed into place on the same filesystem and a failed
-conversion leaves nothing. A server that cannot be reached or answers a status of
-KROKI_TRANSIENT (busy, timed out or failed for a moment) gets the request again after each delay
-of KROKI_RETRY_DELAYS, noting each new try on stderr. When every try fails, the build fails,
-naming the page, the line, the server's last message and the number of tries. Another error (such
-as 400 for a syntax error) fails it at once, naming the page, the line and the server's message.
-Docs without a diagram build without any request. `serve` shows a diagram as its code block, as
-zensical.toml has SuperFences take a fence whose info string holds an option it does not know
-(relaxed_headers).
+stands in for serif, sans-serif and monospace). Before resvg runs, a font-family list that names no
+generic family gets the one of its first font in NAMED_FONTS (Helvetica and Arial sans-serif, Times
+serif, Courier monospace), and of a font d2 embeds sans-serif or monospace with its weight and
+style, as resvg loads no font an SVG embeds and draws a missing font in the serif one. A generic
+family in another case is written in lower case, the only one resvg knows. A diagram with a text
+that none of them draws (resvg would leave it out without a word) fails the build, naming the page,
+the line, the generic family and the fonts it tried, and so does a text whose list names neither an
+installed font nor a generic family. A pikchr SVG names no font family, so its svg element gets
+sans-serif (DEFAULT_FAMILIES) before resvg, which would draw it in serif. The PNG is named after a
+hash of the type, the source and the converter's settings, and kept under that hash in
+.cache/kroki/ at the repo root, so a later build finds it there and makes no request. resvg writes
+the PNGs into a temp directory inside that cache, so each one is renamed into place on the same
+filesystem and a failed conversion leaves nothing. A server that cannot be reached or answers a
+status of KROKI_TRANSIENT (busy, timed out or failed for a moment) gets the request again after
+each delay of KROKI_RETRY_DELAYS, noting each new try on stderr. When every try fails, the build
+fails, naming the page, the line, the server's last message and the number of tries. Another error
+(such as 400 for a syntax error) fails it at once, naming the page, the line and the server's
+message. Docs without a diagram build without any request. `serve` shows a diagram as its code
+block, as zensical.toml has SuperFences take a fence whose info string holds an option it does not
+know (relaxed_headers).
 """
 
 import hashlib
@@ -191,6 +192,10 @@ BACKGROUND = "#ffffff"
 ## write them) 0, an invalid size.
 DPI = 96
 CONVERTER = f"resvg zoom={ZOOM} background={BACKGROUND} dpi={DPI}"
+## the font family an SVG's root element gets by type when it names none of its own, so its
+## text matches the other diagrams instead of resvg's serif default
+DEFAULT_FAMILIES = {"pikchr": "sans-serif"}
+SVG_START = re.compile(rb"<svg\b[^>]*>")
 ## the installed fonts that may stand in for each generic family, the first one that draws wins.
 ## resvg maps them to Times New Roman, Arial and Courier New, so on a system without those (the
 ## Dockerfile's docs stage has DejaVu only) a label in serif or sans-serif is left out.
@@ -1013,6 +1018,18 @@ def fetch_svg_with_retries(kind: str, source: str, place: str) -> bytes:
         ) from None
 
 
+def with_default_family(kind: str, svg: bytes) -> bytes:
+    """The SVG with the default family of its type on its root element, as it is otherwise."""
+    family = DEFAULT_FAMILIES.get(kind)
+    start = SVG_START.search(svg)
+    if not family or not start or b"font-family" in start[0]:
+        return svg
+    tag = start[0]
+    end = len(tag) - (2 if tag.endswith(b"/>") else 1)
+    attribute = f' font-family="{family}"'.encode()
+    return svg[: start.start()] + tag[:end] + attribute + tag[end:] + svg[start.end() :]
+
+
 def convert(svgs: dict[str, bytes], cache: Path) -> dict[str, str]:
     """Convert each SVG to a PNG in the cache under its key, why for each key that failed."""
     cache.mkdir(parents=True, exist_ok=True)
@@ -1099,7 +1116,7 @@ def render_diagrams(docs: Path) -> list[str]:
     svgs = {}
     for key, (kind, source, place) in wanted.items():
         try:
-            svgs[key] = fetch_svg_with_retries(kind, source, place)
+            svgs[key] = with_default_family(kind, fetch_svg_with_retries(kind, source, place))
         except KrokiError as error:
             problems.append(f"{place}: Kroki could not render the {kind} diagram, {error}")
             if not error.reached:

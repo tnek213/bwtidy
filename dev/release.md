@@ -431,6 +431,8 @@ and the build writes such a generic family in lower case (the only case resvg
 knows). Name a generic family after any other font, as in
 `fontname="Inter, sans-serif"`. Where that font is not installed, a list
 without one fails the build, which names the page, the line and the font.
+Pikchr names no font at all, so the build gives the root of a pikchr SVG the
+family sans-serif (`DEFAULT_FAMILIES`) to match the other diagrams.
 
 Building docs with a diagram therefore needs one of those fonts for each
 generic family its text uses, and DejaVu covers all three. Without one the
