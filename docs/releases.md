@@ -8,6 +8,16 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.7
+
+2026-12-06 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.7)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.6...v1.0.0-beta.7)
+
+1.0.0-beta.7 ships Debian's OpenSSL security fixes in the image. If you run
+an older beta, pull 1.0.0-beta.7 or `latest`.
+
 - See in the gateway's log why an account's worker stopped before it
   answered: its exit code and the last line it wrote
   ([#360](https://github.com/tnek213/bwtidy/pull/360))
