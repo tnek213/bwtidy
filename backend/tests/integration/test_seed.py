@@ -56,7 +56,7 @@ def field_names(item):
 
 def test_personal_counts_by_type(personal):
     assert Counter(i["type"] for i in personal) == {
-        LOGIN: 42,
+        LOGIN: 46,
         NOTE: 21,
         CARD: 2,
         IDENTITY: 1,
@@ -69,15 +69,33 @@ def test_folders(bw, personal):
     assert set(folders.values()) == {"Work", "Home", "Infra"}
     plain = [i for i in personal if i["type"] == LOGIN and not i.get("fields")]
     per_folder = Counter(folders.get(i.get("folderId")) for i in plain)
-    assert per_folder == {"Work": 10, "Home": 10, "Infra": 10, None: 9}
+    assert per_folder == {"Work": 10, "Home": 10, "Infra": 10, None: 13}
 
 
 def test_plain_logins(personal):
     plain = [i for i in personal if i["type"] == LOGIN and not i.get("fields")]
-    assert len(plain) == 39
+    assert len(plain) == 43
     assert all(i["login"].get("username") and i["login"].get("password") for i in plain)
-    assert sum(1 for i in plain if i["login"].get("uris")) == 38
+    assert sum(1 for i in plain if i["login"].get("uris")) == 42
     assert sum(1 for i in plain if i["login"].get("totp")) == 8
+
+
+def uris(item):
+    return [u["uri"] for u in item["login"].get("uris") or []]
+
+
+def test_two_pairs_of_duplicates(by_name):
+    store, old = by_name["Bookstore"], by_name["Bookstore (old)"]
+    assert store["login"]["username"] == old["login"]["username"]
+    assert uris(store) == ["https://books.example.test"]
+    assert uris(old) == ["https://books.example.test/account", "https://ebooks.example.test"]
+    assert not store.get("notes") and old.get("notes")
+    pizza, copy = by_name["Pizza place"], by_name["Pizza place (copy)"]
+    assert (uris(pizza), pizza["login"]["username"]) == (uris(copy), copy["login"]["username"])
+    assert not pizza.get("notes") and not copy.get("notes")
+    ## compared without assert ==, so a mismatch never prints a password
+    same = pizza["login"]["password"] == copy["login"]["password"]
+    assert same, "Pizza place (copy) has another password"
 
 
 def test_computers_in_three_shapes(by_name):

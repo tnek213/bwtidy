@@ -96,8 +96,8 @@ def test_grid_has_the_fixture_field_columns(grid: Grid):
 
 
 def test_grid_rows_match_the_seeded_vault(grid: Grid):
-    ## 67 personal items, 10 Family items, 1 Club item and the tool note
-    assert len(grid.data["rows"]) == 79
+    ## 71 personal items, 10 Family items, 1 Club item and the tool note
+    assert len(grid.data["rows"]) == 83
     thinkpad = grid.row("ThinkPad X1")["cells"]
     assert thinkpad["folder"] == "Infra"
     assert thinkpad["fields.BIOS Password"] == {"masked": True}
