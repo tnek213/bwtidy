@@ -13,6 +13,9 @@ Changes on main that are not yet in a versioned Docker image.
   ([#360](https://github.com/tnek213/bwtidy/pull/360))
 - See what the demo's cookies are for again in a browser whose content blocker
   hid that text ([#361](https://github.com/tnek213/bwtidy/pull/361))
+- Have the browser extension I still don't care about cookies accept bwtidy's
+  cookie notice for you, in the web UI and the demo
+  ([#362](https://github.com/tnek213/bwtidy/pull/362))
 
 ## 1.0.0-beta.6
 
