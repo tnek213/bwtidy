@@ -38,7 +38,14 @@ export default function CookieNotice({ secure, onAccept }: { secure: boolean; on
             </Typography>
             {blocked && <Alert severity="error">Allow cookies in your browser and try again.</Alert>}
             <Stack direction="row" spacing={1}>
-              <Button autoFocus variant="contained" aria-describedby={noticeId} onClick={accept}>
+              {/* The extension I still don't care about cookies clicks an element with this id, so do not rename it. */}
+              <Button
+                id="btn-give-cookie-consent"
+                autoFocus
+                variant="contained"
+                aria-describedby={noticeId}
+                onClick={accept}
+              >
                 Accept
               </Button>
               <Button
