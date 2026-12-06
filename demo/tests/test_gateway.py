@@ -453,11 +453,23 @@ def test_the_start_page_has_one_button_and_no_field(env: Env):
 
 BLOCKED_NAME = re.compile(r"cookie|consent|gdpr|privacy|banner|notice", re.IGNORECASE)
 ATTRIBUTE = re.compile(r'\b(?:id|class)="([^"]*)"')
+EXTENSION_ACCEPT_ID = "btn-give-cookie-consent"
+EXTENSION_ACCEPT_BUTTON = (
+    f'<button type="submit" id="{EXTENSION_ACCEPT_ID}" aria-describedby="accept-help">'
+    "Accept</button>"
+)
 
 
 def blocked_names(page: str) -> list[str]:
-    """The id and class values that content blockers with cookie banner lists hide on any site."""
-    return [value for value in ATTRIBUTE.findall(page) if BLOCKED_NAME.search(value)]
+    """The id and class values that content blockers with cookie banner lists hide on any site.
+
+    The Accept button's id is allowed: the extension I still don't care about cookies clicks it.
+    """
+    return [
+        value
+        for value in ATTRIBUTE.findall(page)
+        if BLOCKED_NAME.search(value) and value != EXTENSION_ACCEPT_ID
+    ]
 
 
 @pytest.mark.parametrize("secure", [False, True])
@@ -475,6 +487,8 @@ def test_the_demo_asks_before_storing_anything(tmp_path: Path, secure: bool):
         assert page.text.count('aria-describedby="accept-help"') == 2
         assert '<p id="accept-help">' in page.text
         assert blocked_names(page.text) == []
+        assert page.text.count(EXTENSION_ACCEPT_ID) == 1
+        assert EXTENSION_ACCEPT_BUTTON in page.text
         assert set_cookies(page) == {}
 
         declined = env.request("GET", "/demo?note=declined")
@@ -483,6 +497,7 @@ def test_the_demo_asks_before_storing_anything(tmp_path: Path, secure: bool):
         assert '<a href="/demo">Change answer</a>' in declined.text
         assert "Start demo" not in declined.text
         assert blocked_names(declined.text) == []
+        assert EXTENSION_ACCEPT_ID not in declined.text
         assert set_cookies(declined) == {}
         for method, path in (
             ("POST", "/demo/start"),
@@ -515,6 +530,7 @@ def test_the_demo_asks_before_storing_anything(tmp_path: Path, secure: bool):
         page = env.request("GET", "/demo", consent)
         assert '<form method="post" action="/demo/start">' in page.text
         assert "Start demo" in page.text
+        assert EXTENSION_ACCEPT_ID not in page.text
         started = env.request("POST", "/demo/start", consent)
         assert started.status_code == 303
         assert started.headers["location"] == "/"

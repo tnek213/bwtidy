@@ -790,9 +790,13 @@ test('accepting the cookie notice remembers the choice and opens the account for
     const blocked = /cookie|consent|gdpr|privacy|banner|notice/i
     const named = [...document.querySelectorAll('[id],[class]')]
       .flatMap((element) => [element.id, element.getAttribute('class') ?? ''])
-    expect(named.filter((name) => blocked.test(name))).toEqual([])
+    expect(named.filter((name) => blocked.test(name) && name !== 'btn-give-cookie-consent')).toEqual([])
+    const extensionTarget = document.querySelector('#btn-give-cookie-consent')
+    expect(extensionTarget).toBe(accept)
+    expect(document.querySelectorAll('#btn-give-cookie-consent')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Decline' })).not.toHaveAttribute('id')
 
-    fireEvent.click(accept)
+    fireEvent.click(extensionTarget!)
 
     expect(await screen.findByLabelText(/Email/)).toBeVisible()
     expect(cookie).toHaveBeenCalledExactlyOnceWith(

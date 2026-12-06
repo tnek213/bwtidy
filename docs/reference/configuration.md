@@ -146,6 +146,11 @@ bwtidy asks before it stores cookies or saves choices in your browser.
 **Decline** stops the login and stores nothing. Click **Change answer** to
 see the choice again.
 
+A browser with the extension
+[I still don't care about cookies](https://github.com/OhMyGuus/I-Still-Dont-Care-About-Cookies)
+accepts the notice by itself, as its user has said they do not want to answer
+cookie notices. Turn the extension off for bwtidy's site to see the choice.
+
 Set `BWTIDY_COOKIE_NOTICE=0` in `.env` to skip this step. bwtidy then uses
 its login cookies and remembers your choices without asking.
 

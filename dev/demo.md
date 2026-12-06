@@ -83,7 +83,11 @@ anything but what it is meant to call.
    details. The first visit shows Accept and Decline in a plain HTML form.
    The id of the cookie text and the class of the form avoid words such as
    cookie, consent and notice, because content blockers hide elements named
-   so on any site, and a test checks it.
+   so on any site, and a test checks it. The one exception is the Accept
+   button's id `btn-give-cookie-consent`: the extension I still don't care
+   about cookies clicks an element with that id (a selector of its
+   `src/data/js/0_defaultClickHandler.js`), so its users get the notice
+   accepted, while its `common.css` hides nothing by that id.
    Accept posts to `/demo/consent` and redirects back with the same
    `bwtidy_consent` cookie that bwtidy reads. Decline shows a message and a
    link to change the answer. It stores nothing. With consent or with

@@ -464,6 +464,14 @@ app bar both wait for consent. Accept sets `bwtidy_consent=accepted` with
 Path=/ and SameSite=Lax for one year. It is Secure when
 `BWTIDY_SECURE_COOKIES=1`. The demo sets the same cookie on acceptance.
 
+The Accept button of both notices has the id `btn-give-cookie-consent`, which
+the browser extension I still don't care about cookies clicks on any site
+without a rule of its own.
+Its users have said they do not want to answer cookie notices, and bwtidy's
+cookies only log in and keep choices, so the notice is accepted for them. No
+other id or class of the notices names cookies or consent, so content blockers
+do not hide the text.
+
 With the notice on, `POST /gateway/account` and `DELETE /gateway/account`
 answer 403 with `Accept cookies to continue.` unless the request has that
 cookie. A request to a worker using a routing cookie gets the same refusal
