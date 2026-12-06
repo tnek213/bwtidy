@@ -17,7 +17,7 @@ Changes on main that are not yet in a versioned Docker image.
   cookie notice for you, in the web UI and the demo
   ([#362](https://github.com/tnek213/bwtidy/pull/362))
 - Run an image with Debian's security fixes for OpenSSL, which its base image
-  does not have yet ([#374](https://github.com/tnek213/bwtidy/pull/374))
+  does not have yet ([#385](https://github.com/tnek213/bwtidy/pull/385))
 
 ## 1.0.0-beta.6
 
