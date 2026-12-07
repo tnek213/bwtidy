@@ -31,15 +31,16 @@ candidate when all of these hold:
 - At least 10 "Works for me" reports from different people in the
   [Works for me discussion](https://github.com/tnek213/bwtidy/discussions/16),
   with Bitwarden and Vaultwarden each at least once.
-- 8 weeks of real use with no bug that lost or damaged vault data and no open
-  security report. The 8 weeks start at the first "Works for me" report by
-  someone other than the author rather than at the release. That way they
-  measure use instead of time.
+- 8 weeks of real use with no bug that lost or damaged vault data, no open
+  security report about bwtidy itself and no known vulnerability in a
+  dependency that affects bwtidy in practice. An alert about a dependency that
+  does not affect bwtidy, or that is minor, does not block the release
+  candidate. The 8 weeks start at the first "Works for me" report by someone
+  other than the author rather than at the release. That way they measure use
+  instead of time.
 - No serious bug open.
 - An upgrade from one beta to the next that goes through a migration and is
   tested.
-- Docker Hub pulls of at least 0.01% of the pulls of `vaultwarden/server`,
-  measured on the day of the decision.
 
 The release candidate becomes 1.0.0 after another 8 weeks with no serious
 bug, counted from the release candidate.
