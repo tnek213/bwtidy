@@ -31,13 +31,16 @@ candidate when all of these hold. A ✓ marks a gate that is already done.
 - At least 10 "Works for me" reports from different people in the
   [Works for me discussion](https://github.com/tnek213/bwtidy/discussions/16),
   with Bitwarden and Vaultwarden each at least once.
-- 8 weeks of real use with no bug that lost or damaged vault data, no open
-  security report about bwtidy itself and no known vulnerability in a
-  dependency that affects bwtidy in practice. An alert about a dependency that
-  does not affect bwtidy, or that is minor, does not block the release
-  candidate. The 8 weeks start at the first "Works for me" report by someone
-  other than the author rather than at the release. That way they measure use
-  instead of time.
+- 8 weeks of real use with:
+
+    - no bug that lost or damaged vault data
+    - no open security report about bwtidy itself
+    - no known vulnerability in a dependency that affects bwtidy in practice
+      (alerts that don't affect bwtidy, or are minor, don't count)
+
+    The 8 weeks start at the first "Works for me" report from someone other
+    than the author, so they measure use rather than time since release.
+
 - No serious bug open, checked on the day the beta is to become a release
   candidate.
 - ✓ An upgrade from one beta to the next that goes through a migration and is
