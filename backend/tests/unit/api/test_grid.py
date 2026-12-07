@@ -67,7 +67,6 @@ def test_no_secret_value_in_the_grid(logged_in: TestClient):
     response = logged_in.get("/api/grid")
     assert response.status_code == 200
     dump = response.text
-    ## the tool note holds the master password as backup-password
     leaked = [i for i, s in enumerate([*SECRETS, PASSWORD]) if s in dump or json.dumps(s) in dump]
     ## indexes only, so a failure never prints a secret
     assert leaked == []
@@ -109,7 +108,6 @@ def test_grid_columns(logged_in: TestClient):
     assert ids.index("card.code") < ids.index("identity.title") < ids.index("sshKey.privateKey")
     fields = [i for i in ids if i.startswith("fields.")]
     assert fields == [
-        "fields.backup-password",
         "fields.dm.crypt.v2",
         "fields.Empty#2",
         "fields.Enabled",
@@ -192,7 +190,7 @@ def test_grid_rows(logged_in: TestClient):
     }
     ## the tool note is an ordinary row
     [tool] = [r for r in rows.values() if r["cells"]["name"] == "bwtidy"]
-    assert tool["cells"]["fields.backup-password"] == {"masked": True}
+    assert tool["cells"]["type"] == "note"
 
 
 def test_secret_route_returns_one_value(logged_in: TestClient):
@@ -231,7 +229,6 @@ def test_grid_lists_the_vault_fields_with_their_types(logged_in: TestClient):
     assert fields["Enabled"] == 2
     assert fields["Encryption passphrase "] == 1
     assert "Linked" not in fields
-    assert "backup-password" not in fields
 
 
 def test_a_row_names_its_text_fields_without_a_value(tmp_path: Path):

@@ -5,11 +5,14 @@ package to install. What it does against a real account is test_backup_import.py
 """
 
 import ast
+import io
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -44,6 +47,41 @@ def imported(tree: ast.Module) -> set[str]:
 
 def test_the_document_has_its_programs():
     assert set(PROGRAMS) == {"unpack.py", "orgs.py", "attach.py", "show.py", "trash.py", "check.py"}
+
+
+@pytest.mark.parametrize(
+    ("location", "fields"),
+    [
+        ("items", ["backup-password"]),
+        ("archived", ["backup-password", "older-backup-passwords"]),
+        ("archived", ["older-backup-passwords"]),
+        ("items", []),
+    ],
+)
+def test_unpack_reads_notes_with_and_without_legacy_fields(
+    tmp_path: Path, location: str, fields: list[str]
+):
+    note = {
+        "name": "Renamed note",
+        "type": 2,
+        "fields": [{"name": field, "value": "fixture"} for field in fields],
+    }
+    exports = io.BytesIO()
+    with zipfile.ZipFile(exports, "w") as personal:
+        personal.writestr("data.json", "{}")
+    with zipfile.ZipFile(tmp_path / "backup.zip", "w") as backup:
+        backup.writestr("personal-export.zip", exports.getvalue())
+        for name in ("items", "trash", "archived", "organizations"):
+            backup.writestr(f"raw/{name}.json", json.dumps([note] if name == location else []))
+    script = tmp_path / "unpack.py"
+    script.write_text(PROGRAMS["unpack.py"])
+    unpacked = subprocess.run(
+        [sys.executable, script.name], cwd=tmp_path, capture_output=True, text=True, check=True
+    )
+    assert (tmp_path / "data.json").is_file()
+    assert ("Renamed note" in unpacked.stdout) is bool(fields)
+    for field in ("backup-password", "older-backup-passwords"):
+        assert (f'"{field}"' in unpacked.stdout) is (field in fields)
 
 
 def test_the_shell_blocks_hold_no_python():

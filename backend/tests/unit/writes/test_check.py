@@ -102,13 +102,13 @@ def tool_note_operations(env: AppEnv, note_id: str) -> list[dict[str, Any]]:
         env.op("applyTemplate", note_id, template="Computer", mapping={}),
         {
             "kind": "renameField",
-            "from": "backup-password",
+            "from": "pin",
             "to": "pw",
             "items": [{"itemId": note_id, "revisionDate": note}],
         },
         {
             "kind": "mergeColumns",
-            "sources": ["fields.backup-password"],
+            "sources": ["fields.pin"],
             "target": "fields.pw",
             "items": [{"itemId": note_id, "revisionDate": note}],
         },

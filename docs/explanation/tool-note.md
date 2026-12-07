@@ -22,21 +22,29 @@ The note's text is one JSON object with a section for each feature:
   it the name is `bwtidy`, so a note from an earlier bwtidy works as it is.
   [Renaming the note](#renaming-the-note) tells you more.
 
-Two hidden fields of the note hold the master passwords that the backups are
-encrypted with. The field `backup-password` holds the current one. While a
-re-encryption is unfinished the field `older-backup-passwords` holds the
-ones before it. That is how a login after you changed your master password
-can still open the old backups (see
-[Logging in](login.md#what-the-master-password-is-used-for)).
+The note holds no password. Anyone who sees your unlocked vault sees the
+note, so a password in it would be readable by them too. Earlier versions of
+bwtidy kept your master password in its hidden field `backup-password`, and
+while they re-encrypted backups the older ones in `older-backup-passwords`.
+The first login of a newer version uses those fields once and removes them
+(see
+[The backups after a master password change](login.md#the-backups-after-a-master-password-change)).
+Removing a hidden field puts its old value in the note's password history,
+and `bw serve` cannot take an entry out of it. So the same login then
+changes a throwaway hidden field `bwtidy-history-clear` to new random values
+until Bitwarden has pushed those entries out (it keeps the newest 5), and
+removes the field again. The other entries of the note's password history
+go with them.
 
 ## How bwtidy writes it
 
 An unlock creates the note when it finds none. An unlock also turns the
 note's master password re-prompt on again when it is off (see
-[How it is protected](#how-it-is-protected)). It writes the password fields
-when your master password changed or a field is no longer hidden. These
-writes go straight to `bw serve` without the queue or a backup, because they
-run before the session starts.
+[How it is protected](#how-it-is-protected)). It removes the password fields
+of an earlier version when it finds them, and clears their values out of the
+password history. These writes go straight to `bw serve` without the queue
+or a backup, because they run before the session starts. An unlock that
+finds the note as it should be writes nothing.
 
 If you archive the note in another vault app, bwtidy still finds it at
 the next unlock. Your templates and other settings stay. With premium no
@@ -44,9 +52,10 @@ write of bwtidy takes the note out of the archive.
 
 Without premium Bitwarden takes an archived item out of the archive whenever
 it is edited, and it cannot archive it again. So the next save of your
-templates or settings takes the note out of the archive, and so does a
-password update or turning the re-prompt on again. The Types page says so
-while the note is archived. Nothing in the note is lost, and bwtidy goes on
+templates or settings takes the note out of the archive, and so do the
+removal of the old password fields, the clearing of their history and
+turning the re-prompt on again. The Types page says so while the note is
+archived. Nothing in the note is lost, and bwtidy goes on
 with the same note.
 
 Bitwarden lists no archived items for an account without premium. bwtidy then
@@ -77,24 +86,19 @@ instead. bwtidy remembers the note by its id, so a rename loses nothing (see
 can hide its row. An agent never sees the note and no list it reads names
 it.
 
-bwtidy writes the two password fields as hidden fields whatever type you gave
-them. If you turn one into a text field the next unlock makes it hidden
-again.
-
 bwtidy keeps the note's option Master password re-prompt on. If you turn it
 off the next unlock turns it on again. The web vault and the other vault apps
-then ask for your master password before they show the note. So someone at
-your unlocked vault app cannot reveal the master password in its hidden field
-with one click. The re-prompt does not protect the note everywhere. The
-Bitwarden CLI and `bw serve` read it without asking, and so do vault exports
-and bwtidy itself.
+then ask for your master password before they show the note. The re-prompt
+does not protect the note everywhere. The Bitwarden CLI and `bw serve` read
+it without asking, and so do vault exports and bwtidy itself.
 
 Only a note in your personal vault counts as bwtidy's note. If you move it
 into an organization the next unlock no longer finds it and creates a new
-empty note. A password write that finds the note shared refuses and asks
-you to move it back to your personal vault. So bwtidy never writes your
-master password into a shared item. Moving the note shares the password it
-already holds, so keep it in your personal vault.
+empty note. A write at the unlock that finds the note shared refuses and
+asks you to move it back to your personal vault. So bwtidy never removes the
+old password fields from a shared item. A note of an earlier version that you
+moved before its fields were removed shares the password they hold, so keep
+it in your personal vault.
 
 ## Renaming the note
 

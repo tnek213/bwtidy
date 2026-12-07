@@ -81,7 +81,7 @@ def test_save_the_computer_template_and_apply_it_to_every_computer(vault: Vault)
     note = vault.raw_after(vault.by_name(TOOL_NOTE_NAME)["id"], stored["revisionDate"])
     assert note["revisionDate"] != stored["revisionDate"]
     assert json.loads(note["notes"]) == {"version": 1, "templates": [COMPUTER]}
-    assert [f["name"] for f in note["fields"]] == ["backup-password"]
+    assert note["fields"] == []
     templates = client.get("/api/templates").json()
     assert templates["templates"] == [COMPUTER]
     assert templates["saving"] is False

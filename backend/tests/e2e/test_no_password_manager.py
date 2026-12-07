@@ -11,10 +11,10 @@ Nothing here writes to the vault: every editor and dialog is cancelled.
 import re
 from typing import Any
 
-from playwright.sync_api import Locator, Page, expect
+from playwright.sync_api import Locator, Page, Route, expect
 from support.api import Api, rows_by_name
 from support.login import log_in, open_account
-from support.pages import grid, item_cell, pick, search
+from support.pages import UNLOCK_TIMEOUT, grid, item_cell, pick, search
 
 OPT_OUT = {
     "autocomplete": "off",
@@ -176,4 +176,69 @@ def test_the_dialogs_and_editors_that_take_values_keep_password_managers_out(
     )
     assert_opted_out(dialog, "New item", at_least=4)
     dialog.get_by_role("button", name="Cancel").click()
+    expect(dialog).to_have_count(0)
+
+
+## a backup name for the faked answers when the account has no backup yet
+FAKE_BACKUP = "20260101T000000Z.zip.age"
+
+
+def test_the_earlier_master_password_fields_keep_password_managers_out(
+    unlocked_page: Page, api: Api
+):
+    """The answers are faked so that the session asks for the previous master password and
+    every backup is old, with a change of Airline on the newest: nothing changes the password."""
+    page = unlocked_page
+    item_id = rows_by_name(api)["Airline"]["id"]
+    names: list[str] = []
+
+    def asking(route: Route) -> None:
+        response = route.fetch()
+        body = response.json()
+        if body.get("state") == "unlocked":
+            body["askPreviousPassword"] = True
+        route.fulfill(response=response, json=body)
+
+    def old(route: Route) -> None:
+        response = route.fetch()
+        body = response.json() or [{"name": FAKE_BACKUP, "size": 1, "time": "2026-01-01T00:00:00Z"}]
+        names[:] = [str(b["name"]) for b in body]
+        route.fulfill(response=response, json=[{**b, "old": True} for b in body])
+
+    def with_change(route: Route) -> None:
+        response = route.fetch()
+        change = {
+            "id": 999999,
+            "at": "2026-12-07T10:00:00Z",
+            "source": "ui",
+            "operationKind": "setLeaf",
+            "itemIds": [item_id],
+            "createdItemIds": [],
+            "columns": ["notes"],
+            "result": "ok",
+            "backup": names[0] if names else FAKE_BACKUP,
+            "restoredBackup": None,
+            "restoredChangeId": None,
+            "restoredBy": None,
+            "folderId": None,
+        }
+        route.fulfill(response=response, json=[change, *response.json()])
+
+    page.route("**/api/session", asking)
+    page.route("**/api/backups", old)
+    page.route(re.compile(r".*/api/change-log(\?.*)?$"), with_change)
+    page.reload()
+    prompt = page.get_by_role("region", name="Your master password changed")
+    expect(prompt).to_be_visible(timeout=UNLOCK_TIMEOUT)
+    assert_opted_out(prompt, "the previous master password")
+
+    page.get_by_role("button", name="Change log", exact=True).click()
+    restore = page.get_by_role("button", name="Restore").and_(
+        page.locator("[title='This backup needs an earlier master password']")
+    )
+    restore.first.click()
+    dialog = page.get_by_role("dialog", name="Earlier master password")
+    expect(dialog).to_be_visible()
+    assert_opted_out(dialog, "the earlier master password")
+    page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)

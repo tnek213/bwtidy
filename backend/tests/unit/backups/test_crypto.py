@@ -7,7 +7,7 @@ from pathlib import Path
 import pyrage
 import pytest
 
-from bwtidy.backups.crypto import decrypt_backup, reencrypt_all, write_encrypted
+from bwtidy.backups.crypto import decrypt_backup, reencrypt_all, reencrypt_one, write_encrypted
 from bwtidy.backups.files import BackupError, list_backups
 from tests.support.quiet import assert_absent
 
@@ -205,3 +205,27 @@ def test_without_older_passwords_every_backup_not_in_the_new_one_is_reported(tmp
     result = reencrypt_all(tmp_path, [], NEW)
     assert result.done == 0
     assert result.failed == [NAMES[0]]
+
+
+def test_the_result_names_every_backup_that_opens_with_the_new_password(tmp_path: Path):
+    write_all(tmp_path, OLD, NAMES[:1])
+    write_all(tmp_path, NEW, NAMES[1:2])
+    write_all(tmp_path, BETWEEN, NAMES[2:])
+    result = reencrypt_all(tmp_path, [OLD], NEW)
+    assert (result.done, result.failed) == (1, [NAMES[2]])
+    assert result.opened == NAMES[:2]
+
+
+def test_reencrypt_one_moves_a_backup_the_earlier_password_opens(tmp_path: Path):
+    write_all(tmp_path, OLD, NAMES[:1])
+    assert reencrypt_one(tmp_path, NAMES[0], OLD, NEW)
+    assert opens_with(tmp_path, NAMES[0], NEW)
+    assert not opens_with(tmp_path, NAMES[0], OLD)
+
+
+def test_reencrypt_one_leaves_a_backup_another_password_opens(tmp_path: Path):
+    write_all(tmp_path, BETWEEN, NAMES[:1])
+    before = (tmp_path / NAMES[0]).read_bytes()
+    assert not reencrypt_one(tmp_path, NAMES[0], OLD, NEW)
+    assert (tmp_path / NAMES[0]).read_bytes() == before
+    assert files(tmp_path) == NAMES[:1]

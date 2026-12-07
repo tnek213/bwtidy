@@ -1,12 +1,12 @@
 """The session of session.py (docs/spec.md, Session): the login, the heartbeat and the timeouts,
-the logout, the limits of the session's end and of a login after a lock without an answer, and
-the re-encryption of the backups when the backup password changed."""
+the logout, the limits of the session's end and of a login after a lock without an answer, what a
+login does when the master password changed, and the one-time migration of the plain passwords
+an earlier version kept in the tool note."""
 
 import asyncio
 import base64
 import copy
 import dataclasses
-import functools
 import json
 import logging
 import sys
@@ -21,15 +21,18 @@ import pyrage
 import pytest
 
 import bwtidy.backups.crypto as crypto
+import bwtidy.vault.tool_note as tool_note_module
+from bwtidy import passphrase
 from bwtidy import session as session_module
 from bwtidy.backups.collect import create_backup
 from bwtidy.backups.crypto import decrypt_backup
 from bwtidy.backups.files import BackupError
 from bwtidy.config import HEARTBEAT_TIMEOUT, Policy
-from bwtidy.db import HIDDEN_IDENTITY, TOOL_NOTE_ID, Database
-from bwtidy.protocol import DB_FILE
+from bwtidy.db import BACKUP_GENERATION, HIDDEN_IDENTITY, TOOL_NOTE_ID, Database
+from bwtidy.protocol import DB_FILE, REQUEST_HEADER
 from bwtidy.protocol import SESSION_COOKIE as COOKIE
-from bwtidy.vault.tool_note import backup_password, backup_passwords
+from bwtidy.vault.hidden import HiddenValueError
+from bwtidy.vault.tool_note import has_plain_history, needs_history_clear
 from tests.support import fake_bw, login_env
 from tests.support.app_env import AppEnv, session_app
 from tests.support.fake_bw import PASSWORD, FakeBwServe
@@ -380,18 +383,33 @@ def test_the_right_password_resets_the_wait(env: AppEnv):
     assert env.login("wrong").status_code == 429
 
 
-## the re-encryption's tests are marked real_scrypt: they need real age files, the scrypt
-## stand-in of conftest.py would test nothing there
+## the master passwords of a vault whose master password changed: OLD, then BETWEEN, then
+## PASSWORD, then NEWER
 OLD = "the password before the change"
-
+BETWEEN = "the password between the changes"
+NEWER = "the password after the next change"
 
 NAMES = ["20260601T120000Z.zip.age", "20261026T120000Z.zip.age"]
-
+## newest first, as the listing answers them
+NEWEST_FIRST = list(reversed(NAMES))
+CORRUPT = "20200101T000000Z.zip.age"
 
 UNLOCKED = {"state": "unlocked", "mcpEnabled": False, "mcpToken": False, "bwLogin": BW_LOGIN}
+ASKED = {**UNLOCKED, "askPreviousPassword": True}
+HEADERS = {REQUEST_HEADER: "1"}
+KEPT_ENTRY = {"lastUsedDate": "2026-01-01T00:00:00.000Z", "password": "pin: 1234"}
 
 
-def tool_note(password: str) -> dict:
+def tool_note(*plain: str) -> dict:
+    """The tool note. With passwords it is a note of an earlier version: the first in
+    backup-password, the others in older-backup-passwords."""
+    fields: list[dict[str, Any]] = [{"name": "note", "value": "keep me", "type": 0}]
+    if plain:
+        fields.append({"name": "backup-password", "value": plain[0], "type": 1})
+    if len(plain) > 1:
+        fields.append(
+            {"name": "older-backup-passwords", "value": json.dumps(list(plain[1:])), "type": 1}
+        )
     return {
         "id": "tool",
         "object": "item",
@@ -399,10 +417,7 @@ def tool_note(password: str) -> dict:
         "name": "bwtidy",
         "notes": json.dumps({"version": 1, "templates": [{"name": "Computer"}]}),
         "favorite": False,
-        "fields": [
-            {"name": "note", "value": "keep me", "type": 0},
-            {"name": "backup-password", "value": password, "type": 1},
-        ],
+        "fields": fields,
         "secureNote": {"type": 0},
         "reprompt": 1,
         "collectionIds": [],
@@ -419,93 +434,382 @@ def opens_with(env: AppEnv, name: str, password: str) -> bool:
         return False
 
 
-def field_in_bw(env: AppEnv) -> str | None:
-    return backup_password(env.bw.items[0])
-
-
-## encrypted once per name, the scrypt work is what makes these tests slow
-@functools.cache
-def ciphertext(name: str) -> bytes:
-    return pyrage.passphrase.encrypt(name.encode(), OLD)
-
-
-def write_backups(directory: Path, names: list[str] = NAMES) -> None:
-    directory.mkdir(parents=True)
+def write_backups(directory: Path, password: str, names: list[str] = NAMES) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
     for name in names:
-        (directory / name).write_bytes(ciphertext(name))
+        (directory / name).write_bytes(passphrase.encrypt(name.encode(), password))
 
 
-def make_env(tmp_path: Path, stored_password: str, apart: bool = False) -> Iterator[AppEnv]:
-    """apart puts the backups in a directory of their own, outside the data directory."""
-    bw = FakeBwServe([tool_note(stored_password)])
-    data = tmp_path / "data" if apart else tmp_path
-    data.mkdir(exist_ok=True)
-    backups = tmp_path / "apart" if apart else tmp_path / "backups"
-    write_backups(backups)
-    with AppEnv(data, bw=bw, fake_backups=False, backup_dir=backups) as env:
-        yield env
-
-
-@pytest.fixture
-def changed(tmp_path: Path) -> Iterator[AppEnv]:
-    yield from make_env(tmp_path, OLD)
-
-
-@pytest.fixture
-def unchanged(tmp_path: Path) -> Iterator[AppEnv]:
-    yield from make_env(tmp_path, PASSWORD)
-
-
-@pytest.mark.real_scrypt
-def test_a_changed_password_reencrypts_and_updates_the_field(changed: AppEnv):
-    response = changed.login()
+def old_backups(env: AppEnv) -> list[str]:
+    response = env.client.get("/api/backups")
     assert response.status_code == 200
-    assert response.json() == {**UNLOCKED, "backupReencryption": {"done": 2, "failed": []}}
-    assert changed.session_status() == {**UNLOCKED, "backupReencryption": {"done": 2, "failed": []}}
-    for name in NAMES:
-        assert opens_with(changed, name, PASSWORD)
-        assert not opens_with(changed, name, OLD)
-    assert field_in_bw(changed) == PASSWORD
-    assert changed.bw.calls("GET", "/object/item/tool") == 2
-    [(first_id, first), (item_id, body)] = changed.bw.put
-    assert first_id == item_id == "tool"
-    ## the new password went first before anything was re-encrypted, the old one kept
-    assert backup_passwords(first) == [PASSWORD, OLD]
-    ## the full note went back with only the one field value changed (and the revisionDate of
-    ## the first save)
-    expected = tool_note(PASSWORD)
-    assert {**body, "revisionDate": None} == {**expected, "revisionDate": None}
-    assert backup_password(changed.session.cache.items[0]) == PASSWORD
-    assert changed.session.cache.items[0]["revisionDate"] != expected["revisionDate"]
+    return [b["name"] for b in response.json() if b["old"]]
 
 
-@pytest.mark.real_scrypt
-def test_the_backups_in_a_directory_apart_from_the_data_are_reencrypted(tmp_path: Path):
-    for changed in make_env(tmp_path, OLD, apart=True):
-        response = changed.login()
-        assert response.json()["backupReencryption"] == {"done": 2, "failed": []}
-        for name in NAMES:
-            assert opens_with(changed, name, PASSWORD)
-        assert not (tmp_path / "data" / "backups").exists()
+def plain_fields(note: dict) -> list[str]:
+    return [f["name"] for f in note["fields"] if f["name"] != "note"]
 
 
-@pytest.mark.real_scrypt
-def test_an_equal_password_triggers_nothing(unchanged: AppEnv):
-    response = unchanged.login()
-    assert response.status_code == 200
-    assert response.json() == UNLOCKED
-    assert unchanged.session_status() == UNLOCKED
-    assert unchanged.bw.put == []
-    assert unchanged.bw.calls("GET", "/object/item/tool") == 0
-    ## the files were made with OLD and must not have been touched
-    for name in NAMES:
-        assert opens_with(unchanged, name, OLD)
+def vault_env(tmp_path: Path, note: dict, backups_under: str | None = None) -> AppEnv:
+    """The app over a vault with this tool note and the backups NAMES encrypted with
+    backups_under, bw serve adding a removed hidden field to the history like a client."""
+    bw = FakeBwServe([note])
+    bw.hidden_history = True
+    backups = tmp_path / "backups"
+    if backups_under is not None:
+        write_backups(backups, backups_under)
+    return AppEnv(tmp_path, bw=bw, fake_backups=False, backup_dir=backups)
 
 
-@pytest.mark.real_scrypt
+def count_decrypts(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """The scrypt passes of age from now on, as a list of one count."""
+    count = [0]
+    decrypt = passphrase.decrypt
+
+    def counting(ciphertext: bytes, password: str) -> bytes:
+        count[0] += 1
+        return decrypt(ciphertext, password)
+
+    monkeypatch.setattr(passphrase, "decrypt", counting)
+    return count
+
+
+def logout(env: AppEnv) -> None:
+    assert env.client.delete("/api/session").status_code == 204
+
+
+def login_with(env: AppEnv, monkeypatch: pytest.MonkeyPatch, password: str):
+    monkeypatch.setattr(fake_bw, "PASSWORD", password)
+    response = env.client.post("/api/session", json={"password": password})
+    assert response.status_code == 200, response.text
+    return response
+
+
+def test_a_new_tool_note_holds_no_password(env: AppEnv):
+    assert env.login().status_code == 200
+    [created] = [i for i in env.bw.posted if i["name"] == "bwtidy"]
+    assert created["fields"] == []
+    assert env.bw.put == []
+
+
+def test_a_login_with_the_same_password_writes_nothing_and_asks_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    with vault_env(tmp_path, tool_note(), backups_under=PASSWORD) as env:
+        assert env.login().json() == UNLOCKED
+        assert old_backups(env) == []
+        logout(env)
+        passes = count_decrypts(monkeypatch)
+        assert env.login().json() == UNLOCKED
+        assert env.session_status() == UNLOCKED
+        assert old_backups(env) == []
+        ## the identity for hidden values tells it, the backups are not opened again
+        assert passes == [1]
+        assert env.bw.put == []
+        assert all(opens_with(env, name, PASSWORD) for name in NAMES)
+
+
+def test_a_changed_password_asks_for_the_previous_one_until_continue_without_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    with vault_env(tmp_path, tool_note(), backups_under=OLD) as env:
+        assert login_with(env, monkeypatch, OLD).json() == UNLOCKED
+        generation = env.db.get_setting(BACKUP_GENERATION)
+        logout(env)
+
+        assert login_with(env, monkeypatch, PASSWORD).json() == ASKED
+        assert env.db.get_setting(BACKUP_GENERATION) != generation
+        assert env.session_status() == ASKED
+        ## nothing is re-encrypted and nothing written to the note
+        assert all(opens_with(env, name, OLD) for name in NAMES)
+        assert env.bw.put == []
+        assert old_backups(env) == NEWEST_FIRST
+        logout(env)
+
+        assert login_with(env, monkeypatch, PASSWORD).json() == ASKED
+        skipped = env.client.post("/api/backups/earlier-password/skip", headers=HEADERS)
+        assert skipped.status_code == 204
+        assert env.session_status() == UNLOCKED
+        logout(env)
+        assert login_with(env, monkeypatch, PASSWORD).json() == UNLOCKED
+        ## continue without it deletes nothing, the backups stay old
+        assert env.backup_files() == NAMES
+        assert old_backups(env) == NEWEST_FIRST
+        assert all(opens_with(env, name, OLD) for name in NAMES)
+        logout(env)
+
+        ## another change asks again
+        assert login_with(env, monkeypatch, NEWER).json() == ASKED
+
+
+def test_two_password_changes_leave_three_generations_recoverable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    middle = "20261101T120000Z.zip.age"
+    newest = "20261201T120000Z.zip.age"
+    with vault_env(tmp_path, tool_note(), backups_under=OLD) as env:
+        login_with(env, monkeypatch, OLD)
+        logout(env)
+        assert login_with(env, monkeypatch, PASSWORD).json() == ASKED
+        write_backups(env.settings.backup_dir, PASSWORD, [middle])
+        env.keeper.generations.record_current([middle])
+        ## Later sends no request, so the first change remains pending.
+        logout(env)
+        assert login_with(env, monkeypatch, NEWER).json() == ASKED
+        write_backups(env.settings.backup_dir, NEWER, [newest])
+        env.keeper.generations.record_current([newest])
+        assert old_backups(env) == [middle, *NEWEST_FIRST]
+
+        path = "/api/backups/earlier-password"
+        assert env.client.post(path, json={"password": PASSWORD}, headers=HEADERS).json() == {
+            "reencrypted": 1,
+            "left": 2,
+        }
+        assert all(opens_with(env, name, NEWER) for name in [middle, newest])
+        assert all(opens_with(env, name, OLD) for name in NAMES)
+        assert env.client.post(path, json={"password": OLD}, headers=HEADERS).json() == {
+            "reencrypted": 2,
+            "left": 0,
+        }
+        assert env.backup_files() == [*NAMES, middle, newest]
+        assert all(opens_with(env, name, NEWER) for name in env.backup_files())
+
+
+def test_the_prompt_stops_once_no_old_backup_is_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    with vault_env(tmp_path, tool_note(), backups_under=OLD) as env:
+        login_with(env, monkeypatch, OLD)
+        logout(env)
+        assert login_with(env, monkeypatch, PASSWORD).json() == ASKED
+        answer = env.client.post(
+            "/api/backups/earlier-password", json={"password": OLD}, headers=HEADERS
+        )
+        assert answer.json() == {"reencrypted": 2, "left": 0}
+        assert env.session_status() == UNLOCKED
+        logout(env)
+        assert login_with(env, monkeypatch, PASSWORD).json() == UNLOCKED
+
+
+def test_an_upgrade_whose_backups_all_open_shows_nothing(tmp_path: Path):
+    """The note of an earlier version (also one some versions older) holds the master password
+    in plain: the first login removes it and finds every backup current."""
+    identity = pyrage.x25519.Identity.generate()
+    store_identity(tmp_path, identity, PASSWORD)
+    with vault_env(tmp_path, tool_note(PASSWORD), backups_under=PASSWORD) as env:
+        assert env.login().json() == UNLOCKED
+        assert plain_fields(env.bw.items[0]) == []
+        assert [f["name"] for f in env.bw.items[0]["fields"]] == ["note"]
+        assert plain_fields(env.session.cache.items[0]) == []
+        assert old_backups(env) == []
+        assert env.session.hidden is not None
+        assert env.session.hidden.recipient == str(identity.to_public())
+        assert all(opens_with(env, name, PASSWORD) for name in NAMES)
+        puts = len(env.bw.put)
+        logout(env)
+        assert env.login().json() == UNLOCKED
+        assert len(env.bw.put) == puts
+
+
+def test_the_migration_removes_the_fields_then_pushes_their_history_out(tmp_path: Path):
+    """bw serve keeps the stored password history whatever a PUT sends, and adds the value of
+    each hidden field the PUT removes. A throwaway field then pushes those entries out
+    (docs/spec.md, The backup passwords)."""
+    earlier = {"lastUsedDate": "2026-02-01T00:00:00.000Z", "password": "backup-password: x"}
+    note = tool_note(PASSWORD)
+    note["passwordHistory"] = [earlier, KEPT_ENTRY]
+    with vault_env(tmp_path, note, backups_under=PASSWORD) as env:
+        assert env.login().status_code == 200
+        (_, body), *pushes = env.bw.put
+        assert plain_fields(body) == []
+        expected = {**note, "fields": note["fields"][:1], "passwordHistory": [KEPT_ENTRY]}
+        assert {**body, "revisionDate": None} == {**expected, "revisionDate": None}
+        assert pushes
+        stored = env.bw.items[0]
+        assert not has_plain_history(stored)
+        assert not needs_history_clear(stored)
+        assert stored["fields"] == note["fields"][:1]
+        assert env.session.cache.items[0] == stored
+        ## a second login finds nothing to clear and writes nothing
+        puts = len(env.bw.put)
+        logout(env)
+        assert env.login().status_code == 200
+        assert len(env.bw.put) == puts
+
+
+def test_the_migration_names_the_backups_that_stay_old(tmp_path: Path):
+    with vault_env(tmp_path, tool_note(PASSWORD), backups_under=PASSWORD) as env:
+        (env.settings.backup_dir / CORRUPT).write_bytes(b"not an age file")
+        write_backups(env.settings.backup_dir, OLD, [NEWEST_FIRST[0]])
+        response = env.login()
+        assert response.json() == {
+            **UNLOCKED,
+            "backupReencryption": {"done": 0, "failed": [CORRUPT, NEWEST_FIRST[0]]},
+        }
+        assert plain_fields(env.bw.items[0]) == []
+        assert old_backups(env) == [NEWEST_FIRST[0], CORRUPT]
+        assert (env.settings.backup_dir / CORRUPT).read_bytes() == b"not an age file"
+        ## the report goes with the session, the next login finds nothing to migrate
+        logout(env)
+        assert env.session.backup_reencryption is None
+        assert env.login().json() == UNLOCKED
+        assert old_backups(env) == [NEWEST_FIRST[0], CORRUPT]
+
+
+def test_the_migration_uses_both_plain_fields_once(tmp_path: Path):
+    note = tool_note(BETWEEN, OLD)
+    identity = pyrage.x25519.Identity.generate()
+    store_identity(tmp_path, identity, OLD)
+    with vault_env(tmp_path, note) as env:
+        write_backups(env.settings.backup_dir, OLD, NAMES[:1])
+        write_backups(env.settings.backup_dir, BETWEEN, NAMES[1:])
+        response = env.login()
+        assert response.json() == {**UNLOCKED, "backupReencryption": {"done": 2, "failed": []}}
+        assert all(opens_with(env, name, PASSWORD) for name in NAMES)
+        assert plain_fields(env.bw.items[0]) == []
+        assert old_backups(env) == []
+        hidden = env.session.hidden
+        assert hidden is not None
+        assert hidden.recipient == str(identity.to_public())
+        assert passphrase.decrypt(stored_identity(tmp_path), PASSWORD) == str(identity).encode()
+
+
+def test_the_migration_keeps_the_reprompt_on(tmp_path: Path):
+    with vault_env(tmp_path, {**tool_note(OLD), "reprompt": 0}, backups_under=OLD) as env:
+        response = env.login()
+        assert response.json() == {**UNLOCKED, "backupReencryption": {"done": 2, "failed": []}}
+        assert [body["reprompt"] for _, body in env.bw.put[:2]] == [1, 1]
+        assert all(body["reprompt"] == 1 for _, body in env.bw.put)
+        assert env.bw.items[0]["reprompt"] == 1
+        assert env.session.cache.items[0]["reprompt"] == 1
+
+
+def test_a_migration_cut_off_before_its_put_runs_again_at_the_next_login(tmp_path: Path):
+    with vault_env(tmp_path, tool_note(OLD), backups_under=OLD) as env:
+        env.bw.fail_at.add(("PUT", "/object/item/tool"))
+        assert env.login().status_code == 502
+        assert env.state() == "locked"
+        assert plain_fields(env.bw.items[0]) == ["backup-password"]
+        assert all(opens_with(env, name, PASSWORD) for name in NAMES)
+
+        env.bw.fail_at.clear()
+        assert env.login().json() == UNLOCKED
+        assert plain_fields(env.bw.items[0]) == []
+        assert old_backups(env) == []
+
+
+def test_migration_retries_when_an_older_installation_changes_the_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    with vault_env(tmp_path, tool_note(OLD), backups_under=OLD) as env:
+        handler = env.bw.handler
+
+        def changed_note(request: httpx.Request) -> httpx.Response:
+            if (request.method, request.url.path) == ("GET", "/object/item/tool"):
+                env.bw.items[0]["fields"] = tool_note(NEWER)["fields"]
+            return handler(request)
+
+        with monkeypatch.context() as edit:
+            edit.setattr(env.bw, "handler", changed_note)
+            assert env.login().status_code == 409
+        assert env.bw.put == []
+        assert plain_fields(env.bw.items[0]) == ["backup-password"]
+        assert env.login().json() == UNLOCKED
+        assert old_backups(env) == []
+
+
+def test_a_migration_cut_off_midway_keeps_the_fields(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    with vault_env(tmp_path, tool_note(OLD), backups_under=OLD) as env:
+        with monkeypatch.context() as cut:
+            cut_after(cut, 1)
+            assert env.login().json() == UNLOCKED
+        assert env.bw.put == []
+        assert plain_fields(env.bw.items[0]) == ["backup-password"]
+        assert opens_with(env, NAMES[0], PASSWORD)
+        assert opens_with(env, NAMES[1], OLD)
+        logout(env)
+
+        response = env.login()
+        assert response.json() == {**UNLOCKED, "backupReencryption": {"done": 1, "failed": []}}
+        assert all(opens_with(env, name, PASSWORD) for name in NAMES)
+        assert plain_fields(env.bw.items[0]) == []
+        assert old_backups(env) == []
+
+
+def test_a_field_an_older_version_writes_again_is_migrated_again_without_a_prompt(
+    tmp_path: Path,
+):
+    """An older bwtidy against the same vault writes the plain field again at its login."""
+    with vault_env(tmp_path, tool_note(PASSWORD), backups_under=PASSWORD) as env:
+        assert env.login().status_code == 200
+        logout(env)
+        env.bw.items[0]["fields"].append({"name": "backup-password", "value": PASSWORD, "type": 1})
+        newest = "20261201T120000Z.zip.age"
+        write_backups(env.settings.backup_dir, PASSWORD, [newest])
+        assert env.login().json() == UNLOCKED
+        assert plain_fields(env.bw.items[0]) == []
+        assert env.backup_files() == [*NAMES, newest]
+        assert old_backups(env) == []
+
+
+def test_a_login_pushes_plain_passwords_out_of_the_history(tmp_path: Path):
+    """Entries a Bitwarden client left there at an earlier change of the plain fields."""
+    note = tool_note()
+    note["passwordHistory"] = [
+        {"lastUsedDate": "2026-02-01T00:00:00.000Z", "password": "older-backup-passwords: []"},
+        KEPT_ENTRY,
+    ]
+    with vault_env(tmp_path, note) as env:
+        assert env.login().json() == UNLOCKED
+        assert env.bw.put
+        assert not needs_history_clear(env.bw.items[0])
+        assert env.bw.items[0]["fields"] == note["fields"]
+
+
+def test_a_push_out_cut_off_midway_finishes_at_the_next_login(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    with vault_env(tmp_path, tool_note(PASSWORD), backups_under=PASSWORD) as env:
+        with monkeypatch.context() as cut:
+            cut.setattr(tool_note_module, "HISTORY_CLEAR_WRITES", 2)
+            assert env.login().json() == UNLOCKED
+        assert plain_fields(env.bw.items[0]) == ["bwtidy-history-clear"]
+        assert has_plain_history(env.bw.items[0])
+        logout(env)
+
+        assert env.login().json() == UNLOCKED
+        assert plain_fields(env.bw.items[0]) == []
+        assert not needs_history_clear(env.bw.items[0])
+        puts = len(env.bw.put)
+        logout(env)
+        assert env.login().json() == UNLOCKED
+        assert len(env.bw.put) == puts
+
+
+def test_a_backup_the_state_does_not_know_is_checked_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    with vault_env(tmp_path, tool_note(), backups_under=PASSWORD) as env:
+        assert env.login().json() == UNLOCKED
+        copied = "20261130T120000Z.zip.age"
+        write_backups(env.settings.backup_dir, OLD, [copied])
+        ## a copied file counts as old until a login checks it
+        assert old_backups(env) == [copied]
+        logout(env)
+        passes = count_decrypts(monkeypatch)
+        assert env.login().json() == UNLOCKED
+        assert passes == [2]
+        assert old_backups(env) == [copied]
+        logout(env)
+        assert env.login().json() == UNLOCKED
+        assert passes == [3]
+
+
 def test_an_equal_password_reuses_the_archived_tool_note(tmp_path: Path):
     template = {"name": "Computer", "type": 2, "coordinates": []}
-    note = tool_note(PASSWORD)
+    note = tool_note()
     note["notes"] = json.dumps({"version": 1, "templates": [template]})
     note["archivedDate"] = "2026-10-26T15:00:00.000Z"
     bw = FakeBwServe()
@@ -524,62 +828,36 @@ def test_an_equal_password_reuses_the_archived_tool_note(tmp_path: Path):
         assert [item["id"] for item in env.session.cache.archived] == ["tool"]
 
 
-@pytest.mark.real_scrypt
-def test_a_changed_password_reencrypts_backups_using_the_archived_tool_note(tmp_path: Path):
+def test_the_migration_of_the_archived_tool_note(tmp_path: Path):
     note = tool_note(OLD)
     archived_date = "2026-10-26T15:00:00.000Z"
     note["archivedDate"] = archived_date
     bw = FakeBwServe()
     bw.archived = [note]
     backups = tmp_path / "backups"
-    write_backups(backups)
+    write_backups(backups, OLD)
     with AppEnv(tmp_path, bw=bw, fake_backups=False, backup_dir=backups) as env:
         response = env.login()
         assert response.status_code == 200
         assert response.json() == {**UNLOCKED, "backupReencryption": {"done": 2, "failed": []}}
         for name in NAMES:
             assert opens_with(env, name, PASSWORD)
-            assert not opens_with(env, name, OLD)
         assert bw.calls("POST", "/object/item") == 0
-        assert [item_id for item_id, _ in bw.put] == ["tool", "tool"]
         assert [item["id"] for item in bw.archived] == ["tool"]
         assert bw.archived[0]["archivedDate"] == archived_date
+        assert plain_fields(bw.archived[0]) == []
         assert [item["id"] for item in env.session.cache.items] == []
-        assert [item["id"] for item in env.session.cache.archived] == ["tool"]
-        cached = env.session.cache.archived[0]
+        [cached] = env.session.cache.archived
         assert cached["archivedDate"] == archived_date
-        assert cached["revisionDate"] != note["revisionDate"]
         assert cached["revisionDate"] == bw.archived[0]["revisionDate"]
-        stored_password_updated = backup_passwords(bw.archived[0]) == [PASSWORD]
-        cached_password_updated = backup_passwords(cached) == [PASSWORD]
-        assert stored_password_updated
-        assert cached_password_updated
-
-
-@pytest.mark.real_scrypt
-def test_an_equal_password_in_a_text_field_writes_the_fields_hidden(tmp_path: Path):
-    note = tool_note(PASSWORD)
-    note["fields"][1]["type"] = 0
-    note["fields"].append({"name": "older-backup-passwords", "value": "[]", "type": 0})
-    bw = FakeBwServe([note])
-    write_backups(tmp_path / "backups")
-    with AppEnv(tmp_path, bw=bw, fake_backups=False, backup_dir=tmp_path / "backups") as env:
-        response = env.login()
-        assert response.status_code == 200
-        assert response.json() == UNLOCKED
-        [(item_id, body)] = bw.put
-        assert item_id == "tool"
-        assert body["fields"] == tool_note(PASSWORD)["fields"]
-        assert backup_passwords(env.session.cache.items[0]) == [PASSWORD]
-        assert all(opens_with(env, name, OLD) for name in NAMES)
+        assert plain_fields(cached) == []
 
 
 REPROMPT_LOG = "Turned on master password re-prompt for the bwtidy note"
 
 
-@pytest.mark.real_scrypt
 def test_a_login_turns_on_the_reprompt_once(tmp_path: Path, caplog: pytest.LogCaptureFixture):
-    note = {**tool_note(PASSWORD), "reprompt": 0}
+    note = {**tool_note(), "reprompt": 0}
     bw = FakeBwServe([note])
     with AppEnv(tmp_path, bw=bw, fake_backups=False) as env:
         with caplog.at_level(logging.INFO, logger="bwtidy"):
@@ -594,36 +872,17 @@ def test_a_login_turns_on_the_reprompt_once(tmp_path: Path, caplog: pytest.LogCa
         assert [r.getMessage() for r in caplog.records].count(REPROMPT_LOG) == 1
         ## the next login finds it on and writes nothing
         caplog.clear()
-        assert env.client.delete("/api/session").status_code == 204
+        logout(env)
         with caplog.at_level(logging.INFO, logger="bwtidy"):
             assert env.login().status_code == 200
         assert len(bw.put) == 1
         assert REPROMPT_LOG not in [r.getMessage() for r in caplog.records]
 
 
-@pytest.mark.real_scrypt
-def test_a_login_that_writes_the_passwords_keeps_the_reprompt_on(tmp_path: Path):
-    note = {**tool_note(OLD), "reprompt": 0}
-    bw = FakeBwServe([note])
-    backups = tmp_path / "backups"
-    write_backups(backups)
-    with AppEnv(tmp_path, bw=bw, fake_backups=False, backup_dir=backups) as env:
-        response = env.login()
-        assert response.status_code == 200
-        assert response.json() == {**UNLOCKED, "backupReencryption": {"done": 2, "failed": []}}
-        assert [body["reprompt"] for _, body in bw.put] == [1, 1, 1]
-        assert backup_passwords(bw.items[0]) == [PASSWORD]
-        assert bw.items[0]["reprompt"] == 1
-        cached = env.session.cache.items[0]
-        assert backup_passwords(cached) == [PASSWORD]
-        assert cached["reprompt"] == 1
-
-
-@pytest.mark.real_scrypt
 def test_a_login_fails_when_the_reprompt_write_finds_the_note_shared(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    bw = FakeBwServe([{**tool_note(PASSWORD), "reprompt": 0}])
+    bw = FakeBwServe([{**tool_note(), "reprompt": 0}])
     listed = bw.handler
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -644,78 +903,30 @@ def test_a_login_fails_when_the_reprompt_write_finds_the_note_shared(
         assert env.state() == "locked"
 
 
-@pytest.mark.real_scrypt
-def test_a_login_fails_when_the_note_moved_into_an_organization_meanwhile(
-    changed: AppEnv, monkeypatch: pytest.MonkeyPatch
+def test_a_migration_fails_when_the_note_moved_into_an_organization_meanwhile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    bw = changed.bw
-    listed = bw.handler
+    with vault_env(tmp_path, tool_note(OLD), backups_under=OLD) as env:
+        bw = env.bw
+        listed = bw.handler
 
-    ## the cache load still lists the note as personal, the GET before the PUT finds it shared
-    def handler(request: httpx.Request) -> httpx.Response:
-        if (request.method, request.url.path) == ("GET", "/object/item/tool"):
-            bw.items[0]["organizationId"] = "org1"
-        return listed(request)
+        ## the cache load still lists the note as personal, the GET before the PUT finds it
+        ## shared
+        def handler(request: httpx.Request) -> httpx.Response:
+            if (request.method, request.url.path) == ("GET", "/object/item/tool"):
+                bw.items[0]["organizationId"] = "org1"
+            return listed(request)
 
-    monkeypatch.setattr(bw, "handler", handler)
-    response = changed.login()
-    assert response.status_code == 409
-    assert response.json() == {
-        "detail": "the bwtidy note is not a personal secure note any more, "
-        "move it back to your personal vault"
-    }
-    assert bw.put == []
-    assert bw.items[0]["fields"] == tool_note(OLD)["fields"]
-    assert changed.session_status()["state"] == "locked"
-    assert all(opens_with(changed, name, OLD) for name in NAMES)
-
-
-@pytest.mark.real_scrypt
-def test_the_report_ends_with_the_session_and_a_second_login_is_quiet(changed: AppEnv):
-    changed.login()
-    assert changed.client.delete("/api/session").status_code == 204
-    assert changed.session.backup_reencryption is None
-    assert changed.login().json() == UNLOCKED
-    assert len(changed.bw.put) == 2
-
-
-@pytest.mark.real_scrypt
-def test_an_unreadable_backup_is_named_and_the_field_still_updated(changed: AppEnv):
-    corrupt = "20200101T000000Z.zip.age"
-    (changed.settings.backup_dir / corrupt).write_bytes(b"not an age file")
-    response = changed.login()
-    assert response.json()["backupReencryption"] == {"done": 2, "failed": [corrupt]}
-    assert (changed.settings.backup_dir / corrupt).read_bytes() == b"not an age file"
-    assert field_in_bw(changed) == PASSWORD
-
-
-@pytest.mark.real_scrypt
-def test_a_run_that_stops_leaves_the_field_and_reports_nothing(
-    changed: AppEnv, monkeypatch: pytest.MonkeyPatch
-):
-    def refuse(fd: int) -> None:
-        raise OSError(28, "No space left on device")
-
-    monkeypatch.setattr("os.fsync", refuse)
-    response = changed.login()
-    assert response.status_code == 200
-    assert response.json() == UNLOCKED
-    assert len(changed.bw.put) == 1
-    assert backup_passwords(changed.bw.items[0]) == [PASSWORD, OLD]
-    assert all(opens_with(changed, name, OLD) for name in NAMES)
-
-
-@pytest.mark.real_scrypt
-def test_a_missing_field_is_added_and_every_backup_reported(tmp_path: Path):
-    note = tool_note(OLD)
-    note["fields"] = [note["fields"][0]]
-    bw = FakeBwServe([note])
-    write_backups(tmp_path / "backups", NAMES[:1])
-    with AppEnv(tmp_path, bw=bw, fake_backups=False) as env:
+        monkeypatch.setattr(bw, "handler", handler)
         response = env.login()
-    assert response.json()["backupReencryption"] == {"done": 0, "failed": [NAMES[0]]}
-    assert [f["name"] for f in bw.items[0]["fields"]] == ["note", "backup-password"]
-    assert backup_password(bw.items[0]) == PASSWORD
+        assert response.status_code == 409
+        assert response.json() == {
+            "detail": "the bwtidy note is not a personal secure note any more, "
+            "move it back to your personal vault"
+        }
+        assert bw.put == []
+        assert bw.items[0]["fields"] == tool_note(OLD)["fields"]
+        assert env.state() == "locked"
 
 
 def stored_identity(data_dir: Path) -> bytes:
@@ -728,68 +939,55 @@ def stored_identity(data_dir: Path) -> bytes:
     return base64.b64decode(stored)
 
 
-@pytest.mark.real_scrypt
-def test_a_changed_password_reencrypts_the_identity_for_hidden_values(tmp_path: Path):
-    """The identity queued hidden values are encrypted to opens with the new password after."""
-    identity = pyrage.x25519.Identity.generate()
-    db = Database(tmp_path / DB_FILE)
-    db.set_setting(
-        HIDDEN_IDENTITY,
-        base64.b64encode(pyrage.passphrase.encrypt(str(identity).encode(), OLD)).decode(),
-    )
-    db.close()
-    for env in make_env(tmp_path, OLD):
-        assert env.login().status_code == 200
-        hidden = env.session.hidden
-        assert hidden is not None
-        assert hidden.recipient == str(identity.to_public())
-        ciphertext = stored_identity(tmp_path)
-        with pytest.raises(pyrage.DecryptError):
-            pyrage.passphrase.decrypt(ciphertext, OLD)
-        assert pyrage.passphrase.decrypt(ciphertext, PASSWORD) == str(identity).encode()
-        ## a value encrypted before the change is still readable
-        sealed = pyrage.encrypt(b"hidden", [identity.to_public()], armored=True).decode()
-        assert hidden.decrypt(sealed) == "hidden"
-        assert env.client.delete("/api/session").status_code == 204
-        assert not hidden.unlocked
-
-
-@pytest.mark.real_scrypt
-def test_the_first_unlock_creates_the_identity_and_the_next_one_reads_it(unchanged: AppEnv):
-    assert unchanged.login().status_code == 200
-    hidden = unchanged.session.hidden
-    assert hidden is not None
-    first = hidden.recipient
-    assert first is not None
-    ciphertext = stored_identity(unchanged.settings.backup_dir.parent)
-    assert pyrage.passphrase.decrypt(ciphertext, PASSWORD).startswith(b"AGE-SECRET-KEY-1")
-    assert unchanged.login().status_code == 200
-    assert hidden.recipient == first
-    assert stored_identity(unchanged.settings.backup_dir.parent) == ciphertext
-
-
-## the master password of a change from OLD whose re-encryption was cut off, before PASSWORD
-BETWEEN = "the password of the cut off change"
-
-
 def store_identity(data_dir: Path, identity: pyrage.x25519.Identity, password: str) -> None:
+    """The identity as an earlier version stored it: one line, encrypted with the password."""
     db = Database(data_dir / DB_FILE)
     try:
-        sealed = pyrage.passphrase.encrypt(str(identity).encode(), password)
+        sealed = passphrase.encrypt(str(identity).encode(), password)
         db.set_setting(HIDDEN_IDENTITY, base64.b64encode(sealed).decode())
     finally:
         db.close()
 
 
-def login_with(env: AppEnv, monkeypatch: pytest.MonkeyPatch, password: str):
-    monkeypatch.setattr(fake_bw, "PASSWORD", password)
-    response = env.client.post("/api/session", json={"password": password})
-    assert response.status_code == 200
-    return response
+def test_the_first_unlock_creates_the_identity_and_the_next_one_reads_it(tmp_path: Path):
+    with vault_env(tmp_path, tool_note()) as env:
+        assert env.login().status_code == 200
+        hidden = env.session.hidden
+        assert hidden is not None
+        first = hidden.recipient
+        assert first is not None
+        ciphertext = stored_identity(tmp_path)
+        assert passphrase.decrypt(ciphertext, PASSWORD).startswith(b"AGE-SECRET-KEY-1")
+        assert env.login().status_code == 200
+        assert hidden.recipient == first
+        assert stored_identity(tmp_path) == ciphertext
 
 
+def test_a_changed_password_keeps_the_identity_for_an_earlier_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    identity = pyrage.x25519.Identity.generate()
+    store_identity(tmp_path, identity, OLD)
+    queued = pyrage.encrypt(b"hidden", [identity.to_public()], armored=True).decode()
+    with vault_env(tmp_path, tool_note(), backups_under=OLD) as env:
+        assert login_with(env, monkeypatch, PASSWORD).json() == ASKED
+        hidden = env.session.hidden
+        assert hidden is not None
+        assert hidden.recipient != str(identity.to_public())
+        with pytest.raises(HiddenValueError, match="earlier master password"):
+            hidden.decrypt(queued)
+        answer = env.client.post(
+            "/api/backups/earlier-password", json={"password": OLD}, headers=HEADERS
+        )
+        assert answer.json() == {"reencrypted": 2, "left": 0}
+        assert hidden.decrypt(queued) == "hidden"
+        logout(env)
+        login_with(env, monkeypatch, PASSWORD)
+        assert hidden.decrypt(queued) == "hidden"
+
+
+## a re-encryption is cut off after this many files, like a full disk
 def cut_after(monkeypatch: pytest.MonkeyPatch, files: int) -> None:
-    """The next re-encryption stops after this many files, like a full disk."""
     write = crypto.write_encrypted
     written = 0
 
@@ -801,81 +999,6 @@ def cut_after(monkeypatch: pytest.MonkeyPatch, files: int) -> None:
         return write(directory, name, plaintext, password)
 
     monkeypatch.setattr(crypto, "write_encrypted", write_one)
-
-
-@pytest.mark.real_scrypt
-def test_a_cut_off_change_and_the_next_one_leave_every_backup_readable(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """OLD to BETWEEN cut off halfway, then PASSWORD: the next login brings everything along."""
-    identity = pyrage.x25519.Identity.generate()
-    store_identity(tmp_path, identity, OLD)
-    for env in make_env(tmp_path, OLD):
-        with monkeypatch.context() as cut:
-            cut_after(cut, 1)
-            assert "backupReencryption" not in login_with(env, cut, BETWEEN).json()
-        assert backup_passwords(env.bw.items[0]) == [BETWEEN, OLD]
-        assert opens_with(env, NAMES[0], BETWEEN)
-        assert opens_with(env, NAMES[1], OLD)
-        assert env.client.delete("/api/session").status_code == 204
-
-        response = login_with(env, monkeypatch, PASSWORD)
-        assert response.json()["backupReencryption"] == {"done": 2, "failed": []}
-        assert all(opens_with(env, name, PASSWORD) for name in NAMES)
-        assert backup_passwords(env.bw.items[0]) == [PASSWORD]
-        assert [f["name"] for f in env.bw.items[0]["fields"]] == ["note", "backup-password"]
-        assert backup_passwords(env.session.cache.items[0]) == [PASSWORD]
-        hidden = env.session.hidden
-        assert hidden is not None
-        assert hidden.recipient == str(identity.to_public())
-        sealed = stored_identity(tmp_path)
-        assert pyrage.passphrase.decrypt(sealed, PASSWORD) == str(identity).encode()
-
-
-@pytest.mark.real_scrypt
-def test_a_run_cut_off_again_keeps_every_password_still_needed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    newest = "20261101T120000Z.zip.age"
-    names = [*NAMES, newest]
-    for env in make_env(tmp_path, OLD):
-        (env.settings.backup_dir / newest).write_bytes(ciphertext(newest))
-        with monkeypatch.context() as cut:
-            cut_after(cut, 1)
-            login_with(env, cut, BETWEEN)
-        assert env.client.delete("/api/session").status_code == 204
-        with monkeypatch.context() as cut:
-            cut_after(cut, 0)
-            login_with(env, cut, PASSWORD)
-        assert backup_passwords(env.bw.items[0]) == [PASSWORD, BETWEEN, OLD]
-        assert opens_with(env, names[0], BETWEEN)
-        assert all(opens_with(env, name, OLD) for name in names[1:])
-        assert env.client.delete("/api/session").status_code == 204
-
-        response = login_with(env, monkeypatch, PASSWORD)
-        assert response.json()["backupReencryption"] == {"done": 3, "failed": []}
-        assert all(opens_with(env, name, PASSWORD) for name in names)
-        assert backup_passwords(env.bw.items[0]) == [PASSWORD]
-
-
-@pytest.mark.real_scrypt
-def test_the_identity_opens_with_any_listed_password(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """An identity still under the oldest listed password is found and stored anew."""
-    identity = pyrage.x25519.Identity.generate()
-    store_identity(tmp_path, identity, OLD)
-    for env in make_env(tmp_path, BETWEEN):
-        note = env.bw.items[0]
-        note["fields"].append(
-            {"name": "older-backup-passwords", "value": json.dumps([OLD]), "type": 1}
-        )
-        login_with(env, monkeypatch, PASSWORD)
-        hidden = env.session.hidden
-        assert hidden is not None
-        assert hidden.recipient == str(identity.to_public())
-        assert pyrage.passphrase.decrypt(stored_identity(tmp_path), PASSWORD)
-        assert backup_passwords(env.bw.items[0]) == [PASSWORD]
 
 
 def bounded(work: Callable[[], Awaitable[Any]]) -> Callable[[], Awaitable[Any]]:
@@ -1127,11 +1250,11 @@ def test_a_login_whose_vault_locks_again_during_the_cache_load_fails(
     assert env.client.get("/api/session").json()["state"] == "locked"
 
 
-def unlisted_archived(password: str) -> tuple[FakeBwServe, dict]:
+def unlisted_archived(*plain: str) -> tuple[FakeBwServe, dict]:
     """A vault of an account without premium whose tool note is archived: bw lists it in no
     listing but answers it by id."""
     template = {"name": "Computer", "type": 2, "coordinates": []}
-    note = tool_note(password)
+    note = tool_note(*plain)
     note["notes"] = json.dumps({"version": 1, "templates": [template]})
     note["archivedDate"] = "2026-10-26T15:00:00.000Z"
     bw = FakeBwServe([copy.deepcopy(LOGIN)])
@@ -1156,11 +1279,10 @@ def export_of(
     return keys
 
 
-@pytest.mark.real_scrypt
 def test_a_login_without_premium_finds_the_archived_note_by_its_remembered_id(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    bw, template = unlisted_archived(PASSWORD)
+    bw, template = unlisted_archived()
     keys = export_of(monkeypatch)
     with AppEnv(tmp_path, bw=bw, fake_backups=False) as env:
         env.db.set_setting(TOOL_NOTE_ID, "tool")
@@ -1176,18 +1298,17 @@ def test_a_login_without_premium_finds_the_archived_note_by_its_remembered_id(
         assert [item["id"] for item in env.session.cache.archived] == ["tool"]
 
 
-@pytest.mark.real_scrypt
 def test_a_login_without_premium_finds_the_archived_note_through_the_export(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """bwtidy knows no id yet, so the personal export names the note. A changed master
-    password then re-encrypts the backups with the backup password the note holds. Its write
+    password then re-encrypts the backups with the plain password the note holds. Its write
     takes the note out of the archive, as bw does without premium, and the cache holds it
     among the active items then."""
     bw, template = unlisted_archived(OLD)
     keys = export_of(monkeypatch, LOGIN, bw.archived[0])
     backups = tmp_path / "backups"
-    write_backups(backups)
+    write_backups(backups, OLD)
     with AppEnv(tmp_path, bw=bw, fake_backups=False, backup_dir=backups) as env:
         response = env.login()
         assert response.status_code == 200
@@ -1196,11 +1317,11 @@ def test_a_login_without_premium_finds_the_archived_note_through_the_export(
         for name in NAMES:
             assert opens_with(env, name, PASSWORD)
         assert bw.calls("POST", "/object/item") == 0
-        assert [item_id for item_id, _ in bw.put] == ["tool", "tool"]
+        assert [item_id for item_id, _ in bw.put] == ["tool"]
         assert bw.archived == []
         [note] = [i for i in bw.items if i["id"] == "tool"]
         assert "archivedDate" not in note
-        assert backup_passwords(note) == [PASSWORD]
+        assert plain_fields(note) == []
         templates = env.client.get("/api/templates").json()
         assert templates["toolNoteId"] == "tool"
         assert templates["templates"] == [template]
@@ -1208,16 +1329,15 @@ def test_a_login_without_premium_finds_the_archived_note_through_the_export(
         assert env.db.get_setting(TOOL_NOTE_ID) == "tool"
         assert env.session.cache.archived == []
         [cached] = [i for i in env.session.cache.items if i["id"] == "tool"]
-        assert backup_passwords(cached) == [PASSWORD]
+        assert plain_fields(cached) == []
 
 
-@pytest.mark.real_scrypt
 def test_a_login_without_premium_stops_when_bw_serve_fails_to_answer_the_note(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """Only bw serve's Not found means the remembered note is gone. A 500 stops the login
     before it exports or writes anything."""
-    bw, _ = unlisted_archived(PASSWORD)
+    bw, _ = unlisted_archived()
     bw.fail_at.add(("GET", "/object/item/tool"))
     bw.fail_status = 500
     keys = export_of(monkeypatch, LOGIN, bw.archived[0])
@@ -1235,11 +1355,10 @@ def test_a_login_without_premium_stops_when_bw_serve_fails_to_answer_the_note(
         assert env.db.get_setting(TOOL_NOTE_ID) == "tool"
 
 
-@pytest.mark.real_scrypt
 def test_a_login_without_premium_stops_when_the_export_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    bw, _ = unlisted_archived(PASSWORD)
+    bw, _ = unlisted_archived()
     export_of(monkeypatch, error=BackupError("personal export", "bw exited with 1: refused"))
     with AppEnv(tmp_path, bw=bw, fake_backups=False) as env:
         response = env.login()

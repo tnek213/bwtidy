@@ -2,6 +2,7 @@
 
 import base64
 import json
+import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -11,11 +12,16 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from bwtidy.backups.keeper import BackupKeeper
+from bwtidy.protocol import LOGIN_HEADER, REQUEST_HEADER
 from bwtidy.session import SessionManager
 from bwtidy.vault.cache import list_items_settled, list_until
 from bwtidy.vault.tool_note import TOOL_NOTE_NAME
 from bwtidy.writes.path import WritePath
-from support.cli import PASSWORD, BwCli, set_premium
+from support.cli import EMAIL, PASSWORD, SERVER, BwCli, set_premium
+from tests.support.master_password import change_master_password
+
+## how long a bw login through the console routes may take
+CLI_LOGIN_TIMEOUT = 120.0
 
 
 class App:
@@ -50,6 +56,40 @@ class App:
         """Beat as the browser does every 30 s: a test that runs longer than the heartbeat
         timeout (120 s, a slow run on a loaded host) without a beat sees the session end."""
         assert self.client.post("/api/session/heartbeat").status_code == 204
+
+
+def cli_login(app: App, password: str) -> Any:
+    """Log the CLI in through the console routes and finish with the unlock, as the web UI
+    does. The finish's answer."""
+    started = app.client.post(
+        "/api/bw-login", json={"server": SERVER, "email": EMAIL, "password": password}
+    )
+    assert started.status_code == 200, started.text
+    headers = {LOGIN_HEADER: started.json()["loginId"]}
+    after = 0
+    deadline = time.monotonic() + CLI_LOGIN_TIMEOUT
+    while True:
+        response = app.client.get(f"/api/bw-login/output?after={after}", headers=headers)
+        assert response.status_code == 200, response.text
+        out = response.json()
+        after = out["next"]
+        if not out["running"]:
+            break
+        assert time.monotonic() < deadline, "bw login hangs"
+        time.sleep(0.5)
+    assert out["exitCode"] == 0, "bw login failed"
+    return app.client.post("/api/bw-login/finish", headers=headers)
+
+
+def change_password(app: App, old: str, new: str) -> Any:
+    """Change the dev account's master password from old to new and log in with new, as a user
+    does: log the CLI out through the app (its login holds the old keys), change the password
+    in Vaultwarden, log the CLI in again. The answer of the login's unlock."""
+    assert app.login(old).status_code == 200
+    app.settle()
+    assert app.client.post("/api/bw-logout", headers={REQUEST_HEADER: "1"}).status_code == 204
+    change_master_password(EMAIL, old, new)
+    return cli_login(app, new)
 
 
 def tool_notes(bw_cli: BwCli, session: str) -> list[dict[str, Any]]:

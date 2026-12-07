@@ -88,7 +88,9 @@ def orgs_by_name(backup: Backup) -> dict[str, dict]:
 
 
 def test_the_backup_is_listed_and_named_by_utc_time(app: App, created: dict, backup: Backup):
-    assert set(created) == {"name", "size", "time"}
+    assert set(created) == {"name", "size", "time", "old"}
+    ## a backup taken now is under the session's master password
+    assert created["old"] is False
     assert created["name"].endswith(".zip.age")
     assert created["size"] == backup.path.stat().st_size > 1000
     listed = app.client.get("/api/backups").json()

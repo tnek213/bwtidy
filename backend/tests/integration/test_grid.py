@@ -84,7 +84,6 @@ def test_grid_has_the_fixture_field_columns(grid: Grid):
         "fields.LUKS/dm-crypt and Bitlocker",
         "fields.WPA key",
         "fields.WPA key#2",
-        "fields.backup-password",
     ):
         assert column in ids
     assert "fields.Encryption passphrase" not in ids

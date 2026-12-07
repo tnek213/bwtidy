@@ -73,9 +73,7 @@ def test_tool_note_ops_are_rejected(env: AppEnv):
     with pytest.raises(InvalidOperation, match="bwtidy note"):
         enqueue_dict(env, env.op("trashItem", note_id), "trash the note")
     with pytest.raises(InvalidOperation, match="bwtidy note"):
-        enqueue_dict(
-            env, rename(env, "backup-password", "pw", note_id, "login-1"), "rename everywhere"
-        )
+        enqueue_dict(env, rename(env, "pin", "pw", note_id, "login-1"), "rename everywhere")
     assert listing(env) == []
 
 
@@ -597,7 +595,7 @@ def test_a_create_item_whose_ciphertext_cannot_be_decrypted_fails_and_writes_not
 ):
     caplog.set_level("DEBUG")
     [entry_id] = enqueue_ui(env, LOGIN_WITH_SECRET).json()["ids"]
-    env.queue.hidden._identity = pyrage.x25519.Identity.generate()
+    env.queue.hidden._identities = [pyrage.x25519.Identity.generate()]
     created = len(env.bw.created)
     outcome = commit_now(env).json()
     assert outcome["failed"] == [entry_id]

@@ -113,9 +113,16 @@ does not change.
 bwtidy keeps the newest 40 backups that are at most 90 days old. It always
 keeps the newest 5 whatever their age.
 [Configuration](../reference/configuration.md#set-in-env) shows how to change
-these numbers. After you change your master password, the next login
-re-encrypts every backup with the new one. A backup that opens with none of
-your earlier passwords stays as it is and bwtidy names it after the login.
+these numbers.
+
+After you change your master password the backups made before stay
+encrypted with the earlier one. bwtidy re-encrypts them once you type an
+earlier master password (see
+[The backups after a master password change](login.md#the-backups-after-a-master-password-change)).
+To know which backups are old without opening each one, the account's
+SQLite file keeps a random id for each master password you logged in with
+and the id of each backup file. These ids say nothing about the password
+itself, so nobody can test a guess against them.
 
 ## For developers
 

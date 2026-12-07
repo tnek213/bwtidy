@@ -231,9 +231,21 @@ Organization when you belong to one.
   app. Rename it back gives it that name again. Keep this name keeps NAME and
   the warning goes away (see
   [The bwtidy note](../explanation/tool-note.md#renaming-the-note)).
-- Backups not re-encrypted shows after a login with a new master password. The
-  backups it names could not be opened with any password bwtidy knows. They
-  are left as they were.
+- Your master password changed shows after a login with a changed master
+  password while backups made before the change exist. Type the previous
+  master password in its field and click Re-encrypt to re-encrypt the old
+  backups it opens with the current one. The banner then says how many it
+  re-encrypted and how many old backups are left. Later hides it until the
+  next login. Continue without it stops the banner until your master
+  password changes again. The backups stay and their yellow Restore still
+  takes an earlier password. You can also restore them by hand with that
+  password (see
+  [The backups after a master password change](../explanation/login.md#the-backups-after-a-master-password-change)).
+- Backups need an earlier master password shows after the first login of
+  this version when the master password that an earlier version kept in the
+  bwtidy note did not open some backups. It names the files and keeps them.
+  Type an earlier master password at their yellow Restore in the Change log
+  or use it to restore them by hand (see [Restore a vault from a backup](../restore.md)).
 
 ## Types
 
@@ -417,6 +429,15 @@ its backup. That backup is the vault as it was right before the write.
   like any other with a backup first and a row of its own. That row says From
   backup NAME and links to the change it undid while that change is on the
   page.
+- A yellow Restore marks a change whose backup is old: it does not open with
+  your current master password. Its tooltip says it needs an earlier master
+  password. Clicking it asks for one and re-encrypts every old backup that
+  password opens, the most recent first. It then says how many it
+  re-encrypted and how many old ones are left. When the change's backup
+  opens now the restore dialog follows as usual. Otherwise the backup needs
+  an even earlier master password and its Restore stays yellow. You can
+  close the dialog and come back later or restore by hand with the earlier
+  password (see [Restore a vault from a backup](../restore.md)).
 - A change whose backup is gone (deleted or past the retention) shows the
   backup's name struck through and has no Restore. A screen reader reads the
   name with "(deleted)" after it.

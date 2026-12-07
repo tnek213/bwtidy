@@ -30,7 +30,7 @@ const columns: GridColumn[] = [
   gridColumn('fields.sudo', { secret: true }),
   gridColumn('fields.pin', { secret: true }),
   gridColumn('fields.common'),
-  gridColumn('fields.backup-password', { secret: true }),
+  gridColumn('fields.tool-note-only', { secret: true }),
 ]
 
 function row(id: string, cells: GridRow['cells'], extra: Partial<GridRow> = {}): GridRow {
@@ -65,7 +65,7 @@ const rows: GridRow[] = [
   ),
   // An empty login.username is no cell either, and a built-in slot counts only with a value.
   row('c', { name: 'Card', type: 'card', 'card.brand': 'Visa', 'fields.common': 'z' }),
-  row('note', { name: 'bwtidy', type: 'note', 'fields.backup-password': { masked: true }, 'fields.vlan': '1' }, { toolNote: true }),
+  row('note', { name: 'bwtidy', type: 'note', 'fields.tool-note-only': { masked: true }, 'fields.vlan': '1' }, { toolNote: true }),
 ]
 
 test('N 0 turns Rare fields off', () => {
@@ -89,7 +89,7 @@ test('a column goes in when at most N items use it', () => {
 
 test('the item columns, the info columns and a column only the tool note has never go in', () => {
   const rare = rareColumns(columns, rows, 99)
-  for (const id of ['name', 'notes', 'type', 'folder', 'organization', 'collections', 'favorite', 'reprompt', 'attachments', 'passkeys', 'revisionDate', 'fields.backup-password']) {
+  for (const id of ['name', 'notes', 'type', 'folder', 'organization', 'collections', 'favorite', 'reprompt', 'attachments', 'passkeys', 'revisionDate', 'fields.tool-note-only']) {
     expect(rare.has(id), id).toBe(false)
   }
 })

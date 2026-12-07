@@ -67,6 +67,20 @@ def generated_password(serial: int, length: int) -> str:
     return (head + "x7" * length)[:length]
 
 
+def history_after(old: dict[str, Any], new: dict[str, Any]) -> list[dict[str, Any]]:
+    """The passwordHistory bw serve stores for a PUT from old to new, as the CLI's
+    updateModelfromExistingCipher makes it: the stored history whatever the body sends, with an
+    entry in front for each hidden field of old that new lacks by name or holds with another
+    value, the newest 5 kept."""
+    kept = {(f.get("name"), f.get("value")) for f in new.get("fields") or [] if f.get("type") == 1}
+    added = [
+        {"lastUsedDate": "2026-12-07T10:00:00.000Z", "password": f"{f['name']}: {f['value']}"}
+        for f in old.get("fields") or []
+        if f.get("type") == 1 and (f.get("name"), f.get("value")) not in kept
+    ]
+    return [*added, *(old.get("passwordHistory") or [])][:5]
+
+
 class FakeBwServe:
     def __init__(self, items: list[dict[str, Any]] | None = None) -> None:
         self.unlocked = False
@@ -126,6 +140,10 @@ class FakeBwServe:
         self._empty_lists_left = 0
         ## every write hands out a new revisionDate, like a real server
         self._revisions = 0
+        ## like the real bw serve, a PUT keeps the stored passwordHistory whatever the body sends
+        ## and adds "NAME: VALUE" of each hidden field it removes or changes in front of it (at
+        ## most 5 entries)
+        self.hidden_history = False
         ## the passwords GET /generate handed out, and the query of each call
         self.generated: list[str] = []
         self.generate_queries: list[dict[str, str]] = []
@@ -381,6 +399,8 @@ class FakeBwServe:
                         if item.get("deletedDate"):
                             return fail("You may not edit a deleted item.")
                         updated = {**item, **changes, "revisionDate": self._next_revision()}
+                        if self.hidden_history:
+                            updated["passwordHistory"] = history_after(item, updated)
                         if item.get("archivedDate") and not self.premium:
                             updated.pop("archivedDate", None)
                             del listed[index]

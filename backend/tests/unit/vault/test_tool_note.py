@@ -13,13 +13,17 @@ from bwtidy.vault.tool_note import (
     PersonalExport,
     ToolNoteError,
     ToolNoteId,
-    backup_fields_hidden,
+    backup_passwords,
+    clear_plain_history,
     ensure_tool_note,
     find_tool_note,
+    has_plain_history,
+    has_plain_passwords,
+    needs_history_clear,
+    remove_plain_passwords,
     reprompt_on,
-    set_backup_passwords,
     turn_on_reprompt,
-    with_backup_passwords,
+    without_plain_passwords,
 )
 from tests.support.cli_state import write_cli_state
 from tests.support.fake_bw import PASSWORD, FakeBwServe
@@ -38,7 +42,7 @@ def bootstrap(
         await client.unlock(PASSWORD)
         cache = VaultCache(client, on_load=nothing)
         await cache.load()
-        note = await ensure_tool_note(client, cache, remembered or ToolNoteId(), PASSWORD, export)
+        note = await ensure_tool_note(client, cache, remembered or ToolNoteId(), export)
         return note, cache
 
     return asyncio.run(go())
@@ -54,7 +58,7 @@ def test_creates_the_note_when_missing():
     assert posted["organizationId"] is None
     assert posted["secureNote"] == {"type": 0}
     assert json.loads(posted["notes"]) == {"version": 1, "templates": []}
-    assert posted["fields"] == [{"name": "backup-password", "value": PASSWORD, "type": 1}]
+    assert posted["fields"] == []
     assert posted["reprompt"] == 1
     assert reprompt_on(note)
     assert note == bw.created[0]
@@ -255,7 +259,7 @@ def test_ensure_makes_no_second_note_after_a_rename(tmp_path: Path):
         ## a fresh cache on the same database, as after a restart of bwtidy
         cache = VaultCache(client, on_load=nothing)
         await cache.load()
-        return await ensure_tool_note(client, cache, ToolNoteId(db), PASSWORD, no_export), cache
+        return await ensure_tool_note(client, cache, ToolNoteId(db), no_export), cache
 
     first, _ = asyncio.run(login())
     assert db.get_setting(TOOL_NOTE_ID) == first["id"]
@@ -272,7 +276,7 @@ def unlock_with(bw: FakeBwServe, db: Database | None = None) -> tuple[dict, Vaul
         await client.unlock(PASSWORD)
         cache = VaultCache(client, on_load=nothing)
         await cache.load()
-        return await ensure_tool_note(client, cache, ToolNoteId(db), PASSWORD, no_export), cache
+        return await ensure_tool_note(client, cache, ToolNoteId(db), no_export), cache
 
     return asyncio.run(go())
 
@@ -285,73 +289,245 @@ def test_a_note_named_bwtidy_is_not_written():
     assert bw.created == []
 
 
-def test_the_backup_password_fields_are_written_hidden_whatever_type_they_had():
-    other = [
-        {"name": "note", "value": "keep me", "type": 0},
-        {"name": "pin", "value": "1234", "type": 1},
-        {"name": "flag", "value": "true", "type": 2},
-    ]
-    note = {
+PLAIN_ENTRY = {"lastUsedDate": "2026-02-01T00:00:00.000Z", "password": "backup-password: x"}
+OTHER_ENTRY = {"lastUsedDate": "2026-01-01T00:00:00.000Z", "password": "pin: 1234"}
+
+
+def earlier_note() -> dict:
+    """A tool note as an earlier version wrote it, with fields and history of the user's own."""
+    return {
         "id": "tool",
+        "type": 2,
+        "name": "bwtidy",
+        "organizationId": None,
+        "notes": json.dumps({"version": 1, "templates": [{"name": "Computer"}]}),
+        "reprompt": 1,
         "fields": [
-            other[0],
-            {"name": "backup-password", "value": "old", "type": 0, "linkedId": None},
-            other[1],
-            {"name": "older-backup-passwords", "value": json.dumps(["older"]), "type": 0},
-            other[2],
+            {"name": "note", "value": "keep me", "type": 0},
+            {"name": "backup-password", "value": "new", "type": 1, "linkedId": None},
+            {"name": "pin", "value": "1234", "type": 1},
+            {"name": "older-backup-passwords", "value": json.dumps(["old", "new"]), "type": 1},
+            {"name": "flag", "value": "true", "type": 2},
+        ],
+        "passwordHistory": [
+            PLAIN_ENTRY,
+            OTHER_ENTRY,
+            {"lastUsedDate": "2026-01-02T00:00:00.000Z", "password": "older-backup-passwords: []"},
         ],
     }
-    written = with_backup_passwords(note, ["new", "old", "older"])
-    assert written["fields"] == [
-        other[0],
-        {"name": "backup-password", "value": "new", "type": 1, "linkedId": None},
-        other[1],
-        other[2],
-        {"name": "older-backup-passwords", "value": json.dumps(["old", "older"]), "type": 1},
-    ]
-    ## the note handed in stays as it was
-    assert note["fields"][1]["type"] == 0
 
 
-def test_backup_fields_hidden_reads_the_type_of_the_reserved_fields():
-    def fields(newest: int, older: int) -> dict:
-        return {
-            "fields": [
-                {"name": "note", "value": "keep me", "type": 0},
-                {"name": "backup-password", "value": "new", "type": newest},
-                {"name": "older-backup-passwords", "value": json.dumps(["old"]), "type": older},
-            ]
-        }
-
-    assert backup_fields_hidden(fields(1, 1))
-    assert not backup_fields_hidden(fields(0, 1))
-    assert not backup_fields_hidden(fields(1, 0))
-    assert backup_fields_hidden({"fields": []})
-    assert backup_fields_hidden({})
+def test_the_plain_passwords_of_an_earlier_version_read_newest_first():
+    note = earlier_note()
+    assert backup_passwords(note) == ["new", "old"]
+    assert has_plain_passwords(note)
+    assert has_plain_history(note)
+    assert backup_passwords({"fields": []}) == []
+    assert not has_plain_passwords({"fields": [OTHER_ENTRY]})
+    assert not has_plain_history({"passwordHistory": [OTHER_ENTRY]})
+    assert not has_plain_history({"passwordHistory": None})
 
 
-def test_backup_fields_hidden_skips_a_second_backup_password_field():
-    note = {
-        "fields": [
-            {"name": "backup-password", "value": "new", "type": 1},
-            {"name": "backup-password", "value": "the user's own", "type": 0},
-        ]
+def test_without_plain_passwords_keeps_every_other_field_entry_and_key():
+    note = earlier_note()
+    written = without_plain_passwords(note)
+    assert written == {
+        **note,
+        "fields": [note["fields"][0], note["fields"][2], note["fields"][4]],
+        "passwordHistory": [OTHER_ENTRY],
     }
-    assert backup_fields_hidden(note)
-    ## a write of the list leaves that field as it is, so it must not ask for one
-    assert backup_fields_hidden(with_backup_passwords(note, ["new"]))
+    ## the note handed in stays as it was
+    assert note == earlier_note()
+
+
+def remove_from(bw: FakeBwServe) -> tuple[dict, VaultCache]:
+    async def go() -> tuple[dict, VaultCache]:
+        client = BwClient(bw.http())
+        await client.unlock(PASSWORD)
+        cache = VaultCache(client, on_load=nothing)
+        await cache.load()
+        note = await remove_plain_passwords(client, cache, "tool", backup_passwords(earlier_note()))
+        return note, cache
+
+    return asyncio.run(go())
+
+
+def test_removing_the_plain_passwords_leaves_bw_serve_its_history():
+    """The PUT asks for the history without the plain entries. bw serve keeps the stored one
+    and adds the values of the hidden fields the PUT removed."""
+    bw = FakeBwServe([earlier_note()])
+    bw.hidden_history = True
+    note, cache = remove_from(bw)
+    [(_, body)] = bw.put
+    expected = without_plain_passwords(earlier_note())
+    assert {**body, "revisionDate": None} == {**expected, "revisionDate": None}
+    stored = bw.items[0]
+    assert stored["fields"] == expected["fields"]
+    assert [e["password"].split(":")[0] for e in stored["passwordHistory"]] == [
+        "backup-password",
+        "older-backup-passwords",
+        "backup-password",
+        "pin",
+        "older-backup-passwords",
+    ]
+    assert note == stored
+    assert cache.items[0] == stored
+
+
+def test_removing_the_plain_passwords_puts_once():
+    bw = FakeBwServe([earlier_note()])
+    remove_from(bw)
+    [(_, body)] = bw.put
+    assert body["fields"] == without_plain_passwords(earlier_note())["fields"]
+    assert body["passwordHistory"] == [OTHER_ENTRY]
+
+
+CLEAR_FIELD = "bwtidy-history-clear"
+
+
+def clear_in(bw: FakeBwServe, remove_first: bool = False) -> tuple[bool, VaultCache]:
+    async def go() -> tuple[bool, VaultCache]:
+        client = BwClient(bw.http())
+        await client.unlock(PASSWORD)
+        cache = VaultCache(client, on_load=nothing)
+        await cache.load()
+        if remove_first:
+            await remove_plain_passwords(client, cache, "tool", backup_passwords(earlier_note()))
+        cleared = await clear_plain_history(client, cache, "tool")
+        return cleared, cache
+
+    return asyncio.run(go())
+
+
+def test_the_migration_pushes_the_plain_entries_out_of_the_history(
+    caplog: pytest.LogCaptureFixture,
+):
+    """A throwaway hidden field changes until bw serve has pushed every plain entry out, then
+    goes again. Every other field and key stays as bw serve answered it."""
+    caplog.set_level("DEBUG")
+    bw = FakeBwServe([earlier_note()])
+    bw.hidden_history = True
+    cleared, cache = clear_in(bw, remove_first=True)
+    assert cleared
+    stored = bw.items[0]
+    expected = without_plain_passwords(earlier_note())
+    assert stored["fields"] == expected["fields"]
+    assert not has_plain_history(stored)
+    assert not needs_history_clear(stored)
+    assert all(e["password"].startswith(f"{CLEAR_FIELD}: ") for e in stored["passwordHistory"])
+    assert {k: v for k, v in stored.items() if k not in ("passwordHistory", "revisionDate")} == {
+        k: v for k, v in expected.items() if k not in ("passwordHistory", "revisionDate")
+    }
+    assert cache.items[0] == stored
+    ## the removal, one PUT that adds the field, 5 that change it and one that removes it
+    assert len(bw.put) == 8
+    values = [f["value"] for _, body in bw.put for f in body["fields"] if f["name"] == CLEAR_FIELD]
+    assert len(values) == 6
+    assert len(set(values)) == 6
+    for value in values:
+        assert value not in caplog.text
+    assert "new" not in caplog.text.split()
+
+
+def test_a_clear_history_writes_nothing():
+    bw = FakeBwServe([without_plain_passwords(earlier_note())])
+    bw.hidden_history = True
+    cleared, _ = clear_in(bw)
+    assert cleared
+    assert bw.put == []
+
+
+def test_a_cut_off_push_out_finishes_from_what_bw_serve_holds():
+    """A run cut off midway left the throwaway field, and maybe plain entries. The next run
+    goes on from there and removes the field at the end."""
+    note = without_plain_passwords(earlier_note())
+    note["fields"].append({"name": CLEAR_FIELD, "value": "v1", "type": 1, "linkedId": None})
+    note["passwordHistory"] = [
+        {"lastUsedDate": "2026-12-07T10:00:00.000Z", "password": f"{CLEAR_FIELD}: v0"},
+        PLAIN_ENTRY,
+    ]
+    assert needs_history_clear(note)
+    bw = FakeBwServe([note])
+    bw.hidden_history = True
+    cleared, _ = clear_in(bw)
+    assert cleared
+    stored = bw.items[0]
+    assert not needs_history_clear(stored)
+    assert stored["fields"] == without_plain_passwords(earlier_note())["fields"]
+    ## 4 changes push the plain entry out of the 5, then one PUT removes the field
+    assert len(bw.put) == 5
+
+
+def test_a_left_throwaway_field_alone_is_removed_once():
+    note = without_plain_passwords(earlier_note())
+    note["fields"].append({"name": CLEAR_FIELD, "value": "v1", "type": 1, "linkedId": None})
+    bw = FakeBwServe([note])
+    bw.hidden_history = True
+    cleared, _ = clear_in(bw)
+    assert cleared
+    [(_, body)] = bw.put
+    assert CLEAR_FIELD not in [f["name"] for f in body["fields"]]
+
+
+def test_a_history_bw_serve_does_not_shorten_stops_after_a_bound():
+    """When bw serve kept the plain entries whatever changes, the push out stops and keeps
+    the field for the next login."""
+    bw = FakeBwServe([without_plain_passwords(earlier_note())])
+    bw.items[0]["passwordHistory"] = [PLAIN_ENTRY]
+    cleared, _ = clear_in(bw)
+    assert not cleared
+    assert len(bw.put) == 12
+    assert needs_history_clear(bw.items[0])
+
+
+@pytest.mark.parametrize("change", [{"organizationId": "org1"}, {"type": 1}])
+def test_the_push_out_refuses_a_note_that_is_no_personal_note(change: dict):
+    bw = FakeBwServe([{**without_plain_passwords(earlier_note()), **change}])
+    with pytest.raises(ToolNoteError, match="not a personal secure note any more"):
+        clear_in(bw)
+    assert bw.put == []
+
+
+@pytest.mark.parametrize("premium", [True, False])
+def test_the_push_out_on_the_archived_note(premium: bool):
+    """Each write is an edit like the others: without premium the first takes the note out of
+    the archive."""
+    bw = without_premium(
+        {**without_plain_passwords(earlier_note()), "passwordHistory": [PLAIN_ENTRY]}
+    )
+    bw.premium = premium
+    bw.hidden_history = True
+
+    async def go() -> VaultCache:
+        client = BwClient(bw.http())
+        await client.unlock(PASSWORD)
+        cache = VaultCache(client, on_load=nothing)
+        await cache.load()
+        if not premium:
+            cache.keep_unlisted(await client.get_item("tool"))
+        assert await clear_plain_history(client, cache, "tool")
+        return cache
+
+    cache = asyncio.run(go())
+    where = cache.archived if premium else cache.items
+    [note] = [i for i in where if i["id"] == "tool"]
+    assert not needs_history_clear(note)
+    assert bool(note.get("archivedDate")) is premium
+    assert [i["id"] for i in [*cache.items, *cache.archived]].count("tool") == 1
+    ## one PUT adds the field, 5 push the single plain entry out of the 5 kept, one removes it
+    assert len(bw.put) == 7
 
 
 def personal_note() -> dict:
     fields = [
         {"name": "note", "value": "keep me", "type": 0},
-        {"name": "backup-password", "value": "old", "type": 0},
+        {"name": "backup-password", "value": "old", "type": 1},
     ]
     return {"id": "tool", "type": 2, "name": "bwtidy", "organizationId": None, "fields": fields}
 
 
-def set_passwords_after(bw: FakeBwServe, change: dict) -> tuple[list[dict], VaultCache]:
-    """Load the cache, change the note in bw serve, then set the backup passwords."""
+def remove_after(bw: FakeBwServe, change: dict) -> tuple[list[dict], VaultCache]:
+    """Load the cache, change the note in bw serve, then remove the plain passwords."""
 
     async def go() -> tuple[list[dict], VaultCache]:
         client = BwClient(bw.http())
@@ -361,7 +537,7 @@ def set_passwords_after(bw: FakeBwServe, change: dict) -> tuple[list[dict], Vaul
         cached = [dict(item) for item in cache.items]
         bw.items[0].update(change)
         with pytest.raises(ToolNoteError) as raised:
-            await set_backup_passwords(client, cache, "tool", ["new", "old"])
+            await remove_plain_passwords(client, cache, "tool", ["old"])
         assert str(raised.value) == (
             "the bwtidy note is not a personal secure note any more, "
             "move it back to your personal vault"
@@ -432,42 +608,13 @@ def test_turn_on_reprompt_writes_only_the_reprompt():
     assert cache.items[0]["fields"] == note["fields"]
 
 
-def test_set_backup_passwords_refuses_a_note_moved_into_an_organization():
+@pytest.mark.parametrize("change", [{"organizationId": "org1"}, {"type": 1}])
+def test_removing_the_plain_passwords_refuses_a_note_that_is_no_personal_note(change: dict):
     bw = FakeBwServe([personal_note()])
-    cached, cache = set_passwords_after(bw, {"organizationId": "org1"})
+    cached, cache = remove_after(bw, change)
     assert bw.put == []
     assert bw.items[0]["fields"] == personal_note()["fields"]
     assert cache.items == cached
-
-
-def test_set_backup_passwords_refuses_a_note_that_is_a_login_now():
-    bw = FakeBwServe([personal_note()])
-    cached, cache = set_passwords_after(bw, {"type": 1})
-    assert bw.put == []
-    assert bw.items[0]["fields"] == personal_note()["fields"]
-    assert cache.items == cached
-
-
-def test_set_backup_passwords_writes_a_personal_note_with_the_fields_hidden():
-    bw = FakeBwServe([personal_note()])
-
-    async def go() -> VaultCache:
-        client = BwClient(bw.http())
-        await client.unlock(PASSWORD)
-        cache = VaultCache(client, on_load=nothing)
-        await cache.load()
-        await set_backup_passwords(client, cache, "tool", ["new", "old"])
-        return cache
-
-    cache = asyncio.run(go())
-    [(item_id, body)] = bw.put
-    assert item_id == "tool"
-    assert body["fields"] == [
-        {"name": "note", "value": "keep me", "type": 0},
-        {"name": "backup-password", "value": "new", "type": 1},
-        {"name": "older-backup-passwords", "value": json.dumps(["old"]), "type": 1},
-    ]
-    assert cache.items[0]["fields"] == body["fields"]
 
 
 ARCHIVED = "2026-10-26T15:00:00.000Z"
@@ -613,7 +760,7 @@ def test_an_unlisted_archived_note_stays_in_the_cache_across_loads():
         cache = VaultCache(client, on_load=nothing)
         await cache.load()
         remembered = ToolNoteId()
-        await ensure_tool_note(client, cache, remembered, PASSWORD, export)
+        await ensure_tool_note(client, cache, remembered, export)
         await cache.load()
         return cache, remembered
 
@@ -634,7 +781,7 @@ def test_a_load_drops_an_unlisted_note_once_it_is_listed_or_gone():
         await client.unlock(PASSWORD)
         cache = VaultCache(client, on_load=nothing)
         await cache.load()
-        await ensure_tool_note(client, cache, ToolNoteId(), PASSWORD, export)
+        await ensure_tool_note(client, cache, ToolNoteId(), export)
         bw.premium = True
         await cache.load()
         listed = set(cache.unlisted)
@@ -700,7 +847,7 @@ def test_an_empty_archived_answer_right_after_a_sync_is_asked_again(
         await cache.load()
         bw.empty_lists_after_sync = 2
         await client.sync()
-        note = await ensure_tool_note(client, cache, remembered, PASSWORD, no_export)
+        note = await ensure_tool_note(client, cache, remembered, no_export)
         return note, bw.calls("GET", "/list/object/items")
 
     note, lists = asyncio.run(go())
@@ -727,7 +874,7 @@ def test_an_account_with_premium_and_an_empty_archive_waits_out_the_retries_once
 
 
 @pytest.mark.parametrize("premium", [True, False])
-def test_set_backup_passwords_on_the_archived_note(premium: bool):
+def test_removing_the_plain_passwords_of_the_archived_note(premium: bool):
     """With premium the write leaves the note archived. Without premium bw takes it out of
     the archive, and the cache holds it among the active items then."""
     bw = without_premium(personal_note())
@@ -740,7 +887,7 @@ def test_set_backup_passwords_on_the_archived_note(premium: bool):
         await cache.load()
         if not premium:
             cache.keep_unlisted(await client.get_item("tool"))
-        await set_backup_passwords(client, cache, "tool", ["new"])
+        await remove_plain_passwords(client, cache, "tool", ["old"])
         return cache
 
     cache = asyncio.run(go())
@@ -756,7 +903,7 @@ def test_set_backup_passwords_on_the_archived_note(premium: bool):
 
 @pytest.mark.parametrize("premium", [True, False])
 def test_turn_on_reprompt_on_the_archived_note(premium: bool):
-    """Like a write of the backup passwords: without premium bw takes the note out of the
+    """Like the removal of the plain passwords: without premium bw takes the note out of the
     archive."""
     bw = without_premium({**personal_note(), "reprompt": 0})
     bw.premium = premium

@@ -120,17 +120,19 @@ account's email in lowercase. The mount is `/backups` in the container,
 which is the volume `bwtidy-backups` or the host directory that
 `BWTIDY_BACKUPS` names. A copy from a backup tool works the same.
 
-`age` asks for the passphrase at a terminal. It is the master password bwtidy
-last logged in with, since a login with a new master password re-encrypts
-every backup under its backups mount. A backup keeps an earlier one when it
-was copied elsewhere before the change or its re-encryption was cut off. So
-does a backup that bwtidy could not open at that login. The bwtidy note lists
-these passphrases in its hidden fields `backup-password` and
-`older-backup-passwords`. It is a secure note named `bwtidy` unless you
-renamed it. The note keeps an earlier password only until the re-encryption
-is done, so for an older copy you may need to remember it yourself. Every
-backup that opens holds the note too. The program `unpack.py` below prints
-these two fields.
+`age` asks for the passphrase at a terminal. It is the master password the
+backup was last encrypted with. That is the master password you had when
+bwtidy wrote the backup, or a later one when you typed an earlier master
+password in bwtidy to re-encrypt it. The Change log shows the Restore of a
+backup that needs an earlier master password in yellow. bwtidy keeps no copy
+of your master password, so you need to remember the one a backup needs.
+
+Earlier versions of bwtidy kept the master password in the hidden fields
+`backup-password` and `older-backup-passwords` of the bwtidy note. A backup
+made by such a version holds that note with those fields. It is a secure
+note named `bwtidy` unless you renamed it. Once a backup opens, the program
+`unpack.py` below prints these two fields when the backup has them. They may
+open older backups of the same time.
 
 These commands make the restore directory `$D` and decrypt the backup there.
 Replace the example backup path with yours. Keep the quotes around the
@@ -198,11 +200,11 @@ the new encrypted file there under the backup name recorded in change history.
 ### Unpack the backup
 
 The program `unpack.py` unpacks the backup and prints how many items it
-holds. It also prints the id and name of each organization. Then it prints
-the two fields of the bwtidy note with the note's name. It finds the note as
-a personal secure note with the field `backup-password`, so a renamed note
-shows too. Save it as `unpack.py` in the restore directory (`$D`) with any
-text editor.
+holds. It also prints the id and name of each organization. For a backup
+whose bwtidy note still has password fields from an earlier version it prints
+them with the note's name. It looks for either field in personal secure notes
+among the active and archived items. This also finds a renamed note. Save it
+as `unpack.py` in the restore directory (`$D`) with any text editor.
 
 ```python title="unpack.py"
 import json
@@ -226,13 +228,14 @@ for org in load("raw/organizations.json"):
     print("organization", org["id"], org["name"])
 
 wanted = ("backup-password", "older-backup-passwords")
-for item in load("raw/items.json"):
-    if item.get("type") != 2 or item.get("organizationId"):
-        continue
-    fields = [f for f in item.get("fields") or [] if f.get("name") in wanted]
-    if any(f["name"] == "backup-password" for f in fields):
-        print(item["name"])
-        print(json.dumps(fields, indent=2))
+for name in "raw/items.json", "raw/archived.json":
+    for item in load(name):
+        if item.get("type") != 2 or item.get("organizationId"):
+            continue
+        fields = [f for f in item.get("fields") or [] if f.get("name") in wanted]
+        if fields:
+            print(item["name"])
+            print(json.dumps(fields, indent=2))
 ```
 
 Linux, macOS, WSL (Bash):

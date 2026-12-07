@@ -363,6 +363,8 @@ REFUSED_ROUTES = [
     ("POST", "/api/session"),
     ("POST", "/api/bw-logout"),
     ("POST", "/api/account/delete"),
+    ("POST", "/api/backups/earlier-password"),
+    ("POST", "/api/backups/earlier-password/skip"),
 ]
 ## the same routes in the spellings that reach a worker's route all the same
 REFUSED_SPELLINGS = [
@@ -374,6 +376,9 @@ REFUSED_SPELLINGS = [
     ("POST", "/api/bw-login%2Ffinish"),
     ("POST", "/api/./session"),
     ("POST", "/api/session/"),
+    ("POST", "/api/backups/./earlier-password"),
+    ("POST", "/api/backups/earlier-password/"),
+    ("POST", "/api/backups/earlier-password/x/../skip"),
     ("POST", "/api/./bw-logout"),
     ("POST", "/api/account/./delete"),
     ("POST", "/gateway/./account"),
