@@ -93,6 +93,17 @@ def test_a_templates_save_keeps_the_other_sections(env: AppEnv):
     assert (entry["operationKind"], entry["itemIds"]) == ("setToolNoteSection", [env.tool_note_id])
 
 
+def test_a_section_save_keeps_the_master_password_reprompt(env: AppEnv):
+    assert env.item(env.tool_note_id)["reprompt"] == 1
+    response = env.client.put("/api/templates", json=changes(add_template(COMPUTER)))
+    assert response.status_code == 202, response.text
+    assert commit_now(env).json()["failed"] == []
+    [(item_id, body)] = [put for put in env.bw.put if put[0] == env.tool_note_id]
+    assert item_id == env.tool_note_id
+    assert body["reprompt"] == 1
+    assert env.item(env.tool_note_id)["reprompt"] == 1
+
+
 def add_computer(env: AppEnv) -> int:
     return env.queue.enqueue_section_changes("templates", [ADD_COMPUTER], "Save the templates")
 

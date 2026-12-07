@@ -31,20 +31,23 @@ can still open the old backups (see
 
 ## How bwtidy writes it
 
-An unlock creates the note when it finds none. An unlock also writes the
-password fields when your master password changed or a field is no longer
-hidden. These writes go straight to `bw serve` without the queue or a backup,
-because they run before the session starts.
+An unlock creates the note when it finds none. An unlock also turns the
+note's master password re-prompt on again when it is off (see
+[How it is protected](#how-it-is-protected)). It writes the password fields
+when your master password changed or a field is no longer hidden. These
+writes go straight to `bw serve` without the queue or a backup, because they
+run before the session starts.
 
 If you archive the note in another vault app, bwtidy still finds it at
-the next unlock. Your templates and other settings stay. With premium, saves
-and password updates leave the note archived.
+the next unlock. Your templates and other settings stay. With premium no
+write of bwtidy takes the note out of the archive.
 
 Without premium Bitwarden takes an archived item out of the archive whenever
 it is edited, and it cannot archive it again. So the next save of your
 templates or settings takes the note out of the archive, and so does a
-password update. The Types page says so while the note is archived. Nothing
-in the note is lost, and bwtidy goes on with the same note.
+password update or turning the re-prompt on again. The Types page says so
+while the note is archived. Nothing in the note is lost, and bwtidy goes on
+with the same note.
 
 Bitwarden lists no archived items for an account without premium. bwtidy then
 asks for the note by the id it remembers. If that does not find it, bwtidy
@@ -77,6 +80,14 @@ it.
 bwtidy writes the two password fields as hidden fields whatever type you gave
 them. If you turn one into a text field the next unlock makes it hidden
 again.
+
+bwtidy keeps the note's option Master password re-prompt on. If you turn it
+off the next unlock turns it on again. The web vault and the other vault apps
+then ask for your master password before they show the note. So someone at
+your unlocked vault app cannot reveal the master password in its hidden field
+with one click. The re-prompt does not protect the note everywhere. The
+Bitwarden CLI and `bw serve` read it without asking, and so do vault exports
+and bwtidy itself.
 
 Only a note in your personal vault counts as bwtidy's note. If you move it
 into an organization the next unlock no longer finds it and creates a new

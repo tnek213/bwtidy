@@ -20,6 +20,9 @@ BACKUP_PASSWORD_FIELD = "backup-password"
 OLDER_PASSWORDS_FIELD = "older-backup-passwords"
 SECURE_NOTE = 2
 HIDDEN_FIELD = 1
+## the item's "Master password re-prompt": the Bitwarden apps ask for the master password
+## before they show the item, bw serve does not
+REPROMPT_ON = 1
 NOT_PERSONAL = (
     "the bwtidy note is not a personal secure note any more, move it back to your personal vault"
 )
@@ -134,7 +137,7 @@ def new_tool_note(password: str) -> dict[str, Any]:
         "favorite": False,
         "fields": [{"name": BACKUP_PASSWORD_FIELD, "value": password, "type": HIDDEN_FIELD}],
         "secureNote": {"type": 0},
-        "reprompt": 0,
+        "reprompt": REPROMPT_ON,
     }
 
 
@@ -314,20 +317,51 @@ def with_backup_passwords(note: dict[str, Any], passwords: list[str]) -> dict[st
     return {**note, "fields": fields}
 
 
+def reprompt_on(note: dict[str, Any]) -> bool:
+    """Whether the note has the master password re-prompt on."""
+    return note.get("reprompt") == REPROMPT_ON
+
+
+async def _write_note(
+    client: BwClient,
+    cache: VaultCache,
+    note_id: str,
+    change: Callable[[dict[str, Any]], dict[str, Any]],
+) -> dict[str, Any]:
+    """GET the full note, PUT back change's copy of it and put bw serve's answer in the cache.
+
+    Raises ToolNoteError, and writes nothing, when the note is no personal secure note any more
+    (moved into an organization since the cache load, say).
+    """
+    full = await client.get_item(note_id)
+    if not _personal_note(full):
+        raise ToolNoteError(NOT_PERSONAL)
+    changed = change(full)
+    updated = await client.put_item(note_id, changed)
+    if not isinstance(updated, dict):
+        updated = changed
+    cache.replace_item(note_id, updated)
+    return updated
+
+
 async def set_backup_passwords(
     client: BwClient, cache: VaultCache, note_id: str, passwords: list[str]
 ) -> dict[str, Any]:
     """Write the list of backup passwords: GET the full note, change those fields, PUT it.
 
     The note in the cache is replaced by what bw serve answered. Raises ToolNoteError, and
-    writes nothing, when the note is no personal secure note any more (moved into an
-    organization since the cache load, say).
+    writes nothing, when the note is no personal secure note any more.
     """
-    full = await client.get_item(note_id)
-    if not _personal_note(full):
-        raise ToolNoteError(NOT_PERSONAL)
-    updated = await client.put_item(note_id, with_backup_passwords(full, passwords))
-    if not isinstance(updated, dict):
-        updated = with_backup_passwords(full, passwords)
-    cache.replace_item(note_id, updated)
-    return updated
+    return await _write_note(
+        client, cache, note_id, lambda full: with_backup_passwords(full, passwords)
+    )
+
+
+async def turn_on_reprompt(client: BwClient, cache: VaultCache, note_id: str) -> dict[str, Any]:
+    """Turn on the note's master password re-prompt: GET the full note, PUT it with reprompt
+    on and every other key as bw serve answered it.
+
+    The note in the cache is replaced by what bw serve answered. Raises ToolNoteError, and
+    writes nothing, when the note is no personal secure note any more.
+    """
+    return await _write_note(client, cache, note_id, lambda full: {**full, "reprompt": REPROMPT_ON})

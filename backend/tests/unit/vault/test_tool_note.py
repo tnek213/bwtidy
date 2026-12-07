@@ -16,7 +16,9 @@ from bwtidy.vault.tool_note import (
     backup_fields_hidden,
     ensure_tool_note,
     find_tool_note,
+    reprompt_on,
     set_backup_passwords,
+    turn_on_reprompt,
     with_backup_passwords,
 )
 from tests.support.cli_state import write_cli_state
@@ -53,6 +55,8 @@ def test_creates_the_note_when_missing():
     assert posted["secureNote"] == {"type": 0}
     assert json.loads(posted["notes"]) == {"version": 1, "templates": []}
     assert posted["fields"] == [{"name": "backup-password", "value": PASSWORD, "type": 1}]
+    assert posted["reprompt"] == 1
+    assert reprompt_on(note)
     assert note == bw.created[0]
     assert note in cache.items
 
@@ -365,6 +369,67 @@ def set_passwords_after(bw: FakeBwServe, change: dict) -> tuple[list[dict], Vaul
         return cached, cache
 
     return asyncio.run(go())
+
+
+async def _turn_on(bw: FakeBwServe, change: dict) -> tuple[list[dict], VaultCache]:
+    client = BwClient(bw.http())
+    await client.unlock(PASSWORD)
+    cache = VaultCache(client, on_load=nothing)
+    await cache.load()
+    cached = [dict(item) for item in cache.items]
+    bw.items[0].update(change)
+    with pytest.raises(ToolNoteError, match="not a personal secure note any more"):
+        await turn_on_reprompt(client, cache, "tool")
+    return cached, cache
+
+
+@pytest.mark.parametrize("change", [{"organizationId": "org1"}, {"type": 1}])
+def test_turn_on_reprompt_refuses_a_note_that_is_no_personal_note(change: dict):
+    bw = FakeBwServe([{**personal_note(), "reprompt": 0}])
+    cached, cache = asyncio.run(_turn_on(bw, change))
+    assert bw.put == []
+    assert bw.items[0]["reprompt"] == 0
+    assert cache.items == cached
+
+
+def test_reprompt_on_reads_the_reprompt_of_the_note():
+    assert reprompt_on({"reprompt": 1})
+    assert not reprompt_on({"reprompt": 0})
+    assert not reprompt_on({})
+
+
+def test_turn_on_reprompt_writes_only_the_reprompt():
+    note = {
+        **personal_note(),
+        "object": "item",
+        "notes": json.dumps({"version": 1, "templates": [{"name": "Computer"}]}),
+        "folderId": "f1",
+        "favorite": True,
+        "secureNote": {"type": 0},
+        "reprompt": 0,
+        "collectionIds": [],
+        "passwordHistory": [{"lastUsedDate": "2026-10-01T00:00:00.000Z", "password": "x"}],
+        "attachments": [],
+        "revisionDate": "2026-10-26T13:08:59.304Z",
+    }
+    bw = FakeBwServe([note])
+
+    async def go() -> tuple[dict, VaultCache]:
+        client = BwClient(bw.http())
+        await client.unlock(PASSWORD)
+        cache = VaultCache(client, on_load=nothing)
+        await cache.load()
+        answered = await client.get_item("tool")
+        updated = await turn_on_reprompt(client, cache, "tool")
+        assert updated == cache.items[0]
+        return answered, cache
+
+    answered, cache = asyncio.run(go())
+    [(item_id, body)] = bw.put
+    assert item_id == "tool"
+    assert body == {**answered, "reprompt": 1}
+    assert cache.items[0]["reprompt"] == 1
+    assert cache.items[0]["fields"] == note["fields"]
 
 
 def test_set_backup_passwords_refuses_a_note_moved_into_an_organization():
@@ -687,3 +752,32 @@ def test_set_backup_passwords_on_the_archived_note(premium: bool):
     assert [i["id"] for i in [*cache.items, *cache.archived]].count("tool") == 1
     assert cache.unlisted == set()
     assert len(bw.created) == 0
+
+
+@pytest.mark.parametrize("premium", [True, False])
+def test_turn_on_reprompt_on_the_archived_note(premium: bool):
+    """Like a write of the backup passwords: without premium bw takes the note out of the
+    archive."""
+    bw = without_premium({**personal_note(), "reprompt": 0})
+    bw.premium = premium
+
+    async def go() -> VaultCache:
+        client = BwClient(bw.http())
+        await client.unlock(PASSWORD)
+        cache = VaultCache(client, on_load=nothing)
+        await cache.load()
+        if not premium:
+            cache.keep_unlisted(await client.get_item("tool"))
+        await turn_on_reprompt(client, cache, "tool")
+        return cache
+
+    cache = asyncio.run(go())
+    [(item_id, body)] = bw.put
+    assert item_id == "tool"
+    assert body["reprompt"] == 1
+    where = cache.archived if premium else cache.items
+    [note] = [i for i in where if i["id"] == "tool"]
+    assert note["reprompt"] == 1
+    assert bool(note.get("archivedDate")) is premium
+    assert [i["id"] for i in [*cache.items, *cache.archived]].count("tool") == 1
+    assert cache.unlisted == set()

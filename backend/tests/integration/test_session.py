@@ -89,6 +89,41 @@ def test_a_wrong_password_while_a_session_runs_keeps_it(app: App, bw_cli: BwCli)
     assert app.client.delete("/api/session").status_code == 204
 
 
+def note_in_bw_serve(app: App) -> dict:
+    """The tool note as bw serve answers it, through the app's own client."""
+    note = find_tool_note(app.session.cache, app.session.tool_note_id)
+    assert note is not None
+    assert app.client.portal is not None
+    return app.client.portal.call(app.session.client.get_item, note["id"])
+
+
+def test_the_login_keeps_the_master_password_reprompt_on(app: App):
+    assert app.login().status_code == 200
+    app.settle()
+    note = note_in_bw_serve(app)
+    assert note["reprompt"] == 1
+    ## bw serve does not ask for the master password, it answers the field as before
+    password = backup_password(note)
+    same = password is not None and secrets.compare_digest(password.encode(), PASSWORD.encode())
+    assert same, "bw serve did not answer backup-password"
+
+    assert app.client.portal is not None
+    turned_off = app.client.portal.call(
+        app.session.client.put_item, note["id"], {**note, "reprompt": 0}
+    )
+    assert turned_off["reprompt"] == 0
+    assert app.login().status_code == 200
+    app.settle()
+    note = note_in_bw_serve(app)
+    assert note["reprompt"] == 1
+
+    assert app.login().status_code == 200
+    app.settle()
+    again = note_in_bw_serve(app)
+    assert again["reprompt"] == 1
+    assert again["revisionDate"] == note["revisionDate"]
+
+
 def test_second_login_reuses_the_archived_tool_note(app: App, bw_cli: BwCli, tmp_path: Path):
     assert app.login().status_code == 200
     app.settle()

@@ -142,7 +142,7 @@ def test_grid_columns(logged_in: TestClient):
     assert "identity.middleName" not in by_id
 
 
-def test_favorite_and_reprompt_columns_without_any_item_set(tmp_path: Path):
+def test_favorite_and_reprompt_columns_without_any_other_item_set(tmp_path: Path):
     items = copy.deepcopy(ITEMS)
     for item in items:
         item["favorite"] = False
@@ -160,7 +160,12 @@ def test_favorite_and_reprompt_columns_without_any_item_set(tmp_path: Path):
             "multi": False,
             "readOnly": False,
         }
-        assert all(name not in row["cells"] for row in grid["rows"])
+    others = [row for row in grid["rows"] if row["id"] != grid["toolNoteId"]]
+    assert all("favorite" not in row["cells"] for row in grid["rows"])
+    assert all("reprompt" not in row["cells"] for row in others)
+    ## the login turned the tool note's master password re-prompt on
+    [tool] = [row for row in grid["rows"] if row["id"] == grid["toolNoteId"]]
+    assert tool["cells"]["reprompt"] is True
 
 
 def test_grid_rows(logged_in: TestClient):

@@ -85,7 +85,9 @@ def tool_note_operations(env: AppEnv, note_id: str) -> list[dict[str, Any]]:
     return [
         env.set_leaf(note_id, "fields.extra", "x"),
         env.set_leaf(note_id, "name", "bwtidyK"),
+        env.set_leaf(note_id, "reprompt", False),
         env.op("removeLeaf", note_id, column="notes"),
+        env.op("removeLeaf", note_id, column="reprompt"),
         {
             "kind": "moveToFolder",
             "itemIds": [note_id],

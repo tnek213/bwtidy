@@ -26,7 +26,9 @@ from bwtidy.vault import (
     backup_fields_hidden,
     backup_passwords,
     ensure_tool_note,
+    reprompt_on,
     set_backup_passwords,
+    turn_on_reprompt,
 )
 
 log = logging.getLogger(__name__)
@@ -243,6 +245,9 @@ class SessionManager:
                 lambda: self._personal_export(session_key),
             )
             log.info("Login: note ensured")
+            if not reprompt_on(note):
+                note = await turn_on_reprompt(self.client, self.cache, note["id"])
+                log.info("Turned on master password re-prompt for the bwtidy note")
             reencryption = await self._reencrypt(note, password)
             log.info("Login: backups checked")
             digest = await hashing
