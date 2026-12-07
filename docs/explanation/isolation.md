@@ -60,9 +60,9 @@ account under `/data/accounts/.run`. Its name is short and the same length for
 every account, as a Unix socket path holds at most 107 bytes. The account's
 uid owns it with mode 0700 as well.
 
-The directories above them up to `/data/accounts` and `/backups` have mode
-0711. A worker can pass through them to its own directory but cannot list
-the other accounts. The whole layout is
+The directories above them up to `/data/accounts` and `/backups` have
+mode 0711. A worker can pass through them to its own directory but cannot
+list the other accounts. The whole layout is
 in [Configuration](../reference/configuration.md#files-and-volumes).
 
 ## What that keeps apart
