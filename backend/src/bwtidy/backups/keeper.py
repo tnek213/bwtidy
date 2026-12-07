@@ -154,7 +154,10 @@ class BackupKeeper:
         """
         current = self.vault_fingerprint()
         async with self._lock:
-            newest = self.newest_backup()
+            try:
+                newest = self.newest_backup()
+            except OSError as error:
+                raise BackupError("listing", error.strerror or str(error)) from None
             if newest is not None and newest.fingerprint == current:
                 log.info("Backup %s holds the vault as it is, reusing it", newest.name)
                 self._write_backup = newest.name
@@ -252,7 +255,10 @@ class BackupKeeper:
             kept=frozenset(self.cache.unlisted),
         )
         if generation is not None:
-            self.generations.record([info.name], generation)
+            try:
+                self.generations.record([info.name], generation)
+            except OSError as error:
+                log.warning("Could not record the backup's generation: %s", error.strerror or error)
         self._apply_retention(info.time)
         return info
 
@@ -318,15 +324,15 @@ class BackupKeeper:
 
         now is the new backup's time, so the retention counts from the backup just taken.
         """
-        names = [b.name for b in list_backups(self.backup_dir)]
-        keep = frozenset(
-            n
-            for n in apply_retention(names, now, retention=self.retention)
-            if self.in_use(n) is not None
-        )
-        if keep:
-            log.info("Retention keeps backups still in use: %s", ", ".join(sorted(keep)))
         try:
+            names = [b.name for b in list_backups(self.backup_dir)]
+            keep = frozenset(
+                n
+                for n in apply_retention(names, now, retention=self.retention)
+                if self.in_use(n) is not None
+            )
+            if keep:
+                log.info("Retention keeps backups still in use: %s", ", ".join(sorted(keep)))
             deleted = prune(self.backup_dir, now, keep, self.retention)
         except OSError as error:
             log.warning("Deleting old backups failed: %s", error.strerror or error)

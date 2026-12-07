@@ -11,7 +11,8 @@ from typing import Any
 
 import pytest
 
-from bwtidy.backups.files import BackupInfo
+import bwtidy.backups.keeper as keeper_module
+from bwtidy.backups.files import BackupError, BackupInfo
 from bwtidy.backups.reader import BackupContents
 from bwtidy.config import DEFAULT_RETENTION, KEEP_NEWEST, Policy, Retention
 from bwtidy.protocol import backup_name
@@ -227,3 +228,40 @@ def test_the_backup_a_running_write_selected_stays_until_the_write_ends(tmp_path
         env.take_backup()
         assert name not in env.files()
         assert env.keeper.db.backup_fingerprint(name) is None
+
+
+def test_a_backup_directory_that_cannot_be_listed_fails_the_backup_of_a_write(
+    env: KeeperEnv, monkeypatch: pytest.MonkeyPatch
+):
+    def refuse(directory: Path) -> list[BackupInfo]:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(keeper_module, "list_backups", refuse)
+    with pytest.raises(BackupError) as error:
+        env.call(env.keeper.backup_for_write)
+    assert error.value.step == "listing"
+    assert "Permission denied" in str(error.value)
+
+
+def test_a_retention_that_cannot_list_the_backups_keeps_the_new_one(
+    env: KeeperEnv, monkeypatch: pytest.MonkeyPatch
+):
+    old = env.write_backup(200)
+
+    def refuse(*args: object, **kwargs: object) -> list[str]:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(keeper_module, "apply_retention", refuse)
+    new = env.take_backup()
+    assert {old, new} <= env.files()
+
+
+def test_a_generation_that_cannot_be_recorded_keeps_the_new_backup(
+    env: KeeperEnv, monkeypatch: pytest.MonkeyPatch
+):
+    def refuse(names: list[str], generation: str) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(env.keeper.generations, "record", refuse)
+    new = env.take_backup()
+    assert new in env.files()

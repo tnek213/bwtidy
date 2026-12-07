@@ -2,6 +2,7 @@
 
 import functools
 import os
+import tempfile
 from pathlib import Path
 
 import pyrage
@@ -63,6 +64,21 @@ def test_a_forced_error_leaves_no_file(tmp_path: Path, monkeypatch: pytest.Monke
     assert error.value.step == "write"
     assert "No space left on device" in str(error.value)
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("call", ["mkdir", "mkstemp"])
+def test_a_directory_that_cannot_be_written_to_fails_at_the_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, call: str
+):
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    target = Path if call == "mkdir" else tempfile
+    monkeypatch.setattr(target, call, refuse)
+    with pytest.raises(BackupError) as error:
+        write_encrypted(tmp_path / "backups", NAME, DATA, PASSWORD)
+    assert error.value.step == "write"
+    assert "Permission denied" in str(error.value)
 
 
 def test_the_directory_is_created(tmp_path: Path):

@@ -41,9 +41,12 @@ def write_encrypted(directory: Path, name: str, plaintext: bytes, password: str)
         ciphertext = passphrase.encrypt(plaintext, password)
     except pyrage.EncryptError as error:
         raise BackupError("encrypt", str(error)) from None
-    directory.mkdir(parents=True, exist_ok=True)
     target = directory / name
-    fd, temp = tempfile.mkstemp(dir=directory, prefix=".", suffix=".part")
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        fd, temp = tempfile.mkstemp(dir=directory, prefix=".", suffix=".part")
+    except OSError as error:
+        raise BackupError("write", error.strerror or str(error)) from None
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(ciphertext)

@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+import bwtidy.backups.collect as collect_module
 import bwtidy.vault.cache as vault
 from bwtidy.backups.collect import (
     RESTORE_DOC_COMMIT,
@@ -695,6 +696,31 @@ def test_two_backups_in_the_same_second_get_distinct_names(env: BackupRun):
     assert first.name == "20261026T120000Z.zip.age"
     assert second.name == "20261026T120001Z.zip.age"
     assert env.files() == [first.name, second.name]
+
+
+def test_a_backup_directory_that_cannot_be_listed_fails_at_the_write(
+    env: BackupRun, monkeypatch: pytest.MonkeyPatch
+):
+    def refuse(directory: Path, now: datetime) -> str:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(collect_module, "free_name", refuse)
+    with pytest.raises(BackupError) as error:
+        env.backup()
+    assert error.value.step == "write"
+    assert "Permission denied" in str(error.value)
+
+
+def test_a_written_file_that_cannot_be_read_back_fails_at_the_write(
+    env: BackupRun, monkeypatch: pytest.MonkeyPatch
+):
+    def vanish(directory: Path, name: str, plaintext: bytes, password: str) -> Path:
+        return directory / name
+
+    monkeypatch.setattr(collect_module, "write_encrypted", vanish)
+    with pytest.raises(BackupError) as error:
+        env.backup()
+    assert error.value.step == "write"
 
 
 def test_create_backup_leaves_the_retention_to_the_keeper(env: BackupRun, tmp_path: Path):
