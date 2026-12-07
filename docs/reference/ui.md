@@ -236,14 +236,16 @@ Organization when you belong to one.
   master password in its field and click Re-encrypt to re-encrypt the old
   backups it opens with the current one. The banner then says how many it
   re-encrypted and how many old backups are left. Later hides it until the
-  next login. Continue without it first says what that means and then stops
-  the banner until your master password changes again (see
+  next login. Continue without it stops the banner until your master
+  password changes again. The backups stay and their yellow Restore still
+  takes an earlier password. You can also restore them by hand with that
+  password (see
   [The backups after a master password change](../explanation/login.md#the-backups-after-a-master-password-change)).
 - Backups need an earlier master password shows after the first login of
   this version when the master password that an earlier version kept in the
-  bwtidy note did not open some backups. It names them. Type an earlier
-  master password at their yellow Restore in the Change log or restore them
-  by hand (see [Restore a vault from a backup](../restore.md)).
+  bwtidy note did not open some backups. It names the files and keeps them.
+  Type an earlier master password at their yellow Restore in the Change log
+  or use it to restore them by hand (see [Restore a vault from a backup](../restore.md)).
 
 ## Types
 
@@ -433,7 +435,9 @@ its backup. That backup is the vault as it was right before the write.
   password opens, the most recent first. It then says how many it
   re-encrypted and how many old ones are left. When the change's backup
   opens now the restore dialog follows as usual. Otherwise the backup needs
-  an even earlier master password and its Restore stays yellow.
+  an even earlier master password and its Restore stays yellow. You can
+  close the dialog and come back later or restore by hand with the earlier
+  password (see [Restore a vault from a backup](../restore.md)).
 - A change whose backup is gone (deleted or past the retention) shows the
   backup's name struck through and has no Restore. A screen reader reads the
   name with "(deleted)" after it.

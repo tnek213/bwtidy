@@ -11,7 +11,9 @@ test('names every backup that needs an earlier master password and how to restor
   for (const name of FAILED) {
     expect(alert).toHaveTextContent(name)
   }
+  expect(alert).toHaveTextContent('The files stay where they are.')
   expect(alert).toHaveTextContent('Type an earlier master password at their yellow Restore in the Change log')
+  expect(alert).toHaveTextContent('restore them by hand with the earlier password')
   expect(within(alert).getByRole('link', { name: 'restore guide' })).toHaveAttribute('href', '/docs/restore/')
 })
 

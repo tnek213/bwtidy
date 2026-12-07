@@ -4,6 +4,7 @@ The master password and the session key live only in this object, in RAM.
 """
 
 import asyncio
+import contextlib
 import hmac
 import logging
 import secrets
@@ -68,6 +69,10 @@ EXPORT_FAILED = (
 
 class WrongPassword(Exception):
     """bw serve refused to unlock with the given master password."""
+
+
+class SessionEnded(Exception):
+    """The session that authorized an earlier password has expired or ended."""
 
 
 class WorkerExits(Exception):
@@ -232,19 +237,39 @@ class SessionManager:
             doublings = min(self._wrong_tries - FREE_TRIES, 6)
             self._retry_at = self._clock() + min(FIRST_WAIT * 2**doublings, MAX_WAIT)
 
-    async def check_earlier_password(self, attempt: Callable[[], Awaitable[bool]]) -> None:
-        """Run attempt, the try of an earlier master password, under the backoff of a wrong
-        login password (docs/spec.md, The backup passwords).
+    async def check_earlier_password(
+        self, token: str | None, attempt: Callable[[Callable[[], bool]], Awaitable[bool]]
+    ) -> None:
+        """Run one earlier password at a time with the login backoff.
 
-        TooManyTries while the next try has to wait. WrongPassword when attempt opened nothing,
-        counted like a wrong login password. One attempt runs at a time.
+        Ending the session or cancelling the request stops the attempt after its current file.
+        It stays under the lock until the running step returns, even if the request is cancelled.
         """
+        cancelled = False
+
+        def stopped() -> bool:
+            return cancelled or self.busy or not self.is_valid(token)
+
         async with self._earlier_lock:
             async with self._check_lock:
+                if stopped():
+                    raise SessionEnded
                 self._refuse_while_waiting("Earlier master password")
-            if await attempt():
-                return
+            task = asyncio.ensure_future(attempt(stopped))
+            try:
+                opened = await asyncio.shield(task)
+            except asyncio.CancelledError:
+                cancelled = True
+                with contextlib.suppress(Exception):
+                    await task
+                raise
             async with self._check_lock:
+                if stopped():
+                    raise SessionEnded
+                if opened:
+                    self._wrong_tries = 0
+                    self._retry_at = None
+                    return
                 self._count_wrong()
             log.info("Earlier master password: refused, it opened nothing")
             raise WrongPassword("the password opens none of the old backups")
@@ -375,15 +400,18 @@ class SessionManager:
             return await self._migrate(note, password)
         if needs_history_clear(note):
             await self._clear_history(note["id"])
-        changed = False
-        if self.hidden is not None:
-            changed = await self.hidden.unlock(password) is Unlocked.KEPT_ASIDE
-        await self._start_generation(password, changed)
+        identity = None if self.hidden is None else await self.hidden.unlock(password)
+        await self._start_generation(password, identity)
         return None
 
-    async def _start_generation(self, password: str, changed: bool) -> None:
+    async def _start_generation(self, password: str, identity: Unlocked | None) -> None:
         if self.generations is not None:
-            await asyncio.to_thread(self.generations.begin, password, changed)
+            await asyncio.to_thread(
+                self.generations.begin,
+                password,
+                identity is Unlocked.KEPT_ASIDE,
+                identity is Unlocked.CREATED,
+            )
 
     async def _migrate(self, note: dict[str, Any], password: str) -> ReencryptResult | None:
         """Use the plain passwords an earlier version kept in the note once, then remove them.
@@ -395,12 +423,15 @@ class SessionManager:
         it again. When the
         backups or the identity cannot be dealt with the fields stay too.
         """
-        older = [listed for listed in backup_passwords(note) if listed != password]
+        listed_passwords = backup_passwords(note)
+        older = [listed for listed in listed_passwords if listed != password]
         if self.hidden is not None:
             unlocked = await self.hidden.unlock(password, older)
             if unlocked is Unlocked.UNAVAILABLE:
-                await self._start_generation(password, False)
+                await self._start_generation(password, None)
                 return None
+            for listed in older:
+                await self.hidden.recover(listed)
         result: ReencryptResult | None = None
         if self.backup_dir is not None:
             try:
@@ -409,13 +440,13 @@ class SessionManager:
                 log.warning(
                     "Re-encrypting the backups stopped, the note keeps the fields: %s", error
                 )
-                await self._start_generation(password, False)
+                await self._start_generation(password, None)
                 return None
         if self.generations is not None and result is not None:
             await asyncio.to_thread(self.generations.begin_migrated, result.opened, result.failed)
         else:
-            await self._start_generation(password, False)
-        await remove_plain_passwords(self.client, self.cache, note["id"])
+            await self._start_generation(password, None)
+        await remove_plain_passwords(self.client, self.cache, note["id"], listed_passwords)
         log.info("Removed the plain master passwords from the bwtidy note")
         await self._clear_history(note["id"])
         if result is None or (result.done == 0 and not result.failed):
@@ -483,6 +514,9 @@ class SessionManager:
         log.info("Session end: started, %s", reason)
         if self.one_session and not replaced:
             self.closed = True
+        ## A login or a logout holds the session lock, so the attempt stops at its next step.
+        async with self._earlier_lock:
+            pass
         try:
             await self.hooks.before_end()
         except Exception:

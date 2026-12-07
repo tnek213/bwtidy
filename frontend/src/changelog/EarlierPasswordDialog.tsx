@@ -1,9 +1,9 @@
-import { Alert, DialogContentText } from '@mui/material'
+import { Alert, DialogContentText, Link } from '@mui/material'
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { isOldBackup, reencryptOldBackups } from '../api/changeLog.ts'
 import { EarlierPasswordField } from '../shared/EarlierPasswordField.tsx'
-import { reencryptedText } from '../shared/earlierPassword.ts'
+import { RESTORE_DOCS_PATH, reencryptedText } from '../shared/earlierPassword.ts'
 import { FormDialog } from '../shared/FormDialog.tsx'
 import { refusalOf } from '../shared/generatorRules.ts'
 
@@ -22,6 +22,7 @@ export default function EarlierPasswordDialog({ backup, onClose, onOpened }: Pro
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<string | null>(null)
+  const closed = useRef(false)
 
   async function reencrypt() {
     setSending(true)
@@ -29,6 +30,9 @@ export default function EarlierPasswordDialog({ backup, onClose, onOpened }: Pro
     setResult(null)
     try {
       const text = reencryptedText(await reencryptOldBackups(queryClient, password))
+      if (closed.current) {
+        return
+      }
       if (!isOldBackup(queryClient, backup)) {
         onOpened(text)
         return
@@ -46,12 +50,23 @@ export default function EarlierPasswordDialog({ backup, onClose, onOpened }: Pro
       title="Earlier master password"
       submitLabel="Re-encrypt"
       canSubmit={password !== '' && !sending}
-      onClose={onClose}
+      onClose={() => {
+        closed.current = true
+        onClose()
+      }}
       onSubmit={() => void reencrypt()}
     >
       <DialogContentText>
-        Backup {backup} was made before your master password changed, so it does not open with the current one. Type an
-        earlier master password to re-encrypt the old backups it opens with the current one.
+        Backup {backup} needs an earlier master password. Type it to re-encrypt the old backups it opens with your
+        current master password.
+      </DialogContentText>
+      <DialogContentText>
+        If you close this dialog without re-encrypting the backup, it stays where it is. You can give the earlier
+        master password here later or use it to restore by hand with the{' '}
+        <Link href={RESTORE_DOCS_PATH} target="_blank" rel="noopener">
+          restore guide
+        </Link>
+        .
       </DialogContentText>
       <EarlierPasswordField
         label="Earlier master password"

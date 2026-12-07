@@ -7,11 +7,11 @@ with the master password like the backups (scrypt), and is decrypted into RAM on
 Encrypting a value to the identity's recipient costs nothing noticeable, so only the unlock
 pays the scrypt work.
 
-The stored text holds one identity per line, the first one encrypts new values and every one
-decrypts. A login whose master password does not open it keeps its ciphertext aside and starts
-with a new identity. An earlier master password the user types later opens what was kept, and
-its identities join the stored ones under the current master password, so the values queued
-before the change can be written.
+The master password opens the primary identity. It encrypts new values and any recovered
+identities, which are kept separately so older releases can still read the primary identity.
+A login that cannot open the primary identity keeps its ciphertext and any recovered identities
+aside and starts with a new one. An earlier master password opens what was kept, so values
+queued before the change can be written.
 """
 
 import asyncio
@@ -25,9 +25,17 @@ from collections.abc import Sequence
 import pyrage
 
 from bwtidy import passphrase
-from bwtidy.db import HIDDEN_IDENTITY, HIDDEN_IDENTITY_KEPT, Database
+from bwtidy.db import (
+    HIDDEN_IDENTITIES_RECOVERED,
+    HIDDEN_IDENTITY,
+    HIDDEN_IDENTITY_KEPT,
+    HIDDEN_IDENTITY_ROTATED,
+    Database,
+)
 
 log = logging.getLogger(__name__)
+
+type KeptIdentity = tuple[str, str]
 
 ## the reason an entry fails while the identity it was queued under waits for an earlier password
 NEEDS_EARLIER = (
@@ -103,71 +111,66 @@ class HiddenValues:
     ) -> tuple[Unlocked, list[pyrage.x25519.Identity], bool]:
         kept = _kept_list(self.db.get_setting(HIDDEN_IDENTITY_KEPT))
         stored = self.db.get_setting(HIDDEN_IDENTITY)
+        recovered = self.db.get_setting(HIDDEN_IDENTITIES_RECOVERED) or ""
         if stored is not None:
-            ciphertext = base64.b64decode(stored)
-            identities = _open(ciphertext, password)
+            identities = _open(stored, recovered, password)
             if identities is not None:
                 return Unlocked.OPENED, identities, bool(kept)
             for old_password in older:
                 if old_password == password:
                     continue
-                identities = _open(ciphertext, old_password)
+                identities = _open(stored, recovered, old_password)
                 if identities is not None:
-                    self._store(identities, password)
+                    self.db.set_setting(HIDDEN_IDENTITY, _seal(identities[0], password))
                     log.info("The identity for queued hidden values was re-encrypted")
                     return Unlocked.OPENED, identities, bool(kept)
-            kept = [stored, *kept]
-            self.db.set_setting(HIDDEN_IDENTITY_KEPT, json.dumps(kept))
+            kept.insert(0, (stored, recovered))
+        identity = pyrage.x25519.Identity.generate()
+        settings = {
+            HIDDEN_IDENTITY: _seal(identity, password),
+            HIDDEN_IDENTITIES_RECOVERED: "",
+        }
+        found = Unlocked.CREATED
+        if stored is not None:
+            settings[HIDDEN_IDENTITY_KEPT] = json.dumps(kept)
+            settings[HIDDEN_IDENTITY_ROTATED] = "1"
+            found = Unlocked.KEPT_ASIDE
             log.info(
                 "The identity for queued hidden values does not open with the master password,"
                 " it is kept for an earlier one"
             )
-        identities = [pyrage.x25519.Identity.generate()]
-        self._store(identities, password)
-        found = Unlocked.CREATED if stored is None else Unlocked.KEPT_ASIDE
-        return found, identities, bool(kept)
+        self.db.set_settings(settings)
+        return found, [identity], bool(kept)
 
-    def _store(self, identities: list[pyrage.x25519.Identity], password: str) -> None:
-        plain = "\n".join(str(identity) for identity in identities)
-        ciphertext = passphrase.encrypt(plain.encode(), password)
-        self.db.set_setting(HIDDEN_IDENTITY, base64.b64encode(ciphertext).decode())
-
-    async def recover(self, earlier: str, password: str) -> bool:
-        """Try an earlier master password on every identity kept aside. Those it opens join the
-        identities in RAM and are stored under the master password. Whether any opened. The
-        scrypt work runs in a thread."""
+    async def recover(self, earlier: str) -> bool:
+        """Try an earlier password on kept identities. Encrypt those it opens to the primary
+        identity and retain any that stay closed."""
         if not self._identities or not self._kept:
             return False
         try:
-            opened, left = await asyncio.to_thread(self._recover, earlier, password)
+            kept = _kept_list(self.db.get_setting(HIDDEN_IDENTITY_KEPT))
+            recovered, left = await asyncio.to_thread(_open_kept, kept, earlier)
+            if not recovered:
+                return False
+            known = {str(identity): identity for identity in self._identities}
+            for identity in recovered:
+                known[str(identity)] = identity
+            primary, *others = known.values()
+            plain = "\n".join(str(identity) for identity in others).encode()
+            sealed = pyrage.encrypt(plain, [primary.to_public()], armored=True)
+            self.db.set_settings(
+                {
+                    HIDDEN_IDENTITIES_RECOVERED: sealed.decode(),
+                    HIDDEN_IDENTITY_KEPT: json.dumps(left),
+                }
+            )
         except (OSError, sqlite3.Error) as error:
             log.warning("Could not read or store the identity for hidden values: %s", error)
             return False
-        self._kept = left
-        return opened
-
-    def _recover(self, earlier: str, password: str) -> tuple[bool, bool]:
-        kept = _kept_list(self.db.get_setting(HIDDEN_IDENTITY_KEPT))
-        recovered: list[pyrage.x25519.Identity] = []
-        left: list[str] = []
-        for stored in kept:
-            identities = _open(base64.b64decode(stored), earlier)
-            if identities is None:
-                left.append(stored)
-            else:
-                recovered.extend(identities)
-        if not recovered:
-            return False, bool(left)
-        known = {str(identity) for identity in self._identities}
-        merged = [*self._identities, *(i for i in recovered if str(i) not in known)]
-        self._store(merged, password)
-        if left:
-            self.db.set_setting(HIDDEN_IDENTITY_KEPT, json.dumps(left))
-        else:
-            self.db.delete_setting(HIDDEN_IDENTITY_KEPT)
-        self._identities = merged
+        self._identities = [primary, *others]
+        self._kept = bool(left)
         log.info("An earlier master password opened an identity for queued hidden values")
-        return True, bool(left)
+        return True
 
     def clear(self) -> None:
         self._identities = []
@@ -193,26 +196,51 @@ class HiddenValues:
             ) from None
 
 
-def _kept_list(stored: str | None) -> list[str]:
-    if stored is None:
-        return []
+def _kept_list(stored: str | None) -> list[KeptIdentity]:
     try:
-        found = json.loads(stored)
+        found = json.loads(stored or "[]")
     except ValueError:
         return []
     if not isinstance(found, list):
         return []
-    return [value for value in found if isinstance(value, str)]
+    return [
+        (entry[0], entry[1])
+        for entry in found
+        if isinstance(entry, list)
+        and len(entry) == 2
+        and all(isinstance(part, str) for part in entry)
+    ]
 
 
-def _open(ciphertext: bytes, password: str) -> list[pyrage.x25519.Identity] | None:
+def _seal(identity: pyrage.x25519.Identity, password: str) -> str:
+    ciphertext = passphrase.encrypt(str(identity).encode(), password)
+    return base64.b64encode(ciphertext).decode()
+
+
+def _open(stored: str, recovered: str, password: str) -> list[pyrage.x25519.Identity] | None:
     try:
-        plain = passphrase.decrypt(ciphertext, password)
-    except pyrage.DecryptError:
+        plain = passphrase.decrypt(base64.b64decode(stored, validate=True), password)
+        primary = pyrage.x25519.Identity.from_str(plain.decode())
+    except (pyrage.DecryptError, pyrage.IdentityError, ValueError):
         return None
+    if not recovered:
+        return [primary]
     try:
-        lines = [line.strip() for line in plain.decode().splitlines() if line.strip()]
-        identities = [pyrage.x25519.Identity.from_str(line) for line in lines]
-    except (pyrage.IdentityError, UnicodeDecodeError, ValueError):
-        return None
-    return identities or None
+        extra = pyrage.decrypt(recovered.encode(), [primary]).decode()
+        return [primary, *(pyrage.x25519.Identity.from_str(line) for line in extra.splitlines())]
+    except (pyrage.DecryptError, pyrage.IdentityError, ValueError):
+        return [primary]
+
+
+def _open_kept(
+    kept: list[KeptIdentity], earlier: str
+) -> tuple[list[pyrage.x25519.Identity], list[KeptIdentity]]:
+    recovered: list[pyrage.x25519.Identity] = []
+    left: list[KeptIdentity] = []
+    for primary, others in kept:
+        identities = _open(primary, others, earlier)
+        if identities is None:
+            left.append((primary, others))
+        else:
+            recovered.extend(identities)
+    return recovered, left

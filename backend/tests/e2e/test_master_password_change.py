@@ -143,6 +143,10 @@ def test_a_changed_master_password_asks_for_the_previous_one(unlocked_page: Page
     expect(restore).to_have_class(re.compile("MuiButton-colorWarning"))
     restore.click()
     dialog = page.get_by_role("dialog", name="Earlier master password")
+    expect(dialog).to_contain_text("it stays where it is")
+    expect(dialog.get_by_role("link", name="restore guide")).to_have_attribute(
+        "href", "/docs/restore/"
+    )
     field = dialog.get_by_label("Earlier master password")
     field.fill("not an earlier master password")
     dialog.get_by_role("button", name="Re-encrypt", exact=True).click()

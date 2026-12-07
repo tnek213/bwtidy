@@ -201,10 +201,10 @@ the new encrypted file there under the backup name recorded in change history.
 
 The program `unpack.py` unpacks the backup and prints how many items it
 holds. It also prints the id and name of each organization. For a backup
-whose bwtidy note still has the two fields of an earlier version it prints
-them with the note's name. It finds the note as a personal secure note with
-the field `backup-password`, so a renamed note shows too. Save it as
-`unpack.py` in the restore directory (`$D`) with any text editor.
+whose bwtidy note still has password fields from an earlier version it prints
+them with the note's name. It looks for either field in personal secure notes
+among the active and archived items. This also finds a renamed note. Save it
+as `unpack.py` in the restore directory (`$D`) with any text editor.
 
 ```python title="unpack.py"
 import json
@@ -228,13 +228,14 @@ for org in load("raw/organizations.json"):
     print("organization", org["id"], org["name"])
 
 wanted = ("backup-password", "older-backup-passwords")
-for item in load("raw/items.json"):
-    if item.get("type") != 2 or item.get("organizationId"):
-        continue
-    fields = [f for f in item.get("fields") or [] if f.get("name") in wanted]
-    if any(f["name"] == "backup-password" for f in fields):
-        print(item["name"])
-        print(json.dumps(fields, indent=2))
+for name in "raw/items.json", "raw/archived.json":
+    for item in load(name):
+        if item.get("type") != 2 or item.get("organizationId"):
+            continue
+        fields = [f for f in item.get("fields") or [] if f.get("name") in wanted]
+        if fields:
+            print(item["name"])
+            print(json.dumps(fields, indent=2))
 ```
 
 Linux, macOS, WSL (Bash):

@@ -346,7 +346,7 @@ def remove_from(bw: FakeBwServe) -> tuple[dict, VaultCache]:
         await client.unlock(PASSWORD)
         cache = VaultCache(client, on_load=nothing)
         await cache.load()
-        note = await remove_plain_passwords(client, cache, "tool")
+        note = await remove_plain_passwords(client, cache, "tool", backup_passwords(earlier_note()))
         return note, cache
 
     return asyncio.run(go())
@@ -392,7 +392,7 @@ def clear_in(bw: FakeBwServe, remove_first: bool = False) -> tuple[bool, VaultCa
         cache = VaultCache(client, on_load=nothing)
         await cache.load()
         if remove_first:
-            await remove_plain_passwords(client, cache, "tool")
+            await remove_plain_passwords(client, cache, "tool", backup_passwords(earlier_note()))
         cleared = await clear_plain_history(client, cache, "tool")
         return cleared, cache
 
@@ -537,7 +537,7 @@ def remove_after(bw: FakeBwServe, change: dict) -> tuple[list[dict], VaultCache]
         cached = [dict(item) for item in cache.items]
         bw.items[0].update(change)
         with pytest.raises(ToolNoteError) as raised:
-            await remove_plain_passwords(client, cache, "tool")
+            await remove_plain_passwords(client, cache, "tool", ["old"])
         assert str(raised.value) == (
             "the bwtidy note is not a personal secure note any more, "
             "move it back to your personal vault"
@@ -887,7 +887,7 @@ def test_removing_the_plain_passwords_of_the_archived_note(premium: bool):
         await cache.load()
         if not premium:
             cache.keep_unlisted(await client.get_item("tool"))
-        await remove_plain_passwords(client, cache, "tool")
+        await remove_plain_passwords(client, cache, "tool", ["old"])
         return cache
 
     cache = asyncio.run(go())

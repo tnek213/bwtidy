@@ -542,6 +542,39 @@ def test_a_changed_password_asks_for_the_previous_one_until_continue_without_it(
         assert login_with(env, monkeypatch, NEWER).json() == ASKED
 
 
+def test_two_password_changes_leave_three_generations_recoverable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    middle = "20261101T120000Z.zip.age"
+    newest = "20261201T120000Z.zip.age"
+    with vault_env(tmp_path, tool_note(), backups_under=OLD) as env:
+        login_with(env, monkeypatch, OLD)
+        logout(env)
+        assert login_with(env, monkeypatch, PASSWORD).json() == ASKED
+        write_backups(env.settings.backup_dir, PASSWORD, [middle])
+        env.keeper.generations.record_current([middle])
+        ## Later sends no request, so the first change remains pending.
+        logout(env)
+        assert login_with(env, monkeypatch, NEWER).json() == ASKED
+        write_backups(env.settings.backup_dir, NEWER, [newest])
+        env.keeper.generations.record_current([newest])
+        assert old_backups(env) == [middle, *NEWEST_FIRST]
+
+        path = "/api/backups/earlier-password"
+        assert env.client.post(path, json={"password": PASSWORD}, headers=HEADERS).json() == {
+            "reencrypted": 1,
+            "left": 2,
+        }
+        assert all(opens_with(env, name, NEWER) for name in [middle, newest])
+        assert all(opens_with(env, name, OLD) for name in NAMES)
+        assert env.client.post(path, json={"password": OLD}, headers=HEADERS).json() == {
+            "reencrypted": 2,
+            "left": 0,
+        }
+        assert env.backup_files() == [*NAMES, middle, newest]
+        assert all(opens_with(env, name, NEWER) for name in env.backup_files())
+
+
 def test_the_prompt_stops_once_no_old_backup_is_left(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
@@ -662,6 +695,26 @@ def test_a_migration_cut_off_before_its_put_runs_again_at_the_next_login(tmp_pat
         env.bw.fail_at.clear()
         assert env.login().json() == UNLOCKED
         assert plain_fields(env.bw.items[0]) == []
+        assert old_backups(env) == []
+
+
+def test_migration_retries_when_an_older_installation_changes_the_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    with vault_env(tmp_path, tool_note(OLD), backups_under=OLD) as env:
+        handler = env.bw.handler
+
+        def changed_note(request: httpx.Request) -> httpx.Response:
+            if (request.method, request.url.path) == ("GET", "/object/item/tool"):
+                env.bw.items[0]["fields"] = tool_note(NEWER)["fields"]
+            return handler(request)
+
+        with monkeypatch.context() as edit:
+            edit.setattr(env.bw, "handler", changed_note)
+            assert env.login().status_code == 409
+        assert env.bw.put == []
+        assert plain_fields(env.bw.items[0]) == ["backup-password"]
+        assert env.login().json() == UNLOCKED
         assert old_backups(env) == []
 
 

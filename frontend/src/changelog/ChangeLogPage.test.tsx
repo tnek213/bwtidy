@@ -887,7 +887,9 @@ test('an earlier master password that opens the backup goes on to the restore', 
     },
   })
   const dialog = await openEarlierPassword()
-  expect(dialog).toHaveTextContent(`Backup ${BACKUP} was made before your master password changed`)
+  expect(dialog).toHaveTextContent(`Backup ${BACKUP} needs an earlier master password.`)
+  expect(dialog).toHaveTextContent('it stays where it is')
+  expect(within(dialog).getByRole('link', { name: 'restore guide' })).toHaveAttribute('href', '/docs/restore/')
   const field = within(dialog).getByLabelText('Earlier master password')
   expect(field).toHaveAttribute('data-bwignore', 'true')
   expect(textSecurity(field)).toBe('disc')

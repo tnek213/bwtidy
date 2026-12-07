@@ -166,6 +166,9 @@ AUTO_COMMIT_MAX_ENTRIES = "auto_commit_max_entries"
 ## the age identity queued hidden values are encrypted to, stored encrypted with the master
 ## password (docs/spec.md, MCP and the queue, Hidden values)
 HIDDEN_IDENTITY = "hidden_identity"
+HIDDEN_IDENTITIES_RECOVERED = "hidden_identities_recovered"
+## written with a new primary identity so an interrupted login still starts a new generation
+HIDDEN_IDENTITY_ROTATED = "hidden_identity_rotated"
 ## the stored identities that did not open with a new master password, kept for an earlier one
 HIDDEN_IDENTITY_KEPT = "hidden_identity_kept"
 ## the generation of the master password and the generation each backup file was written under
@@ -499,12 +502,18 @@ class Database:
         return found["value"] if found else None
 
     def set_setting(self, key: str, value: str) -> None:
+        self.set_settings({key: value})
+
+    def set_settings(self, settings: dict[str, str]) -> None:
+        """Store related settings in one statement, so a reader sees all or none."""
+        values = [value for entry in settings.items() for value in entry]
+        rows = ", ".join("(?, ?)" for _ in settings)
         conn = self._connection()
         with conn:
             conn.execute(
-                "INSERT INTO settings (key, value) VALUES (?, ?) "
+                f"INSERT INTO settings (key, value) VALUES {rows} "
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                (key, value),
+                values,
             )
 
     def delete_setting(self, key: str) -> None:

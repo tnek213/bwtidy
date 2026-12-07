@@ -64,7 +64,7 @@ def test_a_changed_password_keeps_the_identity_aside(db: Database):
     assert asyncio.run(hidden.unlock(NEW)) is Unlocked.KEPT_ASIDE
     assert hidden.kept
     assert hidden.recipient != str(identity.to_public())
-    assert json.loads(db.get_setting(HIDDEN_IDENTITY_KEPT) or "[]") == [before]
+    assert json.loads(db.get_setting(HIDDEN_IDENTITY_KEPT) or "[]") == [[before, ""]]
     ## values queued under the kept one wait for an earlier master password
     with pytest.raises(HiddenValueError) as raised:
         hidden.decrypt(queued_for(identity))
@@ -83,16 +83,16 @@ def test_an_earlier_password_opens_the_kept_identity(db: Database):
     hidden = HiddenValues(db)
     asyncio.run(hidden.unlock(NEW))
     new_value = hidden.encrypt("typed after")
-    assert not asyncio.run(hidden.recover("wrong", NEW))
+    assert not asyncio.run(hidden.recover("wrong"))
     assert hidden.kept
-    assert asyncio.run(hidden.recover(OLD, NEW))
+    assert asyncio.run(hidden.recover(OLD))
     assert not hidden.kept
-    assert db.get_setting(HIDDEN_IDENTITY_KEPT) is None
+    assert json.loads(db.get_setting(HIDDEN_IDENTITY_KEPT) or "[]") == []
     assert hidden.decrypt(queued_for(identity)) == "hidden"
     assert hidden.decrypt(new_value) == "typed after"
-    ## both are stored under the master password, the newest first
-    lines = stored_lines(db, NEW)
-    assert lines[1] == str(identity)
+    ## An older bwtidy still opens this setting as a single X25519 identity.
+    [line] = stored_lines(db, NEW)
+    assert str(pyrage.x25519.Identity.from_str(line).to_public()) == hidden.recipient
     again = HiddenValues(db)
     assert asyncio.run(again.unlock(NEW)) is Unlocked.OPENED
     assert again.decrypt(queued_for(identity)) == "hidden"
@@ -107,12 +107,12 @@ def test_two_changes_keep_both_identities_for_their_passwords(db: Database):
     second_value = hidden.encrypt("typed between")
     asyncio.run(hidden.unlock(NEW))
     assert len(json.loads(db.get_setting(HIDDEN_IDENTITY_KEPT) or "[]")) == 2
-    assert asyncio.run(hidden.recover("between", NEW))
+    assert asyncio.run(hidden.recover("between"))
     assert hidden.kept
     assert hidden.decrypt(second_value) == "typed between"
     with pytest.raises(HiddenValueError, match="earlier master password"):
         hidden.decrypt(queued_for(first))
-    assert asyncio.run(hidden.recover(OLD, NEW))
+    assert asyncio.run(hidden.recover(OLD))
     assert hidden.decrypt(queued_for(first)) == "hidden"
 
 
@@ -124,3 +124,27 @@ def test_older_passwords_of_the_migration_move_the_identity(db: Database):
     assert hidden.recipient == str(identity.to_public())
     assert stored_lines(db, NEW) == [str(identity)]
     assert db.get_setting(HIDDEN_IDENTITY_KEPT) is None
+
+
+def test_recovered_identities_survive_another_password_change(db: Database):
+    hidden = HiddenValues(db)
+    asyncio.run(hidden.unlock(OLD))
+    first = hidden.encrypt("queued before both changes")
+    asyncio.run(hidden.unlock("between"))
+    assert asyncio.run(hidden.recover(OLD))
+    second = hidden.encrypt("queued between changes")
+    asyncio.run(hidden.unlock(NEW))
+    assert asyncio.run(hidden.recover("between"))
+    assert hidden.decrypt(first) == "queued before both changes"
+    assert hidden.decrypt(second) == "queued between changes"
+
+
+def test_invalid_base64_in_kept_state_does_not_block_recovery(db: Database):
+    hidden = HiddenValues(db)
+    asyncio.run(hidden.unlock(OLD))
+    queued = hidden.encrypt("queued before the change")
+    asyncio.run(hidden.unlock(NEW))
+    kept = json.loads(db.get_setting(HIDDEN_IDENTITY_KEPT) or "[]")
+    db.set_setting(HIDDEN_IDENTITY_KEPT, json.dumps([["invalid base64!", ""], *kept]))
+    assert asyncio.run(hidden.recover(OLD))
+    assert hidden.decrypt(queued) == "queued before the change"

@@ -4,11 +4,13 @@
 import asyncio
 import io
 import json
+import threading
 import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import httpx2 as httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -18,7 +20,7 @@ from bwtidy import passphrase
 from bwtidy.backups.crypto import decrypt_backup
 from bwtidy.backups.files import BackupError
 from bwtidy.backups.reader import BackupContents
-from bwtidy.protocol import REQUEST_HEADER, backup_name
+from bwtidy.protocol import REQUEST_HEADER, SESSION_COOKIE, backup_name
 from bwtidy.writes.path import WritePath
 from tests.support.app_env import AppEnv
 from tests.support.fake_bw import PASSWORD
@@ -297,7 +299,7 @@ def test_a_password_that_does_not_open_a_generation_skips_the_rest_of_it(
     in_old = [backup_name(NOW - timedelta(hours=age)) for age in (8, 6, 4)]
     for name in in_old:
         (tmp_path / "backups" / name).write_bytes(passphrase.encrypt(name.encode(), OLD))
-    generations.record(in_old, "a-generation-before")
+    generations.record(in_old, "1" * 16)
     tried: list[str] = []
     reencrypt = keeper_module.reencrypt_one
 
@@ -405,3 +407,77 @@ def test_continue_without_it_deletes_nothing(tmp_path: Path, started: AppEnv, ea
     assert "askPreviousPassword" not in started.session_status()
     assert sorted(p.name for p in (tmp_path / "backups").iterdir()) == sorted(earlier)
     assert old_names(started.client) == earlier
+
+
+def test_retry_after_a_rewrite_before_its_generation_was_recorded(
+    tmp_path: Path, logged_in: TestClient, started: AppEnv
+):
+    newest, older = [write_backup(tmp_path, hours) for hours in (1, 2)]
+    directory = tmp_path / "backups"
+    for name in (newest, older):
+        (directory / name).write_bytes(passphrase.encrypt(name.encode(), OLD))
+    started.keeper.generations.record([newest, older], "1" * 16)
+    assert keeper_module.reencrypt_one(directory, newest, OLD, PASSWORD)
+
+    assert give(logged_in, OLD).json() == {"reencrypted": 1, "left": 0}
+    assert all(opens_with(tmp_path, name, PASSWORD) for name in (newest, older))
+    assert old_names(logged_in) == []
+
+
+def test_a_damaged_backup_does_not_block_others_in_its_generation(
+    tmp_path: Path, logged_in: TestClient, started: AppEnv
+):
+    newest, older = [write_backup(tmp_path, hours) for hours in (1, 2)]
+    directory = tmp_path / "backups"
+    for name in (newest, older):
+        (directory / name).write_bytes(passphrase.encrypt(name.encode(), OLD))
+    started.keeper.generations.record([newest, older], "1" * 16)
+    (directory / newest).write_bytes(b"damaged")
+
+    assert give(logged_in, OLD).json() == {"reencrypted": 1, "left": 1}
+    assert opens_with(tmp_path, older, PASSWORD)
+    assert (directory / newest).read_bytes() == b"damaged"
+    assert old_names(logged_in) == [newest]
+
+
+def test_logout_finishes_only_the_file_in_progress_and_refuses_the_waiting_tab(
+    tmp_path: Path, started: AppEnv, earlier: list[str], monkeypatch: pytest.MonkeyPatch
+):
+    token = started.client.cookies[SESSION_COOKIE]
+    reencrypt = keeper_module.reencrypt_one
+
+    async def concurrent_requests() -> tuple[int, int, int]:
+        loop = asyncio.get_running_loop()
+        entered = asyncio.Event()
+        release = threading.Event()
+
+        def blocked(directory: Path, name: str, old: str, new: str) -> bool:
+            loop.call_soon_threadsafe(entered.set)
+            assert release.wait(timeout=3)
+            return reencrypt(directory, name, old, new)
+
+        monkeypatch.setattr(keeper_module, "reencrypt_one", blocked)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=started.app),
+            base_url=started.base_url,
+            headers={**HEADERS, "Cookie": f"{SESSION_COOKIE}={token}"},
+        ) as client:
+            path = "/api/backups/earlier-password"
+            first = asyncio.create_task(client.post(path, json={"password": OLD}))
+            await asyncio.wait_for(entered.wait(), timeout=3)
+            second = asyncio.create_task(client.post(path, json={"password": BETWEEN}))
+            logout = asyncio.create_task(client.delete("/api/session"))
+            await asyncio.sleep(0)
+            assert started.session.busy
+            assert not logout.done()
+            release.set()
+            one, two, ended = await asyncio.gather(first, second, logout)
+            return one.status_code, two.status_code, ended.status_code
+
+    assert started.call(concurrent_requests) == (401, 401, 204)
+    assert opens_with(tmp_path, earlier[0], PASSWORD)
+    assert opens_with(tmp_path, earlier[1], BETWEEN)
+    assert opens_with(tmp_path, earlier[2], OLD)
+    assert started.login().status_code == 200
+    assert give(started.client, OLD).json() == {"reencrypted": 1, "left": 1}
+    assert give(started.client, BETWEEN).json() == {"reencrypted": 1, "left": 0}

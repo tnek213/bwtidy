@@ -8,7 +8,13 @@ import pytest
 
 from bwtidy import passphrase
 from bwtidy.backups.generations import EARLIER, BackupGenerations
-from bwtidy.db import ASK_PREVIOUS_PASSWORD, BACKUP_GENERATION, BACKUP_GENERATIONS, Database
+from bwtidy.db import (
+    ASK_PREVIOUS_PASSWORD,
+    BACKUP_GENERATION,
+    BACKUP_GENERATIONS,
+    HIDDEN_IDENTITY_ROTATED,
+    Database,
+)
 from bwtidy.protocol import DB_FILE
 
 OLD = "the password before the change"
@@ -33,7 +39,8 @@ def old(generations: BackupGenerations) -> list[str]:
 
 
 def stored_map(generations: BackupGenerations) -> dict[str, str]:
-    return json.loads(generations.db.get_setting(BACKUP_GENERATIONS) or "{}")
+    records = json.loads(generations.db.get_setting(BACKUP_GENERATIONS) or "{}")
+    return {name: entry[0] for name, entry in records.items()}
 
 
 def count_decrypts(monkeypatch: pytest.MonkeyPatch) -> list[int]:
@@ -155,3 +162,50 @@ def test_a_settings_table_that_cannot_be_used_is_only_logged(
     generations.begin_migrated(NAMES, [])
     assert "Could not read or store the generations of the backups" in caplog.text
     assert NEW not in caplog.text
+
+
+@pytest.mark.parametrize("damage", ["missing generation", "invalid generation", "invalid map"])
+def test_a_lost_or_damaged_map_is_rebuilt_from_files(
+    generations: BackupGenerations, monkeypatch: pytest.MonkeyPatch, damage: str
+):
+    write(generations, NEW)
+    write(generations, OLD, [COPIED])
+    generations.begin(NEW, changed=False)
+    if damage == "missing generation":
+        generations.db.delete_setting(BACKUP_GENERATION)
+    elif damage == "invalid generation":
+        generations.db.set_setting(BACKUP_GENERATION, "broken")
+    else:
+        generations.db.set_setting(BACKUP_GENERATIONS, "{")
+    passes = count_decrypts(monkeypatch)
+    generations.begin(NEW, changed=False)
+    assert old(generations) == [COPIED]
+    assert passes == [3]
+    assert not generations.asked
+    generations.begin(NEW, changed=False)
+    assert passes == [3]
+
+
+def test_an_interrupted_login_still_starts_a_generation(generations: BackupGenerations):
+    write(generations, OLD)
+    generations.begin(OLD, changed=False)
+    generations.skip()
+    previous = generations.current
+    ## The identity was rotated before the process stopped.
+    generations.db.set_setting(HIDDEN_IDENTITY_ROTATED, "1")
+    generations.begin(NEW, changed=False)
+    assert generations.current != previous
+    assert old(generations) == list(reversed(NAMES))
+    assert generations.asked
+    assert generations.db.get_setting(HIDDEN_IDENTITY_ROTATED) is None
+
+
+def test_a_replacement_with_the_same_name_is_unknown(generations: BackupGenerations):
+    write(generations, NEW)
+    generations.begin(NEW, changed=False)
+    write(generations, OLD, NAMES[:1])
+    assert old(generations) == NAMES[:1]
+    assert generations.unknown() == NAMES[:1]
+    generations.begin(NEW, changed=False)
+    assert old(generations) == NAMES[:1]
+    assert generations.unknown() == []

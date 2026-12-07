@@ -248,7 +248,8 @@ def backup_password(note: dict[str, Any]) -> str | None:
     """The value of an earlier version's backup-password field, None without one."""
     for field in note.get("fields") or []:
         if field.get("name") == BACKUP_PASSWORD_FIELD:
-            return field.get("value")
+            value = field.get("value")
+            return value if isinstance(value, str) else None
     return None
 
 
@@ -257,7 +258,7 @@ def _older_passwords(note: dict[str, Any]) -> list[str]:
         if field.get("name") == OLDER_PASSWORDS_FIELD:
             try:
                 listed = json.loads(field.get("value") or "[]")
-            except ValueError:
+            except (TypeError, ValueError):
                 return []
             if not isinstance(listed, list):
                 return []
@@ -374,7 +375,7 @@ async def _put_note(
 
 
 async def remove_plain_passwords(
-    client: BwClient, cache: VaultCache, note_id: str
+    client: BwClient, cache: VaultCache, note_id: str, passwords: list[str]
 ) -> dict[str, Any]:
     """Remove the fields where an earlier version kept a master password: GET the full note,
     PUT it without them.
@@ -385,7 +386,13 @@ async def remove_plain_passwords(
     bw serve answered. Raises ToolNoteError, and writes nothing, when the note is no personal
     secure note any more.
     """
-    return await _write_note(client, cache, note_id, without_plain_passwords)
+
+    def remove(full: dict[str, Any]) -> dict[str, Any]:
+        if backup_passwords(full) != passwords:
+            raise ToolNoteError("The bwtidy note changed during the migration. Log in again.")
+        return without_plain_passwords(full)
+
+    return await _write_note(client, cache, note_id, remove)
 
 
 async def clear_plain_history(client: BwClient, cache: VaultCache, note_id: str) -> bool:

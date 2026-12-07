@@ -2164,11 +2164,11 @@ master password. The account's SQLite `settings` keep it:
 
 - `backup_generation` holds the generation of the master password of the
   last login.
-- `backup_generations` holds a JSON object from each backup file's name to
-  the generation it was written or last re-encrypted under. A file that did
-  not open with the master password of its check has `earlier`, which is no
-  generation. Each write of the object drops the names the backups directory
-  no longer holds.
+- `backup_generations` holds the generation and filesystem metadata for
+  each backup file. The metadata distinguishes copies and rewrites that
+  reuse a name. A file that did not open with the master password of its
+  check has `earlier` in place of a generation. Each write of the object
+  drops the names the backups directory no longer holds.
 
 Neither holds a password, a hash of one or anything else a guess could be
 tested against more cheaply than age's own scrypt.
@@ -2180,12 +2180,16 @@ tested against more cheaply than age's own scrypt.
 - A changed password starts a new generation, and every backup of an earlier
   one is old from then on. A login with the same password keeps the stored
   generation and opens no backup.
-- A backup that bwtidy writes is recorded under the session's generation. A
-  backup file the state does not know (copied in, or the state was lost) is
-  old until a login decrypts it with the master password once. The login
-  records what that decrypt showed, so it happens at most once per file.
-- A login without a stored generation (the first login, or the state was
-  lost) starts one without counting as a change.
+- A backup that bwtidy writes is recorded under the session's generation.
+  An unrecognized file counts as old until bwtidy checks it with the current
+  master password. Logins check these files and record the result. A copied
+  or replaced file needs a fresh check even when its name stays the same.
+- A login with a missing or invalid generation starts a new one and checks
+  the files again. Losing the stored identity also makes the file records
+  untrustworthy. The login checks the files without assuming a password
+  change.
+- A marker written with a replacement identity records a password change
+  when a login stops before starting its new generation.
 
 #### The previous master password
 
@@ -2209,7 +2213,10 @@ another change sets it again.
   master password. So once the password does not open one of them, the
   route skips the rest of that generation, and a wrong password costs one
   scrypt pass per generation, not one per backup. A backup recorded as
-  `earlier` or one the state does not know is tried on its own.
+  `earlier` or one the state does not know is tried on its own. If an
+  unknown file does not open with the earlier password, bwtidy checks it
+  with the current one. This repairs a record left behind when a rewrite
+  finished before its generation was saved.
 - It answers `{"reencrypted": N, "left": M}`, the old backups it
   re-encrypted and the old backups left. A password that opens no old
   backup and no kept identity answers 422 `This password opens none of the
@@ -2221,9 +2228,10 @@ another change sets it again.
   atomically (`write_encrypted`). The scrypt work runs in a thread. A run cut
   off midway leaves every file readable with the earlier or the current
   password, so typing the password again finishes it. One run at a time per
-  account, so two requests never re-encrypt a file twice or lose one. The
-  password and the generation are taken at the start, so a login that
-  changes the master password during a run leaves the files of the run old.
+  account, so two requests never re-encrypt a file twice or lose one. When
+  the session ends or the request is cancelled the file underway finishes.
+  Any remaining files wait for another attempt. A request waiting for its
+  turn cannot run with a session that has ended.
 - `POST /api/backups/earlier-password/skip` (Continue without it) needs the
   same and answers 204. It only deletes `ask_previous_password`. It deletes
   no backup: bwtidy cannot restore from an old backup until an earlier
@@ -2264,7 +2272,9 @@ first login of this version that finds either field uses them once:
 - Only then does one PUT remove both fields, also when a backup stayed old.
   A run cut off before that PUT leaves the fields, so the next login does it
   again, and every backup is readable with one of the listed passwords or
-  the current one meanwhile. When the backups or the identity cannot be
+  the current one meanwhile. If the note lists different passwords just
+  before the write, the login leaves them in place and asks you to retry.
+  When the backups or the identity cannot be
   dealt with (a full disk, an unusable SQLite file) the fields stay too.
 - The session's state answers `backupReencryption: {"done": N, "failed":
   [NAME, ...]}` after a migration that re-encrypted backups or left old
@@ -2895,9 +2905,10 @@ page, before any other script runs.
 
 A secret input is a text input masked with CSS until "Show what I type". The
 CSS is `-webkit-text-security: disc`, which Chromium and Firefox both honor.
-Secret inputs are the secret dialog, a hidden value in Add field and the
-secret inputs of New item. They have no spell check and no autocapitalize or
-autocorrect. So no manager sees a password field to fill or to offer saving.
+Secret inputs include the secret dialog, a hidden value in Add field, the
+secret inputs of New item and the earlier master password fields. They skip
+spell check, autocapitalization and autocorrect. Password managers see a
+text field.
 
 ## Light and dark mode
 
@@ -3941,16 +3952,18 @@ digraph {
 - A queued secret `setLeaf` whose field does not exist at the write creates
   the field hidden. One whose field an earlier entry of the commit creates as
   text fails (see Writes, `setLeaf` and field types).
-- The stored text holds one identity per line. The first one encrypts new
-  values and every one decrypts. An earlier version stored one line, which
-  reads as a list of one.
-- A login whose master password does not open the stored identity keeps its
-  ciphertext aside in the setting `hidden_identity_kept` (a JSON list, newest
-  first) instead of dropping it, and starts with a new identity. Each earlier
-  master password typed through `POST /api/backups/earlier-password` is also
-  tried on every kept ciphertext. The identities of one that opens join the
-  stored ones under the current master password, so the hidden values queued
-  before the change can be written. Until then their entries fail at the
+- The primary identity is one line, so earlier releases can still open it.
+  It encrypts new values and decrypts the other recovered identities in
+  `hidden_identities_recovered`. This opens the identities with one scrypt
+  pass at login.
+- When the primary identity does not open with the master password, the
+  login keeps its ciphertext and any recovered identities together in
+  `hidden_identity_kept`. It stores the replacement identity and a rotation
+  marker in the same statement. Each earlier master password typed through
+  `POST /api/backups/earlier-password` is tried on every kept primary.
+  Recovered identities are encrypted to the current primary, so the hidden
+  values queued before the change can be written. Until then their entries
+  fail at the
   commit with `the queued hidden value was queued before the master password
   changed, type an earlier master password at a yellow Restore in the Change
   log to write it`.

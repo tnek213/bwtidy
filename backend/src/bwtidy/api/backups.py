@@ -1,6 +1,7 @@
 """Backup routes: list the encrypted backups, take one by hand, download or delete one, and
 re-encrypt the old ones with an earlier master password or continue without it."""
 
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -11,7 +12,8 @@ from pydantic import BaseModel
 from bwtidy.api.app_state import app_state
 from bwtidy.api.deps import RequestHeader, Session, require_request_header, too_many_tries
 from bwtidy.backups import BackupInfo, BackupInUse, list_backups
-from bwtidy.session import TooManyTries, WrongPassword
+from bwtidy.protocol import SESSION_COOKIE
+from bwtidy.session import SessionEnded, TooManyTries, WrongPassword
 
 router = APIRouter(prefix="/api/backups")
 
@@ -71,16 +73,20 @@ async def earlier_password(
     state = app_state(request)
     answer = EarlierPasswordAnswer(reencrypted=0, left=0)
 
-    async def attempt() -> bool:
-        result = await state.backups.reencrypt_old(body.password)
-        identity = False
-        if session.hidden is not None and session.password is not None:
-            identity = await session.hidden.recover(body.password, session.password)
+    async def attempt(stopped: Callable[[], bool]) -> bool:
+        if stopped():
+            raise SessionEnded
+        result = await state.backups.reencrypt_old(body.password, stopped)
+        if stopped():
+            raise SessionEnded
+        identity = session.hidden is not None and await session.hidden.recover(body.password)
         answer.reencrypted, answer.left = result.reencrypted, result.left
         return result.reencrypted > 0 or identity
 
     try:
-        await session.check_earlier_password(attempt)
+        await session.check_earlier_password(request.cookies.get(SESSION_COOKIE), attempt)
+    except SessionEnded:
+        raise HTTPException(status_code=401, detail="Not logged in") from None
     except TooManyTries as error:
         raise too_many_tries(error) from None
     except WrongPassword:

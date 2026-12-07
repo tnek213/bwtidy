@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Protocol
 
 from bwtidy.backups.collect import BackupSession, BackupStopped, create_backup
-from bwtidy.backups.crypto import reencrypt_one
+from bwtidy.backups.crypto import decrypts_with, reencrypt_one
 from bwtidy.backups.files import (
     BackupError,
     BackupInfo,
@@ -242,6 +242,7 @@ class BackupKeeper:
                 path.unlink()
 
     async def _create_backup(self, stop: Callable[[], bool] | None = None) -> BackupInfo:
+        generation = self.generations.current
         info = await self.backup(
             self.session,
             self.backup_dir,
@@ -250,11 +251,14 @@ class BackupKeeper:
             stop=stop,
             kept=frozenset(self.cache.unlisted),
         )
-        self.generations.record_current([info.name])
+        if generation is not None:
+            self.generations.record([info.name], generation)
         self._apply_retention(info.time)
         return info
 
-    async def reencrypt_old(self, earlier: str) -> EarlierPasswordResult:
+    async def reencrypt_old(
+        self, earlier: str, stopped: Callable[[], bool] | None = None
+    ) -> EarlierPasswordResult:
         """Try an earlier master password on the old backups, the most recent first, and
         re-encrypt each one it opens with the session's master password (docs/spec.md, The
         backup passwords).
@@ -262,8 +266,8 @@ class BackupKeeper:
         One file at a time under the backup lock, so no backup, retention or Delete runs on it
         meanwhile, and each replaced atomically with the scrypt work in a thread. A run cut off
         midway leaves every file readable with the earlier or the current password. The
-        password and the generation are taken at the start, so a login that changes the master
-        password meanwhile leaves the files of this run old.
+        password and generation are taken at the start. When the session ends the current
+        file finishes and no more are started.
 
         The files of one recorded generation were written under one master password. Once the
         earlier password does not open one of them, the rest of that generation is skipped, so
@@ -287,7 +291,10 @@ class BackupKeeper:
                 if shared is not None and shared in closed:
                     continue
                 async with self._lock:
-                    if not (self.backup_dir / info.name).is_file():
+                    if stopped is not None and stopped():
+                        break
+                    path = self.backup_dir / info.name
+                    if not path.is_file():
                         continue
                     opened = await asyncio.to_thread(
                         reencrypt_one, self.backup_dir, info.name, earlier, password
@@ -297,6 +304,10 @@ class BackupKeeper:
                         done += 1
                     elif shared is not None:
                         closed.add(shared)
+                    elif info.name not in known:
+                        ## An interrupted rewrite can leave a current file without a record.
+                        current = await asyncio.to_thread(decrypts_with, path, password)
+                        self.generations.record([info.name], generation if current else EARLIER)
             left = len(self.generations.old())
             log.info("An earlier master password re-encrypted %d backups, %d old left", done, left)
             return EarlierPasswordResult(done, left)

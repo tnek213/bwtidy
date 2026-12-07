@@ -109,9 +109,14 @@ export default function PreviousPasswordPrompt({ ask }: { ask: boolean }) {
     setSending(false)
   }
 
+  function hide() {
+    setPassword('')
+    setHidden(true)
+  }
+
   async function skip() {
     await skipOldBackups(queryClient)
-    setHidden(true)
+    hide()
   }
 
   return (
@@ -132,10 +137,10 @@ export default function PreviousPasswordPrompt({ ask }: { ask: boolean }) {
           <Button type="submit" variant="contained" color="warning" disabled={password === '' || sending}>
             Re-encrypt
           </Button>
-          <Button color="inherit" onClick={() => setHidden(true)}>
+          <Button color="inherit" disabled={sending} onClick={hide}>
             Later
           </Button>
-          <Button color="inherit" onClick={() => setSkipping(true)}>
+          <Button color="inherit" disabled={sending} onClick={() => setSkipping(true)}>
             Continue without it
           </Button>
         </Stack>

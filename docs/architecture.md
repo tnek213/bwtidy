@@ -830,7 +830,7 @@ table says why.
 | SQLite `queue` | The intake stores the rows with `enqueue` and `store_refused_secret` or with `store_ui` in one transaction. `decide` writes every status, and `decide_all` writes those of a batch in one transaction. `dismiss` and `forget_failed_values` delete failed rows and their hidden values | `queue/intake.py`, `queue/entries.py` | `retry` (`queue/commit.py`) puts failed rows back to pending with their operations refreshed in one transaction (`reset_queue_entries`). `wipe_account_data` deletes every row except the pending MCP proposals kept on Write first |
 | `tool_note_id` in SQLite `settings` | `ToolNoteId` | `vault/tool_note.py` | None |
 | `auto_commit_after_seconds`, `auto_commit_max_entries` in SQLite `settings` | `AutoCommit.configure` | `queue/autocommit.py` | None |
-| `hidden_identity` and `hidden_identity_kept` in SQLite `settings` | `HiddenValues` | `vault/hidden.py` | None |
+| `hidden_identity`, `hidden_identities_recovered`, `hidden_identity_kept` and `hidden_identity_rotated` in SQLite `settings` | `HiddenValues` | `vault/hidden.py` | None |
 | `backup_generation`, `backup_generations` and `ask_previous_password` in SQLite `settings` | `BackupGenerations`, from the unlock and the backups | `backups/generations.py` | None |
 | `mcp_token_last_used` in SQLite `settings` | `McpToken`, deleted with the token | `mcp/auth.py` | None |
 | `date_format`, `hide_tool_note`, `rare_fields_max` in SQLite `settings` | `set_display` | `api/settings.py` | None |
