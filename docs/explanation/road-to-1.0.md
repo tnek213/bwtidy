@@ -26,7 +26,7 @@ digraph {
 
 A new beta (1.0.0-beta.2, 1.0.0-beta.3 and so on) comes whenever something is
 fixed or the Bitwarden CLI has a new release. The beta becomes a release
-candidate when all of these hold:
+candidate when all of these hold. A ✓ marks a gate that is already done.
 
 - At least 10 "Works for me" reports from different people in the
   [Works for me discussion](https://github.com/tnek213/bwtidy/discussions/16),
@@ -38,9 +38,12 @@ candidate when all of these hold:
   candidate. The 8 weeks start at the first "Works for me" report by someone
   other than the author rather than at the release. That way they measure use
   instead of time.
-- No serious bug open.
-- An upgrade from one beta to the next that goes through a migration and is
-  tested.
+- No serious bug open, checked on the day the beta is to become a release
+  candidate.
+- ✓ An upgrade from one beta to the next that goes through a migration and is
+  tested. Done with the upgrade from 1.0.0-beta.3 to
+  [1.0.0-beta.4](../releases.md#100-beta4), which migrates the usage stats
+  file to its version 2.
 
 The release candidate becomes 1.0.0 after another 8 weeks with no serious
 bug, counted from the release candidate.
