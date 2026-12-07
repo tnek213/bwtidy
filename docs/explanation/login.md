@@ -132,8 +132,11 @@ even earlier master password, which you can type at its yellow Restore. The
 banner also stops once no old backup is left.
 
 Secret edits you queued before the change wait for an earlier master
-password in the same way. Until you type one they fail when bwtidy writes
-them, with a message that says so.
+password too. Until you type one they fail when bwtidy writes them, with a
+message that says so. The [Queue](../reference/ui.md#queue) page then shows a
+yellow box with the button Earlier master password. It works even when no
+old backup is left and the banner never showed, and also after Continue
+without it. Once the password opens them you can retry the failed entries.
 
 ## For developers
 

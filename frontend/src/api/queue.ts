@@ -46,6 +46,8 @@ export interface QueueEntry {
   result: QueueResult | null
   // A failed entry whose hidden value was deleted when the worker started again.
   valueGone?: boolean
+  // A pending or failed entry whose hidden value opens only with an earlier master password.
+  needsEarlierPassword?: boolean
 }
 
 export interface ApproveOutcome {

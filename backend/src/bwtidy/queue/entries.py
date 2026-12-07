@@ -62,6 +62,18 @@ def with_values_decrypted(q: QueueState, op: Operation) -> Operation:
     return op
 
 
+def waits_for_earlier(q: QueueState, row: dict[str, Any], operation: dict[str, Any]) -> bool:
+    """Whether the entry holds a hidden value that only an earlier master password can open
+    (docs/spec.md, Hidden values). Only a pending or failed entry can still be written."""
+    if not row["value_encrypted"] or row["status"] not in (PENDING, FAILED):
+        return False
+    if operation.get("kind") == "createItem":
+        values = list((operation.get("secretValues") or {}).values())
+    else:
+        values = [operation.get("value")]
+    return any(isinstance(value, str) and q.hidden.waits_for_earlier(value) for value in values)
+
+
 def pending_ui_ids(q: QueueState) -> list[int]:
     return [row["id"] for row in q.db.queue_entries(statuses=(PENDING,), source=UI)]
 
@@ -79,6 +91,7 @@ def present(q: QueueState, row: dict[str, Any]) -> dict[str, Any]:
     operation = json.loads(row["operation_json"])
     ## the ciphertext is no secret, but nothing of a hidden value leaves the backend
     hidden = bool(row["value_encrypted"] or row["value_gone"])
+    needs_earlier = waits_for_earlier(q, row, operation)
     if row["status"] == PENDING:
         try:
             op = as_operation(operation)
@@ -106,6 +119,7 @@ def present(q: QueueState, row: dict[str, Any]) -> dict[str, Any]:
         "diffError": shown["error"],
         "result": json.loads(row["result"]) if row["result"] else None,
         "valueGone": bool(row["value_gone"]),
+        "needsEarlierPassword": needs_earlier,
     }
 
 
