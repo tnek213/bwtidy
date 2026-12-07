@@ -6,6 +6,8 @@
                                   after the build passed, and only when it is missing, empty
                                   or a previous build (it holds index.html and sitemap.xml),
                                   else the command refuses
+  scripts/docs-site lists         compare the lists of the pages on GitHub and on the site, as
+                                  build does first, offline and without Kroki
   scripts/docs-site serve [ARGS]  preview it with `zensical serve`, rebuilt on every change
                                   (ARGS go to zensical, such as --dev-addr localhost:8001)
   scripts/docs-site stamp DIR     add the commit to a site built without one
@@ -31,6 +33,19 @@ Zensical writes its output and its cache inside the project, so
 `build` copies zensical.toml, docs/ and overrides/ into a temp directory and builds there: nothing
 in the checkout changes and two builds never meet. `serve` runs in the checkout and leaves site/ and
 .cache/ there, both git-ignored.
+
+GitHub shows a page with CommonMark, the site with Python-Markdown, and the two read some lists
+apart (Python-Markdown wants a blank line before a list and 4 spaces of indent for what continues
+an item). So `build`, once the tabs are in and before any diagram, has COMPARE_LISTS render each
+page both ways in the group docs: the page of the checkout with markdown-it-py's CommonMark
+(tables and strikethrough on, as on GitHub) and the build copy with Python-Markdown and the
+extensions Zensical reads from zensical.toml. It compares the list items of the two in order by
+their depth and first words, so it reports an item that only one of them shows or that they nest
+apart, and a paragraph that one of them puts in a list and the other at another depth. It also
+reports a line of a paragraph's or an item's text that starts like a list item (a dash, star or
+plus, or a number with a period, then a space), which shows as an inline " - ", unless the source
+has a backslash before its marker. Each one fails the build as `docs/PAGE:LINE: WHAT` with the
+item's or paragraph's first words. `lists` runs that comparison alone.
 
 Every backup holds docs/restore.md as RESTORE.md, with the version of the image in place of
 COMMIT on its line "Written for bwtidy COMMIT." (RESTORE_DOC_COMMIT in backups/collect.py).
@@ -465,6 +480,317 @@ def main(args):
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
 """
+## run in the group docs with the path of a zensical.toml and then triples of a page's name, its
+## Markdown in the checkout and its Markdown in the build copy. It prints NAME:LINE: WHAT for
+## each list item or paragraph that CommonMark (what GitHub shows and markdownlint parses) and
+## Python-Markdown with the site's extensions (Zensical's own reading of the config) put apart,
+## and for each line of text that starts like a list item. It exits 0 unless it fails.
+LISTS_FAILED = "the comparison of the lists failed"
+## what a list that GitHub and the site show apart asks for
+LISTS_HINT = (
+    "put a blank line before a list and before an item that follows a paragraph of the item "
+    "before, and indent what continues an item by 4 spaces (dev/release.md, The documentation "
+    "site)"
+)
+COMPARE_LISTS = r'''
+import difflib
+import re
+import sys
+from html.parser import HTMLParser
+
+## a line of rendered text that starts the way a list item does: a dash, a star, a plus or a
+## number with a period or parenthesis, then a space
+MARKER = re.compile(r"^(?:[-*+]|\d{1,9}[.)])[ \t]+(\S.*)$")
+## a list marker written with a backslash, as in \- or 1\., which is text on purpose
+ESCAPED = re.compile(r"^(\d{0,9})\\([-*+.)])")
+## an emoji shortcode or an attribute list of attr_list, which only the site turns into
+## something else
+ATTRIBUTE = r"(?:[.#][\w-]+|[\w-]+=(?:\"[^\"\n]*\"|[^\s}]+))"
+SITE_ONLY = re.compile(rf":[a-z0-9_+-]+:|\{{:?[ \t]*{ATTRIBUTE}(?:[ \t]+{ATTRIBUTE})*[ \t]*\}}")
+WORD = re.compile(r"\w+")
+## the number of words of its text that tell a block from the others
+KEY_WORDS = 5
+LIST_TAGS = {"ul", "ol"}
+## the elements that hold blocks of their own, whose text is not that of the block around them
+CONTAINERS = {"li", "ul", "ol", "pre", "table", "div", "blockquote", "details", "dl", "figure",
+              "h1", "h2", "h3", "h4", "h5", "h6", "hr"}
+## what a picture of a diagram or an icon draws, and code, holds no text of the page's own
+SKIPPED = {"svg", "script", "style", "pre"}
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "wbr"}
+
+
+def words(text):
+    """The words that tell a block from the others, in lower case."""
+    return tuple(WORD.findall(SITE_ONLY.sub(" ", text).lower())[:KEY_WORDS])
+
+
+def show(key):
+    return " ".join(key) if key else "(no text)"
+
+
+class Block:
+    """A list item or a paragraph of a page.
+
+    depth is the number of lists around it (an item counts its own list). text is its own text
+    without that of the blocks inside it, lead an item's text up to its first block. line is the
+    line of the Markdown it starts on, when the HTML says so."""
+
+    def __init__(self, kind, depth, line):
+        self.kind = kind
+        self.depth = depth
+        self.line = line
+        self.text = ""
+        self.lead = ""
+        self.led = False
+
+    def key(self):
+        return (self.depth, words(self.lead if self.kind == "li" else self.text))
+
+
+class Blocks(HTMLParser):
+    """The list items and the paragraphs of an HTML page, in order."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.items = []
+        self.paragraphs = []
+        self.stack = []
+        self.depth = 0
+        self.skip = 0
+
+    def item(self):
+        """The innermost open item, unless a list is open inside it."""
+        for tag, block in reversed(self.stack):
+            if tag == "li":
+                return block
+            if tag in LIST_TAGS:
+                return None
+        return None
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "img" and not self.skip:
+            self.handle_data(values.get("alt") or "")
+        if tag in VOID:
+            return
+        if self.skip or tag in SKIPPED:
+            self.skip += 1
+            self.stack.append((tag, None))
+            return
+        if tag in CONTAINERS and (item := self.item()) is not None:
+            item.led = True
+        line = values.get("data-line")
+        line = int(line) if line else None
+        block = None
+        if tag in LIST_TAGS:
+            self.depth += 1
+        if tag == "li":
+            block = Block(tag, self.depth, line)
+            self.items.append(block)
+        elif tag == "p":
+            block = Block(tag, self.depth, line)
+            self.paragraphs.append(block)
+        self.stack.append((tag, block))
+
+    def handle_endtag(self, tag):
+        if tag in VOID or not any(open_tag == tag for open_tag, _ in self.stack):
+            return
+        while self.stack:
+            open_tag, _ = self.stack.pop()
+            if self.skip:
+                self.skip -= 1
+            elif open_tag in LIST_TAGS:
+                self.depth -= 1
+            elif open_tag == "p" and (item := self.item()) is not None and item.lead.strip():
+                item.led = True
+            if open_tag == tag:
+                return
+
+    def handle_data(self, data):
+        if self.skip:
+            return
+        if (item := self.item()) is not None and not item.led:
+            item.lead += data
+        for open_tag, block in reversed(self.stack):
+            if block is not None:
+                block.text += data
+                return
+            if open_tag in CONTAINERS:
+                return
+
+
+def blocks(html):
+    parsed = Blocks()
+    parsed.feed(html)
+    parsed.close()
+    return parsed
+
+
+def github(source):
+    """The HTML of CommonMark (what GitHub shows), each item and paragraph with its line."""
+    from markdown_it import MarkdownIt
+
+    md = MarkdownIt("commonmark").enable(["table", "strikethrough"])
+    tokens = md.parse(source)
+    for token in tokens:
+        if token.type in ("list_item_open", "paragraph_open") and token.map:
+            token.attrSet("data-line", str(token.map[0] + 1))
+    return md.renderer.render(tokens, md.options, {})
+
+
+def site(source, config):
+    """The HTML of Python-Markdown with the extensions of the site."""
+    from markdown import Markdown
+
+    md = Markdown(extensions=config["markdown_extensions"], extension_configs=config["mdx_configs"])
+    return md.convert(source)
+
+
+def bare(line):
+    """A line of Markdown without its indent and the marks of a quote."""
+    return line.strip().lstrip(">").strip()
+
+
+def escaped(line):
+    """Whether a line of Markdown starts with a list marker that a backslash makes text."""
+    return ESCAPED.match(bare(line)) is not None
+
+
+def find_line(lines, start, key, marker):
+    """The first line from start on (1-based) whose text starts with the words of key.
+
+    With marker, only a line that starts with a list marker counts. None when none does."""
+    if not key:
+        return None
+    for index in range(max(start - 1, 0), len(lines)):
+        text = ESCAPED.sub(r"\1\2", bare(lines[index]))
+        match = MARKER.match(text)
+        if marker and not match:
+            continue
+        if match:
+            text = match.group(1)
+        if words(text)[: len(key)] == key:
+            return index + 1
+    return None
+
+
+def compare_items(lines, hub, ours, report):
+    """Report each list item that only one of the two shows, or nests at another depth."""
+    a = [item.key() for item in hub.items]
+    b = [item.key() for item in ours.items]
+    matcher = difflib.SequenceMatcher(a=a, b=b, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            continue
+        start = hub.items[i1 - 1].line if i1 else 1
+        hub_words = [key for _, key in a[i1:i2]]
+        site_words = [key for _, key in b[j1:j2]]
+        if hub_words == site_words:
+            for offset, ((hub_depth, key), (site_depth, _)) in enumerate(zip(a[i1:i2], b[j1:j2])):
+                report(
+                    hub.items[i1 + offset].line,
+                    f"list item at depth {hub_depth} on GitHub but {site_depth} on the site: "
+                    f"{show(key)}",
+                )
+            continue
+        for offset, key in enumerate(hub_words):
+            if key not in site_words:
+                report(
+                    hub.items[i1 + offset].line,
+                    f"list item on GitHub that the site does not show as one: {show(key)}",
+                )
+        for key in site_words:
+            if key not in hub_words:
+                line = find_line(lines, start, key, True) or find_line(lines, start, key, False)
+                report(
+                    line or start,
+                    f"list item on the site that GitHub does not show as one: {show(key)}",
+                )
+
+
+def compare_paragraphs(hub, ours, report):
+    """Report each paragraph that one of the two puts in a list and the other at another depth."""
+    theirs = {}
+    for paragraph in ours.paragraphs:
+        theirs.setdefault(paragraph.key()[1], []).append(paragraph.depth)
+    for paragraph in hub.paragraphs:
+        depth, key = paragraph.key()
+        site_depths = theirs.get(key)
+        if not site_depths:
+            continue
+        site_depth = site_depths.pop(0)
+        if site_depth != depth and (depth or site_depth):
+            report(
+                paragraph.line,
+                f"paragraph at list depth {depth} on GitHub but {site_depth} on the site, indent "
+                f"it by 4 spaces per list: {show(key)}",
+            )
+
+
+def compare_text(lines, where, parsed, report):
+    """Report each line of a paragraph's or item's text that starts like a list item."""
+    start = 1
+    for block in [*parsed.items, *parsed.paragraphs]:
+        if block.line:
+            start = block.line
+        for index, text in enumerate(block.text.split("\n")):
+            match = MARKER.match(text.strip())
+            if not index or not match:
+                continue
+            if block.line:
+                line = block.line + index
+            else:
+                line = find_line(lines, start, words(match.group(1)), True)
+            if line and escaped(lines[line - 1]):
+                continue
+            report(
+                line or start,
+                f"a line of text on {where} starts like a list item: {text.strip()[:40]}",
+            )
+
+
+def compare(name, source, built, config):
+    """FILE:LINE: WHAT for each difference between the lists of source on GitHub and built on
+    the site."""
+    lines = source.split("\n")
+    hub = blocks(github(source))
+    ours = blocks(site(built, config))
+    found = {}
+
+    def report(line, message):
+        found.setdefault((line or 1, message), None)
+
+    compare_items(lines, hub, ours, report)
+    compare_paragraphs(hub, ours, report)
+    items = {line for line, _ in found}
+    text = {}
+    compare_text(lines, "GitHub", hub, lambda line, message: text.setdefault(line, message))
+    compare_text(lines, "the site", ours, lambda line, message: text.setdefault(line, message))
+    for line, message in text.items():
+        if line not in items:
+            report(line, message)
+    return [f"{name}:{line}: {message}" for line, message in sorted(found)]
+
+
+def main(args):
+    from zensical.config import parse_config
+
+    config = parse_config(args[0])
+    problems = []
+    for name, original, built in zip(args[1::3], args[2::3], args[3::3]):
+        with open(original, encoding="utf-8") as file:
+            source = file.read()
+        with open(built, encoding="utf-8") as file:
+            copy = file.read()
+        problems.extend(compare(name, source, copy, config))
+    for problem in problems:
+        print(problem)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+'''
 OPENING_FENCE = re.compile(r"^([ \t]*)(`{3,}|~{3,})[ \t]*(.*?)[ \t]*$")
 ALT = re.compile(r'\balt="([^"]*)"')
 ## the rel values of a link tag that only points somewhere, so the browser never fetches its href
@@ -841,6 +1167,35 @@ def make_shell_tabs(docs: Path) -> list[str]:
     return problems
 
 
+def list_differences(docs: Path, config: Path) -> list[str]:
+    """FILE:LINE: WHAT for each list that GitHub and the site show apart, of every page under docs.
+
+    docs is a build copy, whose pages the site renders with the extensions of config. Each one is
+    compared with its page in the checkout, which GitHub shows. Needs no network."""
+    args = []
+    for page in sorted(docs.rglob("*.md")):
+        name = page.relative_to(docs.parent).as_posix()
+        args += [name, str(ROOT / name), str(page)]
+    if not args:
+        return []
+    result = subprocess.run(
+        [*DOCS_GROUP, "python", "-c", COMPARE_LISTS, str(config), *args],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        why = result.stderr.strip() or f"exit code {result.returncode}"
+        return [f"{LISTS_FAILED}, {why}"]
+    return result.stdout.splitlines()
+
+
+def report_lists(problems: list[str]) -> None:
+    for problem in problems:
+        print(f"docs-site: {problem}", file=sys.stderr)
+    if problems and not problems[0].startswith(LISTS_FAILED):
+        print(f"docs-site: {LISTS_HINT}", file=sys.stderr)
+
+
 def without_banner(site: Path) -> list[str]:
     """The HTML pages of a built site that lack the disclaimer banner's marker."""
     pages = sorted(site.rglob("*.html"))
@@ -1162,6 +1517,10 @@ def build(target: Path | None) -> int:
             return 1
         problems = make_shell_tabs(project / DOCS)
         if not problems:
+            differences = list_differences(project / DOCS, project / CONFIG)
+            report_lists(differences)
+            if differences:
+                return 1
             problems = render_diagrams(project / DOCS)
         for problem in problems:
             print(f"docs-site: {problem}", file=sys.stderr)
@@ -1196,6 +1555,23 @@ def build(target: Path | None) -> int:
     return 0
 
 
+def lists() -> int:
+    """Compare the lists of every page on GitHub and on the site, as build does, without Kroki."""
+    with tempfile.TemporaryDirectory(prefix="bwtidy-docs-lists-") as temp:
+        project = Path(temp)
+        shutil.copyfile(ROOT / CONFIG, project / CONFIG)
+        shutil.copytree(ROOT / DOCS, project / DOCS)
+        shutil.copytree(ROOT / OVERRIDES, project / OVERRIDES)
+        problems = make_shell_tabs(project / DOCS)
+        for problem in problems:
+            print(f"docs-site: {problem}", file=sys.stderr)
+        if problems:
+            return 1
+        differences = list_differences(project / DOCS, project / CONFIG)
+        report_lists(differences)
+        return 1 if differences else 0
+
+
 def serve(args: list[str]) -> int:
     ## a config beside zensical.toml that adds the version and the star count, as docs_dir and
     ## custom_dir are relative to the config file
@@ -1212,6 +1588,8 @@ def serve(args: list[str]) -> int:
 def main(args: list[str]) -> int:
     if args[:1] == ["build"] and len(args) <= 2:
         return build(Path(args[1]).absolute() if len(args) == 2 else None)
+    if args == ["lists"]:
+        return lists()
     if args[:1] == ["serve"]:
         return serve(args[1:])
     if args[:1] == ["stamp"] and len(args) == 2:

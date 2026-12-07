@@ -302,10 +302,11 @@ An account key is a server and an email.
     - `2002::/16` (6to4)
     - `2001::/32` (Teredo)
 
-  Otherwise the answer is 422 `SERVER does not resolve to a public address.`,
-  and a host that does not resolve gets the same answer. The reason is that
-  bwtidy takes any https server but nothing on the private network or in the
-  container's network.
+    Otherwise the answer is 422 `SERVER does not resolve to a public address.`,
+    and a host that does not resolve gets the same answer. The reason is that
+    bwtidy takes any https server but nothing on the private network or in the
+    container's network.
+
 - The check runs again right before `bw login`. A `POST /api/bw-login`
   (exactly that path) routed to such a worker is checked first. On a refusal
   the gateway answers the same 422 and never forwards the request. A known
@@ -927,9 +928,10 @@ session and its end.
     - It wipes the password and the session key from RAM.
     - It disables MCP.
 
-  A worker with `BWTIDY_EXIT_AFTER_SESSION=1` then exits, except when a new
-  login replaced the session. The end never waits long on `bw` (see Worker
-  mode, Bounded stops).
+    A worker with `BWTIDY_EXIT_AFTER_SESSION=1` then exits, except when a new
+    login replaced the session. The end never waits long on `bw` (see Worker
+    mode, Bounded stops).
+
 - MCP works only while a logged in tab is open, on purpose.
 - When `bw serve` exits the backend starts it again and unlocks it with the
   password from RAM, so a running session survives. If that unlock fails the
@@ -938,6 +940,7 @@ session and its end.
   not even start while it is not. So `GET /api/session` always carries
   `bwLogin` with `loggedIn`, `server` and `email`. The frontend shows a
   vault login instead of the unlock while `loggedIn` is false.
+
     - `loggedIn` comes from the status of `bw serve` when it answers and knows
       a server. Otherwise it comes from `bw status`.
     - `server` and `email` are what the CLI reports. Otherwise they are
@@ -945,6 +948,7 @@ session and its end.
     - While the account's worker does not run the page asks no worker.
       `loggedIn` is then the gateway's, and the server and email are the
       account's.
+
 - bwtidy saves no server or email. The vault login form prefills them
   from the browser's localStorage. It takes the last values typed
   (`bwtidy.accountForm`) or else the account in use (`bwtidy.account`), and
@@ -1120,8 +1124,9 @@ Every value in the grid has a coordinate, which is also its column name.
   | 5 | never | `never` |
   | null | the client's default | null |
 
-  The client's default is a setting of the browser extension. It is not in
-  the vault and bwtidy never tries to read it.
+    The client's default is a setting of the browser extension. It is not in
+    the vault and bwtidy never tries to read it.
+
 - The organizational columns are `type`, `folder` (the folder name) and
   `organization`. `organization` holds the org name and is empty for a
   personal item. `collections` is a
@@ -1144,6 +1149,7 @@ Every value in the grid has a coordinate, which is also its column name.
 - Some parts of an item are never shown or written as leaves. They survive
   every write untouched (see Writes). The grid row carries each attachment's
   id with its name for a rename, but no cell shows it. These are the parts:
+
     - `id`
     - `object`
     - `creationDate`
@@ -1329,9 +1335,10 @@ flowchart TD
     - `shownFavorite` is for a `setLeaf` of `favorite` only.
     - `shownCollectionIds` is compared as a set.
 
-  The check is a conflict when the item now differs, unless bwtidy's own
-  writes since then turned the shown value into the one now (see Own writes
-  below).
+    The check is a conflict when the item now differs, unless bwtidy's own
+    writes since then turned the shown value into the one now (see Own writes
+    below).
+
 - The conflict is the item with its expected and actual `revisionDate`
   (which may be the same) and its `column` (`folder`, `favorite` or
   `collections`). In the queue it fails only the entry that carried the shown
@@ -1351,6 +1358,7 @@ flowchart TD
   serve` to the `GET` is checked again. So are the shown values. This holds
   for every kind that writes an existing item, `trashItem` and the steps of
   `restoreItems` included.
+
     - A sync inside the batch can bring in another client's change after the
       check. Such a sync comes after a create, after a restore's move or
       untrash or with a backup by hand.
@@ -1364,19 +1372,22 @@ flowchart TD
       item for a moment as it was before the `PUT`. The batch's next write of
       the item would then conflict with its own earlier write. One that is
       still from before the own write after the wait fails as a conflict.
+
 - The server refuses a write on a copy of the item older than its own, and
   bwtidy shows that as a conflict of the item. `bw` sends its copy's
   `revisionDate` as `lastKnownRevisionDate`. Both servers answer the refusal
   with a 400:
+
     - Vaultwarden refuses the edit when its stored date is newer by 2 seconds or
       more ("The client copy of this cipher is out of date").
     - The official server refuses it when the dates differ by more than a
       second ("The item cannot be saved because it is out of date").
 
-  bwtidy knows the answer by those texts. It syncs and fails the operation as
-  a conflict like a mismatch right before the write. Any other refusal fails
-  the write with `bw`'s text. An integration test with a second CLI login as
-  another device proves it against Vaultwarden.
+    bwtidy knows the answer by those texts. It syncs and fails the operation as
+    a conflict like a mismatch right before the write. Any other refusal fails
+    the write with `bw`'s text. An integration test with a second CLI login as
+    another device proves it against Vaultwarden.
+
 - The server does not check every change. A partial update of the folder or
   favorite flag passes on a stale copy. So do the collections and the trash
   with its restore. On Vaultwarden an attachment passes too. Vaultwarden also
@@ -1404,6 +1415,7 @@ flowchart TD
   `revisionDate` before and after its write. The "after" comes from the
   answer of `bw serve` to that very `PUT`, and both stay in RAM until the
   session ends.
+
     - An operation's expected `revisionDate` may be a "before" of such a write
       (in any spelling of its instant). Then it is checked against the "after"
       instead, following the chain. So an edit made while a commit runs never
@@ -1426,8 +1438,9 @@ flowchart TD
     - the result
     - the backup's file name
 
-  Values and error messages are never logged, since either could carry a
-  value.
+    Values and error messages are never logged, since either could carry a
+    value.
+
 - `createdItemIds` (the table column `created_item_ids`, a JSON list) holds
   the new item of a `convertItem` and of an `applyTemplate` across types. It
   also holds the new item of a `moveToPersonal` and of a `createItem`, and of
@@ -1459,7 +1472,7 @@ flowchart TD
   | `convertItem` and `applyTemplate` | each mapped source and target, every coordinate the plan changes on the item as the write found it and `sshKey.publicKey` and `sshKey.keyFingerprint` when the write derived them |
   | `trashItem`, `createItem`, `restoreItems` and `setToolNoteSection` | none |
 
-  Those four kinds log no column because they work on whole items.
+    Those four kinds log no column because they work on whole items.
 
 - A custom field's name is vault content, and the log holds it anyway.
   Knowing what each change touched is worth that. The names are already plain
@@ -1476,8 +1489,8 @@ flowchart TD
     - `item` matches a row's `itemIds` or `createdItemIds`. It can be repeated.
     - `result` is `ok` or `failed`.
 
-  An unknown
-  `source` or `result` is a 422, and so is an instant that does not parse.
+    An unknown
+    `source` or `result` is a 422, and so is an instant that does not parse.
 
 ### Operations
 
@@ -1514,7 +1527,7 @@ item, then one backup and one more sync. Then come the writes one by one.
     - `renameAttachment`
     - `setToolNoteSection` for bwtidy's own note only
 
-  No other operation may touch the tool note.
+    No other operation may touch the tool note.
 
 #### `renameFolder` and `deleteFolder`
 
@@ -1572,9 +1585,10 @@ secret.
     - a uri with match 4 that Python's `re` cannot compile (`URI N is not a
       valid regular expression`)
 
-  Bitwarden evaluates such a uri as a JavaScript regular expression. So the
-  check catches only what Python rejects too. The messages name the URI by
-  its position and never by its text.
+    Bitwarden evaluates such a uri as a JavaScript regular expression. So the
+    check catches only what Python rejects too. The messages name the URI by
+    its position and never by its text.
+
 - A uri equal to a secret value of the item is refused like any plain value.
   That check comes after every other refusal, so an error never tells whether
   a uri equals a secret.
@@ -1609,20 +1623,24 @@ pass through MCP.
       the new name and the old one's `size`.
     - `DELETE` removes the old one.
 
-  The attachment gets a new id.
+    The attachment gets a new id.
+
 - When the upload or anything after it fails, the copy is deleted again and
   the entry fails. So the item keeps exactly one attachment.
+
     - While the delete of the old one has not started, the copy goes at once.
       After a failed upload that is the copy the item lists anyway, found by its
       name and an id it did not have.
     - After the delete started the copy goes only when the item still lists the
       old one, since a delete that failed late may have happened.
     - A copy that cannot be deleted again is logged by its id and both stay.
+
 - On Vaultwarden neither the upload nor the delete changes the item's
   `revisionDate`. The own write is recorded like a `PUT`'s (see Own writes).
   It comes from the upload's answer and from a `GET` right after the delete.
   So an edit queued before the rename never conflicts with it.
 - These are refused (422):
+
     - the tool note
     - an `attachmentId` the item does not have (`the item has no attachment
       with the id ID`)
@@ -1633,10 +1651,11 @@ pass through MCP.
     - the name of another attachment of the item (`the item has another
       attachment named "NAME"`)
 
-  Names are compared ignoring case (`str.casefold`). So a download of both to
-  a file system that ignores case never overwrites one with the other.
-  Bitwarden itself allows two attachments of one name, but bwtidy does not.
-  Changing only the case of the attachment's own name stays allowed.
+    Names are compared ignoring case (`str.casefold`). So a download of both to
+    a file system that ignores case never overwrites one with the other.
+    Bitwarden itself allows two attachments of one name, but bwtidy does not.
+    Changing only the case of the attachment's own name stays allowed.
+
 - Two renames of two attachments of one item to the same name end with the
   first one written. Queued in one request the second is refused at once.
   Queued in two requests the second entry fails at the write.
@@ -1736,9 +1755,10 @@ refuse it like every other operation on the note.
       applied
     - at write time on the `GET` of the item
 
-  The same rule refuses a `moveToFolder` whose folder name equals a secret
-  value of a moved item. At write time it refuses a `generateLeaf` whose
-  generated value equals a plain value of the item.
+    The same rule refuses a `moveToFolder` whose folder name equals a secret
+    value of a moved item. At write time it refuses a `generateLeaf` whose
+    generated value equals a plain value of the item.
+
 - Changing an existing custom field never changes its type. A new field gets
   the requested type, which is text by default.
 - A hidden `fieldType` for a field that the item already has with another
@@ -1900,11 +1920,12 @@ it.
     - a personal secure note whose `note` section holds its own name, found
       after a reinstall or by another bwtidy
 
-  Every user of the note goes through that one lookup. A login creates a note
-  only when none of them finds one in either group. Renaming or archiving the
-  note in another app would otherwise make the templates vanish. The next
-  login would create a second empty note. bwtidy keeps using an archived note.
-  With premium its writes keep the note archived.
+    Every user of the note goes through that one lookup. A login creates a note
+    only when none of them finds one in either group. Renaming or archiving the
+    note in another app would otherwise make the templates vanish. The next
+    login would create a second empty note. bwtidy keeps using an archived note.
+    With premium its writes keep the note archived.
+
 - For an account without premium bw lists no archived item
   (`BwClient.list_archived`). A login whose lookup finds no note therefore
   checks the archived listing first. When it answers an item that is not
@@ -1949,15 +1970,17 @@ it.
   /api/queue` too. The answer is 422 `the bwtidy note is managed by bwtidy,
   edit the templates on the Types page`. The only exceptions are bwtidy's own
   writes:
+
     - a section save, which is a `ui` queue entry of `setToolNoteSection` that
       carries the permission with it so that the commit passes it on for that
       entry alone
     - Rename it back
     - Keep this name
 
-  These say so explicitly in their call to the write path, which never judges
-  by the column. The backup password updates write the note directly through
-  `bw serve`.
+    These say so explicitly in their call to the write path, which never judges
+    by the column. The backup password updates write the note directly through
+    `bw serve`.
+
 - MCP never lists, reads or touches the note.
 - The Vault grid can leave out its row (`hideToolNote`, see Settings). Only
   the Vault grid hides it. The rows then shown are the rows of the grid, so
@@ -1984,9 +2007,10 @@ parser is in `sections/generator.py`.
     - a separator of one character or none, stored as the character or `""`
       for none and sent to `bw` as `space` and `empty` where needed
 
-  The minimums have to fit the length, since `bw` would silently make the
-  password longer than asked. An item's own setting is often there for an app
-  that cannot take long passwords.
+    The minimums have to fit the length, since `bw` would silently make the
+    password longer than asked. An item's own setting is often there for an app
+    that cannot take long passwords.
+
 - Without a section or a default the default is a password of 24 characters
   with all four classes. Settings that are not valid give the same default.
 - An item's own setting moves to the new id with a conversion. It is written
@@ -2076,8 +2100,9 @@ them.
     - an item that is gone or in the trash
     - the tool note
 
-  Checking a value only asks whether it is empty. It never logs or copies the
-  value.
+    Checking a value only asks whether it is empty. It never logs or copies the
+    value.
+
 - A conversion moves the item's entry to the new id with its `since`, as part
   of that write.
 - Every change is a queued `setToolNoteSection` of `toFill`. It is a `ui`
@@ -2193,15 +2218,16 @@ flowchart TD
       their own
     - the folders, collections and organizations as whole JSON
 
-  An attachment's `url` carries a token that differs between two listings.
-  The rest of an item is fixed by its `revisionDate`. Only the folder, the
-  favorite flag and the collections change without a new one (see Writes).
-  The archived items count apart from the others. So archiving an item
-  changes the fingerprint even when its `revisionDate` stays. The trash does
-  not count and neither do the archived items in it. The cache lists the
-  archived items in and outside the trash for this, for the restores
-  (Restoring a change log row) and for the folder checks (`renameFolder` and
-  `deleteFolder`).
+    An attachment's `url` carries a token that differs between two listings.
+    The rest of an item is fixed by its `revisionDate`. Only the folder, the
+    favorite flag and the collections change without a new one (see Writes).
+    The archived items count apart from the others. So archiving an item
+    changes the fingerprint even when its `revisionDate` stays. The trash does
+    not count and neither do the archived items in it. The cache lists the
+    archived items in and outside the trash for this, for the restores
+    (Restoring a change log row) and for the folder checks (`renameFolder` and
+    `deleteFolder`).
+
 - The fingerprint is stored in SQLite (the table `backup_fingerprints` with
   `name` and `fingerprint`) and removed with its backup. The `revisionDate`s
   it hashes are spelled as bwtidy first saw each revision. So a backup stays
@@ -2363,7 +2389,8 @@ flowchart TD
     - a backup that a failed queue entry's result names (dismiss the entry
       first)
 
-  The backups are the user's to prune.
+    The backups are the user's to prune.
+
 - The retention runs after each new backup. It deletes a backup that is not
   among the newest `BWTIDY_BACKUP_KEEP_NEWEST` (40) or is older than
   `BWTIDY_BACKUP_KEEP_DAYS` (90) days. But it always keeps the newest
@@ -2388,11 +2415,13 @@ flowchart TD
 - Every read of a backup refuses a damaged one with the same "damaged" error
   as a backup that lacks a listing. A damaged backup then gets a clear
   refusal instead of an internal error. These read a backup:
+
     - the restore plan and the write of `restoreItems` and `restoreFolder`
     - the restore plan of an attachment rename
     - the diff of a queued restore
 
-  A backup is damaged when one of these holds:
+    A backup is damaged when one of these holds:
+
     - a member does not read or fails its CRC check (an attachment too)
     - `raw/items.json`, `raw/trash.json` or `raw/archived.json` is missing or
       not a JSON list of objects
@@ -2404,12 +2433,13 @@ flowchart TD
     - `raw/folders.json` or `raw/collections.json` is there but not a list of
       objects whose `id` and `name` are strings or null
 
-  The null id stays valid because the folder listing holds a sentinel
-  without one. A backup without the optional folder or collection listing
-  still reads as before. The restore does not read
-  `raw/organizations.json`, so it checks nothing there. The CRC check reads
-  every member once per decrypt, so a restore that needs an attachment is
-  refused before it writes anything.
+    The null id stays valid because the folder listing holds a sentinel
+    without one. A backup without the optional folder or collection listing
+    still reads as before. The restore does not read
+    `raw/organizations.json`, so it checks nothing there. The CRC check reads
+    every member once per decrypt, so a restore that needs an attachment is
+    refused before it writes anything.
+
 - The disaster restore needs only age and the official Bitwarden CLI, along
   with a stock `python3` (3.8 or later with the standard library alone) once
   the backup is in the current format. Whoever restores a lost vault has a
@@ -2484,10 +2514,11 @@ and the tests prove that a backup brings the data back.
     - An archived item that the row created, or that the backup holds in the
       trash, is moved to the trash and stays archived there.
 
-  `bw serve` lists an archived item only when it is asked for archived items
-  (Backups). Without these listings a restore would take the item for gone and
-  plan it as created anew. Without premium no listing has it, so the cache
-  takes it from bw's CLI state (Backups).
+    `bw serve` lists an archived item only when it is asked for archived items
+    (Backups). Without these listings a restore would take the item for gone and
+    plan it as created anew. Without premium no listing has it, so the cache
+    takes it from bw's CLI state (Backups).
+
 - Without premium a restore that would put back an archived item, in the
   trash or not, is refused (422) before anything is written. The message
   names the item and asks to take it out of the archive first. bw's PUT
@@ -2501,12 +2532,14 @@ and the tests prove that a backup brings the data back.
   `folderId` or a collection id that it does not have. Without this a restore
   after a deleted folder or collection would fail, half done in the case of
   the collection.
+
     - A folder that the vault lacks becomes the first folder of that name or is
       created. Without a name in the backup the item goes without a folder.
     - A collection that the organization lacks becomes the collection of that
       name there, or else it is left out.
     - An item whose collections are all gone keeps the ones it has now. One that
       has none (created anew or moved back in) fails with that reason.
+
 - Whether an item that is not active is in the trash or gone comes from the
   trash listings (the archived items in the trash too) that the vault in RAM
   loads with the items. It is asked of `bw serve` again right before the item
@@ -2523,6 +2556,7 @@ and the tests prove that a backup brings the data back.
   each get their own files.
 - These are refused with 422 before anything is written, at `POST /api/queue`
   and in the write path alike:
+
     - the tool note among the ids, since it holds the backup password (the
       templates are restored by saving them on the Types page)
     - a backup that does not exist or does not decrypt with the session's
@@ -2533,8 +2567,9 @@ and the tests prove that a backup brings the data back.
     - an archived item whose organization changed since the backup
     - an item to create anew whose attachment the backup lacks
 
-  Creating the item without an attachment or with another item's attachment
-  would be silent data loss.
+    Creating the item without an attachment or with another item's attachment
+    would be silent data loss.
+
 - A `renameAttachment` row is restored through the queue by a
   `renameAttachment` of the copy it made (`attachmentIds.after`). It goes back
   to the name that its backup holds for the attachment it replaced. A
@@ -2548,15 +2583,17 @@ and the tests prove that a backup brings the data back.
   not mark the row it undid.
 - `restoreFolder {backup, folderId, changeLogId?}` puts a folder back as the
   backup's `raw/folders.json` holds it:
+
     - A folder that exists gets that name again ("rename back to "NAME"").
     - A folder that is gone is created again with a new id ("create again as
       "NAME"").
     - Nothing happens to a folder that has the name already. Nothing happens to
       a gone one either when a folder of that name exists ("leave as it is").
 
-  It is refused (422) for a backup that holds no folder with the id and for a
-  rename back to a name that another folder has now. The rename back passes
-  the secret rule like a `renameFolder`.
+    It is refused (422) for a backup that holds no folder with the id and for a
+    rename back to a name that another folder has now. The rename back passes
+    the secret rule like a `renameFolder`.
+
 - The plan of a `restoreFolder` is made again on the folders of `bw serve`
   right before the write. Its row records `restoredBackup` and
   `restoredChangeId`. Its summary is `Restore the folder "NAME" from BACKUP`
@@ -3380,7 +3417,8 @@ client](how-to/mcp.md) covers the switch and the token.
     - `{"detail": "The MCP token has expired. Replace it first: MCP token menu,
       Replace."}`
 
-  Turning it off always works.
+    Turning it off always works.
+
 - While MCP is disabled or locked every tool returns the text "bwtidy MCP is
   disabled. A logged in user must enable it in the web UI." and nothing else.
   That holds even for an argument error. A timed out session counts as locked
@@ -3403,9 +3441,11 @@ client](how-to/mcp.md) covers the switch and the token.
 - Only the token's sha256 is stored. It goes into `mcp-token.sha256` in the
   data directory, written atomically with mode 0600. Each line ends in a
   newline. These are the lines:
+
     - the hex
     - the expiry, which is a UTC ISO timestamp or `never`
     - the creation time, since not every copy keeps the file's own time
+
 - `DELETE /api/mcp/token` needs the session, removes the file and answers 204.
   `GET /api/mcp/token` answers `{"createdAt", "expiresAt", "lastUsedAt"}` and
   404 without a token. It never answers the token or its hash.
@@ -3481,9 +3521,10 @@ client](how-to/mcp.md) covers the switch and the token.
   | an operation that no longer fits the vault | `invalid` |
   | anything else | `failed` |
 
-  `reason` is never a detail or a diff, and never an operation or a value. A
-  detail can carry a value. A silent refusal reads as an entry that the user
-  has not decided yet (below).
+    `reason` is never a detail or a diff, and never an operation or a value. A
+    detail can carry a value. A silent refusal reads as an entry that the user
+    has not decided yet (below).
+
 - `end_session` ends the session like `DELETE /api/session`.
   `log_out_of_bitwarden` ends it and logs the CLI out like `POST
   /api/bw-logout`. Like every tool they work only while a session runs and
@@ -3524,10 +3565,12 @@ client](how-to/mcp.md) covers the switch and the token.
 - `propose_create_item` proposes a `createItem` with `generate_secrets` as its
   `generateColumns`. MCP never gives a secret value and has two choices per
   secret field:
+
     - Left blank it counts as not set in the fill scores and goes on the To fill
       in list.
     - Generated at write time it is a value that MCP can never read. The fill
       scores count it as set and nothing more.
+
 - A type `sshKey` or a template of type 5 is refused at once. The private key
   is a secret that MCP never gives, so the item could only fail with "SSH key
   private key is required". The message points to `propose_convert_item` on an
@@ -3663,19 +3706,22 @@ digraph {
     - a conflict without `"overwrite": true`
     - a conflict whose item or folder is gone
 
-  No ids or an unknown one are a 422.
+    No ids or an unknown one are a 422.
+
 - With overwrite a conflict is retried after a sync. Its `revisionDate`s and
   the values that it says the grid showed are taken from the vault as it is
   then. Nothing else of the operation changes. So it writes its own columns
   over the change made elsewhere, and the item's other values stay as they
   are now. The backup of that write holds the other value. These are the shown
   values:
+
     - `shownFolderIds`
     - `shownFavorite`
     - `shownCollectionIds`
     - `shownUris`
     - `shownFileName`
     - a folder's `shownName`
+
 - A failed entry's hidden value does not outlive its worker. Every start first
   fails the entries left approved. Right after that each failed entry with an
   encrypted value gets the marker `(gone after a restart)` in place of the

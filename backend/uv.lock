@@ -84,6 +84,7 @@ dev = [
     { name = "ty" },
 ]
 docs = [
+    { name = "markdown-it-py" },
     { name = "resvg-py" },
     { name = "zensical" },
 ]
@@ -111,6 +112,7 @@ dev = [
     { name = "ty", specifier = ">=0.0.1,<0.1" },
 ]
 docs = [
+    { name = "markdown-it-py", specifier = ">=4.3.0,<5" },
     { name = "resvg-py", specifier = ">=0.5.0,<0.6" },
     { name = "zensical", specifier = "==0.1.4" },
 ]
