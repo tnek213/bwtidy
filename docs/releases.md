@@ -8,7 +8,9 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- Write secret edits queued before a master password change also when no old
+  backup is left. The Queue asks for the earlier master password when an entry
+  waits for it ([#412](https://github.com/tnek213/bwtidy/pull/412))
 
 ## 1.0.0-beta.8
 

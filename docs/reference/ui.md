@@ -385,6 +385,14 @@ are masked.
 The Auto-commit box above the tabs sets when your edits are written. After
 seconds and Or at changes set the two limits and Save keeps them.
 
+A yellow box above the tabs shows when a pending or failed entry holds a
+secret value queued before your master password changed. Its button Earlier
+master password opens a dialog that takes the master password you had then.
+Open recovers those values and re-encrypts the old backups it opens. The
+Queue then lets you approve or retry the entries. This works whether or not
+old backups exist and also after Continue without it (see [Logging
+in](../explanation/login.md#the-backups-after-a-master-password-change)).
+
 On Pending:
 
 - Tick single entries or use Select all.

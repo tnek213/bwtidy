@@ -3963,10 +3963,18 @@ digraph {
   `POST /api/backups/earlier-password` is tried on every kept primary.
   Recovered identities are encrypted to the current primary, so the hidden
   values queued before the change can be written. Until then their entries
-  fail at the
-  commit with `the queued hidden value was queued before the master password
-  changed, type an earlier master password at a yellow Restore in the Change
-  log to write it`.
+  fail at the commit with `the queued hidden value was queued before the
+  master password changed, type an earlier master password at Earlier master
+  password on the Queue page, then retry it`.
+- An identity can wait while no old backup exists, for example when every
+  backup opens with the current password. The login then asks for nothing and
+  no Restore is yellow. So the queue's listing answers
+  `needsEarlierPassword: true` for each pending or failed entry whose
+  ciphertext none of the identities in RAM opens while some are kept. The
+  check decrypts in RAM and drops the value at once. An entry whose value
+  is gone or that was rejected never answers true. The Queue page offers the
+  same route for it, with its backoff and header, whether or not the login
+  asked and also after Continue without it, which this does not undo.
 - The migration from the plain fields (see The tool note, The backup
   passwords) re-encrypts the identity first with the passwords the note
   lists. One that opens with none of them is kept aside as above.
