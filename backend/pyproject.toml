@@ -1,6 +1,6 @@
 [project]
 name = "bwtidy"
-version = "1.0.0b7"
+version = "1.0.0b8"
 description = "Self-hosted web UI and MCP server for keeping a Bitwarden or Vaultwarden vault consistent"
 authors = [
     { name = "Kent Larsson", email = "kent.larsson@gmail.com" }

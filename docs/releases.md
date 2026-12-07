@@ -8,6 +8,19 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.8
+
+2026-12-07 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.8)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.7...v1.0.0-beta.8)
+
+1.0.0-beta.8 stops keeping your master password in the bwtidy note. If you
+upgrade an existing installation, nothing else is needed: the first login
+removes the master password from the note and turns on master password
+re-prompt for it. After you change your master password, bwtidy asks for the
+previous one so it can re-encrypt the older backups.
+
 - Keep master password re-prompt on for the bwtidy note, so your vault apps
   ask for your master password before they show it
   ([#393](https://github.com/tnek213/bwtidy/pull/393))
