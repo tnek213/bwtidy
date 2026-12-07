@@ -955,6 +955,7 @@ them.
     chain ends with `assert_never`, so a forgotten branch fails the type
     check. A forgotten entry in `APPLY` fails
     `tests/unit/writes/test_path.py`.
+
 - A tool note section is one module in `sections/` that fills in a
   `SectionRules`. Its name goes into `Section` and `SECTIONS` and its change
   models into `SectionChange` (all in `sections/__init__.py`). It needs a

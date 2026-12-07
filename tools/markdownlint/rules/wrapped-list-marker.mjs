@@ -8,6 +8,11 @@
 // number other than 1, so markdownlint's own rules see nothing wrong. Python-Markdown splits only
 // the paragraph that starts on the item's marker line: a later paragraph of the item is parsed on
 // its own and keeps its lines.
+//
+// This rule catches one of the ways the two parsers read a list apart, and shows it in the editor
+// through VS Code's markdownlint. The complete check is the comparison of the lists that
+// `scripts/docs-site build` runs (and `scripts/docs-site lists` alone): it renders every page with
+// both parsers and reports each list item, paragraph or line that they show apart.
 
 const MARKER = /^(\d+\.|[*+-]) +/
 const QUOTE_PREFIX = /^ {0,3}> ?/

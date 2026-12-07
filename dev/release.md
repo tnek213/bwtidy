@@ -370,6 +370,7 @@ again when a label is added or removed (the `pull_request` types `labeled` and
 ```sh
 scripts/docs-site serve           # preview on http://localhost:8000, rebuilt on every change
 scripts/docs-site build [DIR]     # the strict build, into DIR (missing, empty or a build) or a temp directory
+scripts/docs-site lists           # only compare the lists on GitHub and on the site, offline
 ```
 
 The pages of `docs/` are also a Zensical site (`zensical.toml` at the repo
@@ -545,6 +546,15 @@ as the build arg `BWTIDY_STARS`), a failed lookup only leaves it out, and a
 build without it shows only the version. `main.html` also sets the referrer
 policy `same-origin` and the issue link has `rel="noopener noreferrer"`, so a
 click on a link to another site sends no `Referer`.
+
+GitHub reads a page as CommonMark and the site with Python-Markdown, which
+needs a blank line before a list and 4 spaces of indent for each paragraph that
+continues an item. So before any diagram the build compares the list items
+and paragraphs of every page in both renderings. It fails with
+`docs/PAGE:LINE:` for each one they show apart and for a line of text that
+starts like a list item. Add the blank line or the indent it asks for. For a
+line of text move the line break off the marker. `scripts/docs-site lists`
+runs this check alone without Kroki or the network.
 
 `scripts/ci` runs `scripts/docs-site build` after the MCP reference check.
 It fails on a page of `docs/` that the nav of `zensical.toml` leaves out,

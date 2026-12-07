@@ -37,7 +37,7 @@ def write(root: Path, name: str, text: str) -> None:
 def repo(tmp_path: Path, monkeypatch, docs_site) -> Path:
     root = tmp_path / "repo"
     nav = '["index.md", "how-to/run.md", "restore.md"]'
-    write(root, "zensical.toml", f"[project]\nnav = {nav}\n")
+    write(root, "zensical.toml", f'[project]\nsite_name = "bwtidy"\nnav = {nav}\n')
     write(root, "docs/index.md", "# Home\n")
     write(root, "docs/how-to/run.md", "# Run\n")
     write(root, "docs/restore.md", f"# Restore\n\n{RESTORE_DOC_COMMIT} The project: there\n")
@@ -1178,3 +1178,125 @@ def test_the_labels_are_the_tab_titles_of_the_docs(docs_site):
         ("Linux, macOS, WSL (Bash):", "sh"),
         ("Windows (PowerShell):", "powershell"),
     )
+
+
+def list_problems(tmp_path: Path, monkeypatch, docs_site, page: str) -> list[str]:
+    """What the comparison of the lists says of page, rendered with the site's extensions."""
+    root = tmp_path / "repo"
+    write(root, "docs/page.md", page)
+    write(tmp_path / "copy", "docs/page.md", docs_site.shell_tabs(page))
+    monkeypatch.setattr(docs_site, "ROOT", root)
+    return docs_site.list_differences(tmp_path / "copy" / "docs", REAL_ROOT / "zensical.toml")
+
+
+## an item with a second paragraph, followed by the next item without a blank line: GitHub shows
+## three items, the site draws the last two as text of the second paragraph
+NO_BLANK_AFTER_PARAGRAPH = (
+    "# Page\n\n"
+    "- A route goes in its module.\n\n"
+    "    In the frontend it gets a builder.\n"
+    "- A tool note section is one module.\n"
+    "- A test goes where Tests says.\n"
+)
+
+
+def test_an_item_right_after_a_paragraph_of_the_item_before_is_reported(
+    tmp_path, monkeypatch, docs_site
+):
+    problems = list_problems(tmp_path, monkeypatch, docs_site, NO_BLANK_AFTER_PARAGRAPH)
+    assert (
+        "docs/page.md:6: list item on GitHub that the site does not show as one: "
+        "a tool note section is" in problems
+    )
+    assert any(problem.startswith("docs/page.md:7: ") for problem in problems)
+
+
+def test_the_same_list_with_a_blank_line_before_the_item_passes(tmp_path, monkeypatch, docs_site):
+    page = NO_BLANK_AFTER_PARAGRAPH.replace("builder.\n- A tool", "builder.\n\n- A tool")
+    assert list_problems(tmp_path, monkeypatch, docs_site, page) == []
+
+
+def test_a_list_nested_by_4_spaces_passes(tmp_path, monkeypatch, docs_site):
+    page = "# Page\n\n- One:\n    - first\n    - second\n- Two\n\n1. Step\n\n    - a choice\n"
+    assert list_problems(tmp_path, monkeypatch, docs_site, page) == []
+
+
+def test_a_list_nested_by_2_spaces_is_reported(tmp_path, monkeypatch, docs_site):
+    page = "# Page\n\n- One:\n  - first\n  - second\n- Two\n"
+    problems = list_problems(tmp_path, monkeypatch, docs_site, page)
+    assert problems
+    assert all(problem.startswith(("docs/page.md:4: ", "docs/page.md:5: ")) for problem in problems)
+
+
+def test_a_list_right_after_a_paragraph_is_reported(tmp_path, monkeypatch, docs_site):
+    page = "# Page\n\nThese read a backup:\n- the restore plan\n- the diff\n"
+    problems = list_problems(tmp_path, monkeypatch, docs_site, page)
+    assert problems == [
+        "docs/page.md:4: list item on GitHub that the site does not show as one: the restore plan",
+        "docs/page.md:5: list item on GitHub that the site does not show as one: the diff",
+    ]
+
+
+def test_a_wrapped_line_that_starts_with_a_dash_is_reported(tmp_path, monkeypatch, docs_site):
+    page = "# Page\n\nThe value is a range from one\n- or two words to many.\n"
+    problems = list_problems(tmp_path, monkeypatch, docs_site, page)
+    assert [problem.split(": ")[0] for problem in problems] == ["docs/page.md:4"]
+
+
+def test_a_wrapped_line_that_starts_with_a_number_is_reported(tmp_path, monkeypatch, docs_site):
+    page = "# Page\n\nThe directories have mode\n0711. A worker can pass through them.\n"
+    assert list_problems(tmp_path, monkeypatch, docs_site, page) == [
+        "docs/page.md:4: a line of text on GitHub starts like a list item: "
+        "0711. A worker can pass through them."
+    ]
+
+
+def test_a_marker_with_a_backslash_is_text_on_purpose(tmp_path, monkeypatch, docs_site):
+    page = "# Page\n\nThe directories have mode\n0711\\. A worker can pass through them.\n"
+    assert list_problems(tmp_path, monkeypatch, docs_site, page) == []
+
+
+def test_a_paragraph_of_an_item_indented_by_2_spaces_is_reported(tmp_path, monkeypatch, docs_site):
+    page = "# Page\n\n- One\n\n  More on one.\n\n- Two\n"
+    assert list_problems(tmp_path, monkeypatch, docs_site, page) == [
+        "docs/page.md:5: paragraph at list depth 1 on GitHub but 0 on the site, indent it by 4 "
+        "spaces per list: more on one"
+    ]
+    fixed = page.replace("  More", "    More")
+    assert list_problems(tmp_path, monkeypatch, docs_site, fixed) == []
+
+
+def test_cards_icons_and_a_pair_of_shell_commands_pass(tmp_path, monkeypatch, docs_site):
+    indented_pair = "".join(
+        f"    {line}" if line.strip() else line for line in PAIR.splitlines(True)
+    )
+    page = (
+        '# Page\n\n<div class="grid cards" markdown>\n\n'
+        "- :material-rocket-launch: **Run it**\n\n    ---\n\n    Start here.\n\n"
+        "- :material-book: **Read**\n\n    ---\n\n    Then this.\n\n</div>\n\n"
+        f"1. Run:\n\n{indented_pair}\n2. Done.\n"
+    )
+    assert list_problems(tmp_path, monkeypatch, docs_site, page) == []
+
+
+def test_build_fails_on_a_list_the_site_shows_apart_before_any_diagram(
+    repo, monkeypatch, capsys, docs_site
+):
+    write(repo, "docs/how-to/run.md", NO_BLANK_AFTER_PARAGRAPH)
+    seen = fake_zensical(monkeypatch, {"index.html": f"<body>{BANNER}</body>"}, docs_site)
+    assert docs_site.build(None) == 1
+    err = capsys.readouterr().err
+    assert (
+        "docs-site: docs/how-to/run.md:6: list item on GitHub that the site does not show as one"
+        in err
+    )
+    assert docs_site.LISTS_HINT in err
+    assert seen == {}
+
+
+def test_lists_compares_without_building(repo, monkeypatch, capsys, docs_site):
+    fake_zensical(monkeypatch, {}, docs_site)
+    assert docs_site.main(["lists"]) == 0
+    write(repo, "docs/how-to/run.md", NO_BLANK_AFTER_PARAGRAPH)
+    assert docs_site.main(["lists"]) == 1
+    assert "docs-site: docs/how-to/run.md:6: " in capsys.readouterr().err
