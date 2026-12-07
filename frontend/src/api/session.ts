@@ -23,8 +23,11 @@ export interface Session {
   // Whether an MCP token exists. The token itself is only in the answer that made it.
   mcpToken: boolean
   bwLogin: BwLogin
-  // Only after a login that re-encrypted the backups with a changed master password.
+  // Only after the login that ran the one-time migration of the backups.
   backupReencryption?: BackupReencryption
+  // True while the login asks for the previous master password: it changed, old backups exist and
+  // the user did not choose to continue without it.
+  askPreviousPassword?: boolean
 }
 
 export const sessionQueryKey = ['session'] as const

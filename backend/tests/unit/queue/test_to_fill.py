@@ -474,7 +474,7 @@ def test_marks_that_are_refused(env: AppEnv, item_id: str, column: str, marked: 
 
 
 def test_the_tool_note_cannot_be_marked(env: AppEnv):
-    response = mark(env, env.tool_note_id, "fields.backup-password")
+    response = mark(env, env.tool_note_id, "fields.pin")
     assert response.status_code == 422
     assert response.json()["detail"] == "the bwtidy note has no fields to fill in"
 

@@ -30,7 +30,8 @@ API_COVERAGE = {
     "account": ("gateway", "accounts cookie_notice delete_data"),
     "backups": (
         "backup gateway reencrypt",
-        "accessibility backups date_format delete_data docs/explanation docs/tutorials",
+        "accessibility backups date_format delete_data master_password_change "
+        "no_password_manager docs/explanation docs/tutorials",
     ),
     "bwlogin": ("bw_login gateway worker_mode", "accounts bw_login bw_login_race bw_logout"),
     "datatypes": (
@@ -60,8 +61,8 @@ API_COVERAGE = {
     "session": (
         "backup bw_login gateway grid mcp reencrypt session worker_mode",
         "accounts auto_commit bw_login bw_login_race bw_logout cookie_notice delete_data dismiss "
-        "mcp no_password_manager rename_attachment_ui session tab_closed docs/reference_pages "
-        "docs/tutorials",
+        "master_password_change mcp no_password_manager rename_attachment_ui session tab_closed "
+        "docs/reference_pages docs/tutorials",
     ),
     "settings": (
         "",
@@ -79,7 +80,7 @@ API_COVERAGE = {
 OTHER_COVERAGE = ("archived backup_import bw_cli_build seed", "docs_shot_switches docs_site")
 UI_COVERAGE = {
     "backups": ("backups",),
-    "changelog": ("operations",),
+    "changelog": ("backups", "operations"),
     "commit": ("operations", "queue"),
     "grid": ("datatypes", "grid", "operations", "templates"),
     "queue": ("queue",),

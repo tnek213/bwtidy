@@ -11,6 +11,11 @@ Changes on main that are not yet in a versioned Docker image.
 - Keep master password re-prompt on for the bwtidy note, so your vault apps
   ask for your master password before they show it
   ([#393](https://github.com/tnek213/bwtidy/pull/393))
+- Keep no copy of your master password in the bwtidy note. The next login
+  removes the note's password fields and clears the old values out of the
+  note's password history. After you change your master password bwtidy
+  asks for the previous one, so it can re-encrypt the older backups
+  ([#389](https://github.com/tnek213/bwtidy/pull/389))
 
 ## 1.0.0-beta.7
 

@@ -318,7 +318,7 @@ def test_generate_leaf_is_refused_on_other_columns(env: AppEnv, item_id: str, co
 
 def test_generate_leaf_is_refused_on_the_tool_note(env: AppEnv):
     note_id = env.tool_note_id
-    op = generate(env, note_id, "fields.backup-password")
+    op = generate(env, note_id, "fields.pin")
     for response in (env.post(op), enqueue_ui(env, op)):
         assert response.status_code == 422, response.text
     assert env.bw.generate_queries == []

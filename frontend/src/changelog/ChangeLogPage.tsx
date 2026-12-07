@@ -41,9 +41,11 @@ import {
   sourceLabel,
 } from './rows.ts'
 import RestoreDialog from './RestoreDialog.tsx'
+import EarlierPasswordDialog from './EarlierPasswordDialog.tsx'
 import Prose from '../theme/Prose.tsx'
 
 const NEWEST = 'The newest backup cannot be deleted, the next write may reuse it.'
+const OLD = 'This backup needs an earlier master password'
 
 // A deleted backup leaves its name on the rows it was taken for, greyed and struck through.
 // The grey is text.secondary: a fainter one would fall under the 4.5:1 contrast of WCAG AA.
@@ -177,6 +179,9 @@ export default function ChangeLogPage() {
   const backups = useBackups()
   const formatTime = useFormatTime()
   const [restoring, setRestoring] = useState<ChangeLogEntry | null>(null)
+  // What re-encrypting the backup of the change being restored did, shown in the restore dialog.
+  const [reencrypted, setReencrypted] = useState<string | null>(null)
+  const [unlocking, setUnlocking] = useState<ChangeLogEntry | null>(null)
   const [deleting, setDeleting] = useState<Backup | null>(null)
   const [reporting, setReporting] = useState(false)
   const [highlighted, setHighlighted] = useState<number | null>(null)
@@ -196,6 +201,7 @@ export default function ChangeLogPage() {
   const folderNames = new Map((grid.data?.folders ?? []).map((folder) => [folder.id, folder.name]))
   const existing = backupNames(backups.data)
   const newest = backups.data?.[0]?.name
+  const old = new Set(backups.data?.filter((backup) => backup.old).map((backup) => backup.name))
 
   if (log.isPending) {
     return (
@@ -326,15 +332,22 @@ export default function ChangeLogPage() {
                       )}
                     </TableCell>
                     <TableCell>
-                      {canRestore(row.entry, existing, grid.data?.toolNoteId) && (
-                        <Button
-                          size="small"
-                          onClick={() => setRestoring(row.entry)}
-                          sx={shared[index] ? { color: 'text.secondary' } : undefined}
-                        >
-                          Restore
-                        </Button>
-                      )}
+                      {canRestore(row.entry, existing, grid.data?.toolNoteId) &&
+                        (row.entry.backup !== null && old.has(row.entry.backup) ? (
+                          <Tooltip title={OLD} describeChild>
+                            <Button size="small" color="warning" onClick={() => setUnlocking(row.entry)}>
+                              Restore
+                            </Button>
+                          </Tooltip>
+                        ) : (
+                          <Button
+                            size="small"
+                            onClick={() => setRestoring(row.entry)}
+                            sx={shared[index] ? { color: 'text.secondary' } : undefined}
+                          >
+                            Restore
+                          </Button>
+                        ))}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -382,7 +395,27 @@ export default function ChangeLogPage() {
         lost vault from it are in RESTORE.md in every backup, whose source is docs/restore.md in the bwtidy
         repository.
       </Prose>
-      {restoring && <RestoreDialog entry={restoring} onClose={() => setRestoring(null)} />}
+      {unlocking?.backup && (
+        <EarlierPasswordDialog
+          backup={unlocking.backup}
+          onClose={() => setUnlocking(null)}
+          onOpened={(result) => {
+            setReencrypted(result)
+            setRestoring(unlocking)
+            setUnlocking(null)
+          }}
+        />
+      )}
+      {restoring && (
+        <RestoreDialog
+          entry={restoring}
+          reencrypted={reencrypted}
+          onClose={() => {
+            setRestoring(null)
+            setReencrypted(null)
+          }}
+        />
+      )}
       {reporting && <DiffReportDialog entries={entries} names={names} folderNames={folderNames} onClose={() => setReporting(false)} />}
       {deleting && <DeleteBackupDialog name={deleting.name} onClose={() => setDeleting(null)} />}
     </Box>

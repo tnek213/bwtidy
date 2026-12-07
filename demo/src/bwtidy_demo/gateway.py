@@ -111,7 +111,15 @@ NOTES = {
 ## the paths refused with every method, and those refused for POST only (POST
 ## /api/session/heartbeat and DELETE /api/session keep working)
 REFUSED_ANY = ("/api/bw-login", "/api/bw-logout", "/api/account/delete")
-REFUSED_POST = frozenset({ACCOUNT_PATH, "/api/session"})
+## a demo vault's master password never changes, so no earlier one is ever typed either
+REFUSED_POST = frozenset(
+    {
+        ACCOUNT_PATH,
+        "/api/session",
+        "/api/backups/earlier-password",
+        "/api/backups/earlier-password/skip",
+    }
+)
 ## the fetch metadata of a start from the demo's own page or typed in the address bar
 SAME_SITE = frozenset({"same-origin", "none"})
 BODY = re.compile(r"<body\b[^>]*>", re.IGNORECASE)

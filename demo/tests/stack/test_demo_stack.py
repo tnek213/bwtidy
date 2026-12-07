@@ -705,6 +705,8 @@ REFUSED_REQUESTS = [
     ("POST", "/api/session", {"password": "not-a-password"}),
     ("POST", "/api/bw-logout", None),
     ("POST", "/api/account/delete", {"password": "not-a-password"}),
+    ("POST", "/api/backups/earlier-password", {"password": "not-a-password"}),
+    ("POST", "/api/backups/earlier-password/skip", None),
 ]
 ## the same routes spelled so that only a resolved path matches them
 REFUSED_SPELLINGS = [
@@ -723,6 +725,8 @@ REFUSED_SPELLINGS = [
     ("POST", "/api/session/"),
     ("POST", "/api/account/./delete"),
     ("POST", "/api/bw-logout/"),
+    ("POST", "/api/backups/earlier-password/"),
+    ("POST", "/api/backups/./earlier-password/skip"),
 ]
 
 

@@ -58,9 +58,11 @@ unlock.
 
 The unlock sends the master password to the account's `bw serve`, which
 decrypts the vault. Then bwtidy syncs and loads the vault into the worker's
-memory. It makes sure [its note](tool-note.md) is there and re-encrypts the
-backups if your master password changed. The vault login unlocks with
-the password you typed for it, so you type it only once.
+memory. It makes sure [its note](tool-note.md) is there and checks whether
+your master password changed since the last login (see
+[The backups after a master password change](#the-backups-after-a-master-password-change)).
+The vault login unlocks with the password you typed for it, so you type it
+only once.
 
 ## The session
 
@@ -96,13 +98,42 @@ bwtidy needs your master password for these things:
   queued secret edits (see [Secret values and backups](secrets.md)).
 - A slow hash of it stays in memory to check a new login against the running
   session.
-- A copy sits in a hidden field of the bwtidy note. After you change your
-  master password the next login can still open the old backups and
-  re-encrypt them (see [The bwtidy note](tool-note.md)).
 
-The password stays in the worker's memory while the session runs. Outside
-your vault it never goes to disk. It never reaches a log or the SQLite file.
-The browser's storage and agents never get it either.
+The password stays in the worker's memory while the session runs. It never
+goes to disk, not even in [the bwtidy note](tool-note.md). It never reaches
+a log or the SQLite file. The browser's storage and agents never get it
+either.
+
+## The backups after a master password change
+
+Every backup is encrypted with the master password you had when bwtidy wrote
+it. bwtidy keeps no copy of your master password, so after you change it the
+backups made before the change no longer open with the current one. These
+are the old backups. bwtidy re-encrypts them with your current master
+password only when you type an earlier one.
+
+The first login after a change starts as usual and re-encrypts nothing. A
+banner then says that your master password changed and asks for the previous
+one. It offers three choices:
+
+- Re-encrypt with the previous master password you type. bwtidy tries it on
+  the most recent old backup first and goes back in time from there. It
+  re-encrypts every old backup it opens and tells you how many are left.
+- Later hides the banner. It comes back at the next login.
+- Continue without it stops the banner for good, until your master password
+  changes again. The old backups stay where they are. bwtidy cannot restore
+  from them until you type an earlier master password at one of the yellow
+  Restore buttons in the Change log. You can always restore from them by
+  hand with the earlier master password (see [Restoring a
+  backup](../restore.md)).
+
+A backup that the password you type does not open stays old. It may need an
+even earlier master password, which you can type at its yellow Restore. The
+banner also stops once no old backup is left.
+
+Secret edits you queued before the change wait for an earlier master
+password in the same way. Until you type one they fail when bwtidy writes
+them, with a message that says so.
 
 ## For developers
 

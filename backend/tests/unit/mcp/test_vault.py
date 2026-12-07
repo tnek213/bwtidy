@@ -97,11 +97,11 @@ def test_the_tool_note_is_invisible(env: AppEnv):
     assert data(env, "list_items", text="bwtidy")["count"] == 0
     assert "no item" in error(env, "get_item", item_id=note_id)
     near = json.dumps(data(env, "list_near_duplicates"))
-    assert "backup-password" not in near
+    assert note_id not in near
     assert "no item" in error(env, "propose_trash_item", item_id=note_id)
     assert "no item" in error(env, "propose_rename_item", item_id=note_id, name="x")
     assert "no item" in error(env, "propose_move_to_folder", item_ids=[note_id], folder="Work")
-    assert "no item" in error(env, "propose_rename_field", from_name="backup-password", to_name="x")
+    assert "no item" in error(env, "propose_rename_field", from_name="pin", to_name="x")
     assert "no item" in error(
         env, "propose_merge_items", from_item_id=note_id, to_item_id="login-1", mapping={}
     )
@@ -111,7 +111,7 @@ def test_the_tool_note_is_invisible(env: AppEnv):
     assert "no item" in error(
         env,
         "propose_merge_columns",
-        sources=["fields.backup-password"],
+        sources=["fields.pin"],
         target="notes",
         item_ids=[note_id],
     )

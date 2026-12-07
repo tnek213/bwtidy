@@ -196,7 +196,7 @@ def build_grid(
         secret_columns.update(dict.fromkeys(map(parse, listed), True))
     columns = [column(c, secret_columns[c]) for c in sorted(secret_columns, key=sort_key)]
     note_id = tool_note_id(cache, remembered)
-    ## the tool note's own field (backup-password) is no field a template should name
+    ## the tool note's own fields are no fields a template should name
     fields = vault_fields(
         [item for item in cache.items if note_id is None or item.get("id") != note_id]
     )

@@ -137,7 +137,7 @@ def test_rename_it_back_goes_through_the_write_path(env: AppEnv):
     saved = tool_note(env)
     assert saved["id"] == note["id"]
     assert body["revisionDate"] == saved["revisionDate"]
-    assert [f["name"] for f in saved["fields"]] == ["backup-password"]
+    assert saved["fields"] == []
     assert saved["reprompt"] == 1
     [entry] = env.client.get("/api/change-log").json()
     assert (entry["operationKind"], entry["itemIds"]) == ("setLeaf", [note["id"]])
@@ -244,13 +244,13 @@ def test_keep_this_name_saves_the_expected_name_through_the_write_path(env: AppE
     saved = named(env, "Pass")
     assert saved["id"] == note["id"]
     assert body["revisionDate"] == saved["revisionDate"]
-    ## only the note section is new, the templates and the password field stay
+    ## only the note section is new, the templates stay
     assert json.loads(saved["notes"]) == {
         "version": 1,
         "templates": [COMPUTER],
         "note": {"name": "Pass"},
     }
-    assert [f["name"] for f in saved["fields"]] == ["backup-password"]
+    assert saved["fields"] == []
     entries = env.client.get("/api/change-log").json()
     assert (entries[0]["operationKind"], entries[0]["itemIds"]) == (
         "setToolNoteSection",
@@ -334,8 +334,7 @@ def test_put_queues_the_templates_and_the_commit_writes_them_with_a_backup(env: 
     assert queued["result"] == {"backup": backup_name(datetime(2026, 10, 26, 12, tzinfo=UTC))}
     note = tool_note(env)
     assert json.loads(note["notes"]) == {"version": 1, "templates": [COMPUTER, WEB_LOGIN]}
-    ## the backup-password field survives the write
-    assert [f["name"] for f in note["fields"]] == ["backup-password"]
+    assert note["fields"] == []
     stored = env.client.get("/api/templates").json()
     assert stored["templates"] == [COMPUTER, WEB_LOGIN]
     assert stored["saving"] is False

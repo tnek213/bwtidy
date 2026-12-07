@@ -1,6 +1,7 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, type QueryClient, useQuery } from '@tanstack/react-query'
 import { apiFetch, apiFetchWithHeaders } from './api.ts'
 import type { Operation } from './operations.ts'
+import { sessionQueryKey } from './session.ts'
 
 export interface ChangeLogEntry {
   id: number
@@ -70,6 +71,8 @@ export interface Backup {
   name: string
   size: number
   time: string
+  // The backup does not open with the current master password, only with an earlier one.
+  old: boolean
 }
 
 // Under the change log's key, so the reload after every commit (which takes a backup) reloads it too.
@@ -82,6 +85,45 @@ export function useBackups() {
     queryFn: () => apiFetch<Backup[]>('/api/backups'),
     refetchOnMount: 'always',
   })
+}
+
+// Whether the backup is old in the backups loaded last.
+export function isOldBackup(queryClient: QueryClient, name: string): boolean {
+  return queryClient.getQueryData<Backup[]>(backupsQueryKey)?.some((backup) => backup.name === name && backup.old) ?? false
+}
+
+export interface EarlierPasswordAnswer {
+  // The old backups the password opened, now encrypted with the current master password.
+  reencrypted: number
+  // The old backups that still need an earlier master password.
+  left: number
+}
+
+// The session (whether it asks for the previous master password) and the backups with the change
+// log (which backups are old). Awaits the reload of what is shown.
+function reloadOldBackups(queryClient: QueryClient): Promise<unknown> {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: sessionQueryKey }),
+    queryClient.invalidateQueries({ queryKey: changeLogQueryKey }),
+  ])
+}
+
+// Re-encrypts the old backups that the earlier master password opens. A password that opens none
+// answers 422, too many wrong ones 429.
+export async function reencryptOldBackups(queryClient: QueryClient, password: string): Promise<EarlierPasswordAnswer> {
+  const answer = await apiFetch<EarlierPasswordAnswer>('/api/backups/earlier-password', {
+    method: 'POST',
+    body: { password },
+    headers: { 'X-Bwtidy-Request': '1' },
+  })
+  await reloadOldBackups(queryClient)
+  return answer
+}
+
+// Continue without it: the login no longer asks for the previous master password.
+export async function skipOldBackups(queryClient: QueryClient): Promise<void> {
+  await apiFetch('/api/backups/earlier-password/skip', { method: 'POST', headers: { 'X-Bwtidy-Request': '1' } })
+  await reloadOldBackups(queryClient)
 }
 
 export function downloadUrl(backup: Backup): string {

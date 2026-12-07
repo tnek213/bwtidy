@@ -139,7 +139,8 @@ rules](#layers-and-their-rules) explains what each may import.
     - the item types and template coordinates that the grid and the Types page share
     - the date and time format and the date field
     - the form dialog and the generator form
-    - the password managers' opt-out
+    - the password managers' opt-out and the field for an earlier master
+      password
 - `commit/` the commit tracker, which is `AutoCommitProvider` with its context
   and the unread marks.
 - `theme/` the color mode and the layout (Normal or Compact) as well as `Prose`,
@@ -503,8 +504,8 @@ The account's state in RAM in `vault/`:
 
 - `vault/cache.py` `VaultCache`, the vault in RAM.
 - `vault/own_writes.py` `OwnWrites`, the chain of bwtidy's own writes this session.
-- `vault/tool_note.py` finds and creates the tool note, keeps its id
-  (`ToolNoteId`) and its backup password fields.
+- `vault/tool_note.py` finds and creates the tool note and keeps its id
+  (`ToolNoteId`). It removes the plain password fields of an earlier version.
 - `vault/hidden.py` `HiddenValues`, the age identity that encrypts queued secret
   values.
 - `vault/formats.py` the cached note's templates and datatypes and `Formats`,
@@ -516,8 +517,10 @@ Backups in `backups/`:
 
 - `backups/files.py` the backup files with their listing and names, the
   retention rule and the fingerprint.
-- `backups/crypto.py` the age encryption of a backup file and the re-encryption
-  after a new master password.
+- `backups/crypto.py` the age encryption of a backup file and its
+  re-encryption with the current master password.
+- `backups/generations.py` `BackupGenerations`, which backups are old: the
+  generation of the master password and of each backup file in SQLite.
 - `backups/collect.py` `create_backup`, which checks the exports and listings
   through bw and puts them into one zip with its RESTORE.md.
 - `backups/reader.py` `BackupReader`, a decrypted backup in RAM.
@@ -776,7 +779,7 @@ The other ways in:
   entries are due at the next unlock.
 - The tool note travels with the vault. Its notes JSON holds the sections
   `templates` and `datatypes` as well as `generator` and `toFill` (one module
-  each in `sections/`). Its hidden fields hold the backups' passwords.
+  each in `sections/`). It holds no password.
 - The account directory `/data/accounts/HOST/EMAIL/` ([spec.md, Account
   directory](spec.md#account-directory)) is made at the account's first
   vault login. It holds `app/` with the SQLite file and `mcp-token.sha256`
@@ -821,17 +824,18 @@ table says why.
 | Vault items | `WritePath.apply` under its lock, each kind through its function in `APPLY` | `writes/path.py`, `writes/items.py`, `writes/create.py`, `writes/attachments.py`, `writes/restore.py` | `ensure_tool_note` (`vault/tool_note.py`) creates the tool note at the unlock. No session exists yet then and the write path needs the session's backup |
 | Folders | the folder writes under the same lock | `writes/folders.py` | None |
 | The tool note's notes JSON | `_write_note`, for a section save and for the entries of a converted item | `writes/note.py` | `new_tool_note` (`vault/tool_note.py`) gives a new note its first notes at the unlock |
-| The tool note's fields, the backup passwords | `set_backup_passwords` from the unlock in `session.py` and `new_tool_note` for a new note | `vault/tool_note.py` | The whole kind is outside the write path. It runs at the unlock before the backups are re-encrypted to a new master password |
+| The tool note's fields: the removal of an earlier version's plain password fields, the push out of their history entries and the re-prompt | `remove_plain_passwords`, `clear_plain_history` and `turn_on_reprompt` from the unlock in `session.py` | `vault/tool_note.py` | The whole kind is outside the write path. It runs at the unlock before the session starts, which the write path needs |
 | SQLite schema | `create_schema`, for a new file only | `db.py` | None. Nothing changes the tables of an existing file |
 | SQLite `change_log` | `Database.record`, from `WritePath.apply` only | `writes/path.py` | `wipe_account_data` (`queue/wipe.py`) clears it for the account data deletion |
 | SQLite `queue` | The intake stores the rows with `enqueue` and `store_refused_secret` or with `store_ui` in one transaction. `decide` writes every status, and `decide_all` writes those of a batch in one transaction. `dismiss` and `forget_failed_values` delete failed rows and their hidden values | `queue/intake.py`, `queue/entries.py` | `retry` (`queue/commit.py`) puts failed rows back to pending with their operations refreshed in one transaction (`reset_queue_entries`). `wipe_account_data` deletes every row except the pending MCP proposals kept on Write first |
 | `tool_note_id` in SQLite `settings` | `ToolNoteId` | `vault/tool_note.py` | None |
 | `auto_commit_after_seconds`, `auto_commit_max_entries` in SQLite `settings` | `AutoCommit.configure` | `queue/autocommit.py` | None |
-| `hidden_identity` in SQLite `settings` | `HiddenValues` | `vault/hidden.py` | None |
+| `hidden_identity` and `hidden_identity_kept` in SQLite `settings` | `HiddenValues` | `vault/hidden.py` | None |
+| `backup_generation`, `backup_generations` and `ask_previous_password` in SQLite `settings` | `BackupGenerations`, from the unlock and the backups | `backups/generations.py` | None |
 | `mcp_token_last_used` in SQLite `settings` | `McpToken`, deleted with the token | `mcp/auth.py` | None |
 | `date_format`, `hide_tool_note`, `rare_fields_max` in SQLite `settings` | `set_display` | `api/settings.py` | None |
 | SQLite `backup_fingerprints` | `create_backup`, one row per backup | `backups/collect.py` | `BackupKeeper` (`backups/keeper.py`) forgets a row with its backup and `wipe_account_data` clears the table |
-| Backups `*.zip.age` | `write_encrypted`, from `create_backup` and `reencrypt_all` | `backups/crypto.py` | `BackupKeeper` deletes them for the retention (`prune` in `backups/files.py`), for Delete and for the account data deletion (`wipe_account_data` in `queue/wipe.py`) |
+| Backups `*.zip.age` | `write_encrypted`, from `create_backup` as well as `reencrypt_all` (the migration at the unlock) and `reencrypt_one` (`BackupKeeper.reencrypt_old`) | `backups/crypto.py` | `BackupKeeper` deletes them for the retention (`prune` in `backups/files.py`), for Delete and for the account data deletion (`wipe_account_data` in `queue/wipe.py`) |
 | `mcp-token.sha256` | `McpToken.create` and `remove` | `mcp/auth.py` | None |
 | `bw-login-state` | `LoginStateFile.record`, through `BwLogin.note` | `login_state.py`, `bw/login.py` | None |
 | The delete marker `app/delete-requested` | `write_delete_marker`, for Delete my account | `api/account.py` | At a worker's start `drop_stale_delete_marker` deletes one that an earlier worker left. The gateway acts on it when the worker exits (`Gateway.delete_on_request`) |
@@ -841,7 +845,7 @@ table says why.
 | `stats.db`, the usage stats | `Recorder.write` in batches from what `StatsMiddleware` notes and from the samples of `Recorder.capacity`, both through `stats/db.py` | `stats/recorder.py`, `gateway/stats.py` | `open_stats` (`stats/db.py`) runs the migrations at the gateway's start and `roll_up` runs the retention |
 | `worker.log` | `Accounts.create` makes it and `open_log` opens it for the worker without following a link or blocking | `gateway/accounts.py`, `gateway/workers.py` | None |
 | The CLI state `bw/` of an account | bw itself, run by `BwLogin` and `BwServeProcess` as well as `run_cli` | `bw/` | None |
-| The vault in RAM | `VaultCache.load` | `vault/cache.py` | `replace_item` puts a tool note just written in at once (from `WritePath` and `set_backup_passwords`), so a save reads as saved before the next load |
+| The vault in RAM | `VaultCache.load` | `vault/cache.py` | `replace_item` puts a tool note just written in at once (from `WritePath` and the unlock's writes of `vault/tool_note.py`), so a save reads as saved before the next load |
 | The chain of own writes | `OwnWrites`, recorded by the write path's PUTs | `vault/own_writes.py` | None |
 
 ### Where the secret rules are enforced

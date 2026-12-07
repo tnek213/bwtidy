@@ -16,7 +16,7 @@ from tests.support.normalize_data import ALL_SECRETS, EXTRA
 from tests.support.quiet import assert_absent
 from tests.support.sections_helpers import write_notes
 
-## the tool note's backup-password field holds the master password
+## the master password is a secret the tools never answer either
 SECRETS = [*ALL_SECRETS, PASSWORD]
 READ_TOOLS = [
     "list_items",

@@ -153,6 +153,9 @@ Start a new demo at /demo.`:
   cancel): only the wrapper logs in, in process, never through the proxy.
 - `POST /api/session` (the unlock): the visitor has no password to type,
   and a working unlock form would be a credential field.
+- `POST /api/backups/earlier-password` and `POST
+  /api/backups/earlier-password/skip`: a demo vault's master password never
+  changes, and the visitor has no earlier one to type.
 - `POST /api/bw-logout` (every method).
 - `POST /api/account/delete` (Delete my account, `api/account.py`, every
   method): the end of the demo deletes the account anyway. `POST

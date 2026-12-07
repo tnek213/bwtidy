@@ -41,8 +41,17 @@ function intro(plan: RestorePlan): string {
 
 // Shows what restoring a change log row does per item, or with its folder (GET
 // /api/restore-plan), and queues the restoreItems or restoreFolder like every UI edit. A refusal
-// stays in the dialog and nothing is queued.
-export default function RestoreDialog({ entry, onClose }: { entry: ChangeLogEntry; onClose: () => void }) {
+// stays in the dialog and nothing is queued. reencrypted is what an earlier master password just did,
+// when the backup needed one.
+export default function RestoreDialog({
+  entry,
+  reencrypted = null,
+  onClose,
+}: {
+  entry: ChangeLogEntry
+  reencrypted?: string | null
+  onClose: () => void
+}) {
   const titleId = useId()
   const queryClient = useQueryClient()
   const plan = useRestorePlan(entry.id)
@@ -72,6 +81,11 @@ export default function RestoreDialog({ entry, onClose }: { entry: ChangeLogEntr
     <Dialog open onClose={onClose} aria-labelledby={titleId} fullWidth maxWidth="sm">
       <DialogTitle id={titleId}>Restore</DialogTitle>
       <DialogContent>
+        {reencrypted !== null && (
+          <Alert severity="success" sx={{ mb: 2 }}>
+            {reencrypted}
+          </Alert>
+        )}
         {plan.isPending && (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
             <CircularProgress aria-label="Loading the restore plan" />

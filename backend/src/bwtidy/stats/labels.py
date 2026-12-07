@@ -7,6 +7,8 @@ UI_OPERATION_LABELS = {
     "POST /api/backups": "Create a backup",
     "GET /api/backups/{name}": "Download a backup",
     "DELETE /api/backups/{name}": "Delete a backup",
+    "POST /api/backups/earlier-password": "Re-encrypt old backups with an earlier password",
+    "POST /api/backups/earlier-password/skip": "Continue without the previous password",
     "POST /api/bw-login": "Start Bitwarden login",
     "GET /api/bw-login/output": "Read Bitwarden login output",
     "POST /api/bw-login/input": "Answer a Bitwarden login prompt",

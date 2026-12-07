@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '../App.tsx'
-import { jsonResponse, mockFetch, renderWithQuery, typeDay } from '../test-utils.tsx'
+import { jsonResponse, mockFetch, renderWithQuery, textSecurity, typeDay } from '../test-utils.tsx'
 import { formatTime } from '../shared/format.ts'
 import { operationLabel } from '../shared/operationLabels.ts'
 import { createTheme } from '@mui/material/styles'
@@ -841,4 +841,105 @@ test('a row that names neither an item nor a folder has no Restore', async () =>
   const table = await screen.findByRole('table', { name: 'Change log' })
   await within(table).findByRole('row', { name: /createItem/ })
   expect(within(table).queryByRole('button', { name: 'Restore' })).toBeNull()
+})
+
+const NEEDS_EARLIER = 'This backup needs an earlier master password'
+
+// The change log of mockChangeLog whose backup is old while old() says so.
+function mockOldBackup(old: () => boolean, routes: Record<string, (init: RequestInit) => Response> = {}) {
+  return mockChangeLog({
+    'GET /api/backups': () => jsonResponse(200, [{ name: BACKUP, size: 1000, time: '2026-10-29T10:00:00Z', old: old() }]),
+    'GET /api/restore-plan?changeLogId=11': () => jsonResponse(200, PLAN),
+    ...routes,
+  })
+}
+
+async function openEarlierPassword() {
+  renderWithQuery(<ChangeLogPage />)
+  const table = await screen.findByRole('table', { name: 'Change log' })
+  await waitFor(() => expect(restoreButtonOf(/Code forge, gone-item/)).toHaveAttribute('title', NEEDS_EARLIER))
+  fireEvent.click(within(table).getByRole('button', { name: 'Restore' }))
+  return screen.findByRole('dialog', { name: 'Earlier master password' })
+}
+
+function typeEarlier(dialog: HTMLElement, value: string) {
+  fireEvent.change(within(dialog).getByLabelText('Earlier master password'), { target: { value } })
+}
+
+test('the Restore of a change whose backup is old is yellow and says why', async () => {
+  mockOldBackup(() => true)
+  renderWithQuery(<ChangeLogPage />)
+  await screen.findByRole('table', { name: 'Change log' })
+
+  await waitFor(() => expect(restoreButtonOf(/Code forge, gone-item/)).toHaveAttribute('title', NEEDS_EARLIER))
+  const restore = restoreButtonOf(/Code forge, gone-item/) as HTMLElement
+  expect(restore).toHaveClass('MuiButton-colorWarning')
+  fireEvent.mouseOver(restore)
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(NEEDS_EARLIER)
+})
+
+test('an earlier master password that opens the backup goes on to the restore', async () => {
+  let old = true
+  const fetchMock = mockOldBackup(() => old, {
+    'POST /api/backups/earlier-password': () => {
+      old = false
+      return jsonResponse(200, { reencrypted: 2, left: 1 })
+    },
+  })
+  const dialog = await openEarlierPassword()
+  expect(dialog).toHaveTextContent(`Backup ${BACKUP} was made before your master password changed`)
+  const field = within(dialog).getByLabelText('Earlier master password')
+  expect(field).toHaveAttribute('data-bwignore', 'true')
+  expect(textSecurity(field)).toBe('disc')
+
+  typeEarlier(dialog, 'older secret')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Re-encrypt' }))
+
+  const restore = await screen.findByRole('dialog', { name: 'Restore' })
+  expect(restore).toHaveTextContent('Re-encrypted 2 backups with the current master password. 1 old backup is left.')
+  expect(await within(restore).findByRole('list', { name: 'What the restore does' })).toBeInTheDocument()
+  expect(screen.queryByRole('dialog', { name: 'Earlier master password' })).not.toBeInTheDocument()
+  const post = fetchMock.mock.calls.find(([input]) => String(input) === '/api/backups/earlier-password')
+  expect(JSON.parse(String(post?.[1]?.body))).toEqual({ password: 'older secret' })
+  expect(new Headers(post?.[1]?.headers).get('X-Bwtidy-Request')).toBe('1')
+  fireEvent.click(within(restore).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(restoreButtonOf(/Code forge, gone-item/)).not.toHaveClass('MuiButton-colorWarning')
+})
+
+test('a backup still old after the re-encryption needs an even earlier master password', async () => {
+  mockOldBackup(() => true, {
+    'POST /api/backups/earlier-password': () => jsonResponse(200, { reencrypted: 1, left: 4 }),
+  })
+  const dialog = await openEarlierPassword()
+
+  typeEarlier(dialog, 'older secret')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Re-encrypt' }))
+
+  expect(
+    await within(dialog).findByText(
+      'Re-encrypted 1 backup with the current master password. 4 old backups are left. ' +
+        'This backup needs an even earlier master password.',
+    ),
+  ).toBeInTheDocument()
+  expect(screen.queryByRole('dialog', { name: 'Restore' })).not.toBeInTheDocument()
+  expect(within(dialog).getByLabelText('Earlier master password')).toHaveValue('')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(restoreButtonOf(/Code forge, gone-item/)).toHaveAttribute('title', NEEDS_EARLIER)
+})
+
+test('a wrong earlier master password shows the reason and keeps the field', async () => {
+  mockOldBackup(() => true, {
+    'POST /api/backups/earlier-password': () =>
+      jsonResponse(422, { detail: 'This password opens none of the old backups.' }),
+  })
+  const dialog = await openEarlierPassword()
+
+  typeEarlier(dialog, 'wrong')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Re-encrypt' }))
+
+  expect(await within(dialog).findByText('This password opens none of the old backups.')).toBeInTheDocument()
+  expect(within(dialog).getByLabelText('Earlier master password')).toHaveValue('wrong')
+  expect(screen.queryByRole('dialog', { name: 'Restore' })).not.toBeInTheDocument()
 })

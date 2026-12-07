@@ -1,18 +1,16 @@
 """Unlock and the login session against a real bw serve in the dev stack (app fixture)."""
 
-import secrets
 from pathlib import Path
 
 import pytest
 from support.app import App, Elsewhere, tool_notes, without_premium
-from support.cli import EMAIL, PASSWORD, SERVER, BwCli
+from support.cli import EMAIL, SERVER, BwCli
 
 from bwtidy.vault.tool_note import (
-    BACKUP_PASSWORD_FIELD,
-    HIDDEN_FIELD,
     TOOL_NOTE_NAME,
-    backup_password,
     find_tool_note,
+    has_plain_history,
+    has_plain_passwords,
 )
 from tests.support.section_changes import add_template, changes
 
@@ -31,12 +29,9 @@ def test_login_unlocks_and_creates_the_tool_note(app: App, bw_cli: BwCli):
     assert key
     ## the key from bw serve's unlock must work for the CLI, backups run bw export with it
     [note] = tool_notes(bw_cli, key)
-    [field] = note["fields"]
-    assert field["name"] == BACKUP_PASSWORD_FIELD
-    assert field["type"] == HIDDEN_FIELD
-    ## compared without assert ==, so a mismatch never prints the value
-    same = secrets.compare_digest(field["value"].encode(), PASSWORD.encode())
-    assert same, "backup-password is not the master password"
+    ## the note holds no password at all
+    assert note["fields"] in ([], None)
+    assert note["reprompt"] == 1
 
 
 def test_second_login_keeps_one_tool_note(app: App, bw_cli: BwCli):
@@ -102,10 +97,6 @@ def test_the_login_keeps_the_master_password_reprompt_on(app: App):
     app.settle()
     note = note_in_bw_serve(app)
     assert note["reprompt"] == 1
-    ## bw serve does not ask for the master password, it answers the field as before
-    password = backup_password(note)
-    same = password is not None and secrets.compare_digest(password.encode(), PASSWORD.encode())
-    assert same, "bw serve did not answer backup-password"
 
     assert app.client.portal is not None
     turned_off = app.client.portal.call(
@@ -168,9 +159,9 @@ def test_second_login_reuses_the_archived_tool_note(app: App, bw_cli: BwCli, tmp
         found = find_tool_note(app.session.cache, app.session.tool_note_id)
         assert found is not None
         assert found["id"] == note_id
-        password = backup_password(found)
-        same = password is not None and secrets.compare_digest(password.encode(), PASSWORD.encode())
-        assert same, "backup-password is not the master password"
+        ## compared into a bool, so a failure never prints a password
+        clean = not has_plain_passwords(found) and not has_plain_history(found)
+        assert clean, "the note holds a plain master password"
 
         second = {
             "name": "Archive follow-up",
@@ -241,11 +232,8 @@ def test_a_login_without_premium_finds_the_unlisted_archived_tool_note(
             assert found is not None
             assert found["id"] == note_id
             assert found["archivedDate"]
-            password = backup_password(found)
-            same = password is not None and secrets.compare_digest(
-                password.encode(), PASSWORD.encode()
-            )
-            assert same, "backup-password is not the master password"
+            clean = not has_plain_passwords(found) and not has_plain_history(found)
+            assert clean, "the note holds a plain master password"
             key = app.session.session_key
             assert key
             assert tool_notes(bw_cli, key) == [], "the login created a second note"

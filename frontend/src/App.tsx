@@ -8,6 +8,7 @@ import AppBar, { type Page } from './appbar/AppBar.tsx'
 import CommitFailureSnackbar from './appbar/CommitFailureSnackbar.tsx'
 import WriteAnnouncer from './appbar/WriteAnnouncer.tsx'
 import BackupReencryptionAlert from './backups/BackupReencryptionAlert.tsx'
+import PreviousPasswordPrompt from './backups/PreviousPasswordPrompt.tsx'
 import ChangeLogPage from './changelog/ChangeLogPage.tsx'
 import GridPage from './grid/GridPage.tsx'
 import AutoCommitProvider from './commit/AutoCommitProvider.tsx'
@@ -56,6 +57,7 @@ function Shell({ account }: { account: Account | null }) {
       <AppBar account={account} page={page} onPageChange={setPage} />
       <Box component="main" sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
         <BackupReencryptionAlert result={session.data?.backupReencryption} />
+        <PreviousPasswordPrompt ask={session.data?.askPreviousPassword === true} />
         {page === 'grid' && <GridPage />}
         {page === 'types' && <TypesPage onStatistics={() => setPage('statistics')} />}
         {page === 'queue' && <QueuePage />}

@@ -3,6 +3,7 @@ check, the session's state as the login routes answer it and the tool note."""
 
 import logging
 import math
+import sqlite3
 from typing import Annotated, Any
 
 from fastapi import Depends, Header, HTTPException, Request, Response
@@ -51,8 +52,12 @@ class SessionState(BaseModel):
     ## whether an MCP token exists, false while locked like mcpEnabled
     mcpToken: bool
     bwLogin: BwLoginInfo
-    ## present only when this login re-encrypted the backups (see the routes' exclude_none)
+    ## present only when this login migrated the plain passwords of the tool note and that
+    ## re-encrypted backups or left old ones (see the routes' exclude_none)
     backupReencryption: BackupReencryption | None = None
+    ## present (true) only while the previous master password is asked for: a login found the
+    ## master password changed, old backups exist and the user did not continue without it
+    askPreviousPassword: bool | None = None
 
 
 def secure_cookies(request: Request) -> bool:
@@ -92,6 +97,19 @@ def require_tool_note(session: SessionManager) -> dict[str, Any]:
     return note
 
 
+def asks_previous_password(session: SessionManager) -> bool:
+    """Whether the previous master password is asked for: a login found it changed, the user
+    did not continue without it and old backups exist. No scrypt pass, the generations tell."""
+    generations = session.generations
+    if generations is None:
+        return False
+    try:
+        return generations.asked and bool(generations.old())
+    except (OSError, sqlite3.Error) as error:
+        log.warning("Could not read the generations of the backups: %s", error)
+        return False
+
+
 async def state_of(
     session: SessionManager, token: str | None, bw_login: BwLogin, mcp_token: McpToken
 ) -> SessionState:
@@ -104,6 +122,7 @@ async def state_of(
             mcpToken=mcp_token.exists(),
             bwLogin=info,
             backupReencryption=None if result is None else BackupReencryption.of(result),
+            askPreviousPassword=True if asks_previous_password(session) else None,
         )
     return SessionState(state="locked", mcpEnabled=False, mcpToken=False, bwLogin=info)
 
@@ -121,7 +140,7 @@ async def start_session(
     Shared by POST /api/session and the finish of a Bitwarden CLI login, so both answer the
     same errors: 401 for a wrong password, 429 with Retry-After while the next try against a
     running session has to wait, 503 without bw serve, 409 with its reason for a tool note that
-    cannot take the backup passwords, 502 for anything else after the unlock, and 502 with the
+    cannot be found or written, 502 for anything else after the unlock, and 502 with the
     gateway's own text from a worker on its way out, so the frontend starts the next worker and
     repeats the login.
     """
@@ -130,12 +149,7 @@ async def start_session(
     except WrongPassword:
         raise HTTPException(status_code=401, detail="Wrong master password") from None
     except TooManyTries as error:
-        seconds = max(1, math.ceil(error.retry_after))
-        raise HTTPException(
-            status_code=429,
-            detail=f"Too many wrong passwords. Try again in {seconds} s.",
-            headers={"Retry-After": str(seconds)},
-        ) from None
+        raise too_many_tries(error) from None
     except WorkerExits:
         raise HTTPException(status_code=502, detail=WORKER_GONE) from None
     except BwUnavailable as error:
@@ -150,6 +164,16 @@ async def start_session(
         SESSION_COOKIE, token, httponly=True, samesite="strict", path="/", secure=secure
     )
     return await state_of(session, token, bw_login, mcp_token)
+
+
+def too_many_tries(error: TooManyTries) -> HTTPException:
+    """429 with Retry-After for a password check that has to wait."""
+    seconds = max(1, math.ceil(error.retry_after))
+    return HTTPException(
+        status_code=429,
+        detail=f"Too many wrong passwords. Try again in {seconds} s.",
+        headers={"Retry-After": str(seconds)},
+    )
 
 
 def logout_response(secure: bool = False) -> Response:

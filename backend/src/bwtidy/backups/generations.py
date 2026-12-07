@@ -1,0 +1,163 @@
+"""Which master password each backup file is encrypted with, as generations (docs/spec.md,
+The backup passwords).
+
+A generation is a random id that stands for one master password. A login that finds the master
+password changed starts a new one. Each backup file is recorded with the generation it was
+written or last re-encrypted under, so a listing tells the old backups (those of an earlier
+generation) without a scrypt pass. A file the state does not know counts as old until one
+decrypt with the master password at a login settles it (check_unknown). The ids are random:
+nothing stored here can be tested against a password.
+"""
+
+import json
+import logging
+import secrets
+import sqlite3
+import threading
+from pathlib import Path
+
+from bwtidy.backups.crypto import decrypts_with
+from bwtidy.backups.files import BackupError, BackupInfo, list_backups
+from bwtidy.db import ASK_PREVIOUS_PASSWORD, BACKUP_GENERATION, BACKUP_GENERATIONS, Database
+
+log = logging.getLogger(__name__)
+
+## the generation of a file that did not open with the master password of its check, so it is
+## old under every generation until an earlier master password opens it
+EARLIER = "earlier"
+
+
+class BackupGenerations:
+    """The generations of the master password and of the backup files, in the settings table.
+
+    current is the running session's generation, in RAM, None while locked. Every change of the
+    map runs under one thread lock, since the re-encryption records from a thread while a
+    backup records from the event loop.
+    """
+
+    def __init__(self, db: Database, directory: Path) -> None:
+        self.db = db
+        self.directory = directory
+        self.current: str | None = None
+        self._lock = threading.Lock()
+
+    def start(self, changed: bool) -> bool:
+        """Set the session's generation: the stored one, or a new one when the master password
+        changed or none is stored. Whether a new one started."""
+        stored = self.db.get_setting(BACKUP_GENERATION)
+        if stored is not None and not changed:
+            self.current = stored
+            return False
+        self.current = secrets.token_hex(8)
+        self.db.set_setting(BACKUP_GENERATION, self.current)
+        log.info("A new generation of the master password started")
+        return True
+
+    def end(self) -> None:
+        self.current = None
+
+    def begin(self, password: str, changed: bool) -> None:
+        """A login's part: start the session's generation (a new one when the master password
+        changed, which also asks for the previous one), then check the files the state does
+        not know. Runs in a thread. When the settings table cannot be used it is only logged."""
+        try:
+            self.start(changed)
+            if changed:
+                self.ask()
+            self.check_unknown(password)
+        except (OSError, sqlite3.Error) as error:
+            log.warning("Could not read or store the generations of the backups: %s", error)
+
+    def begin_migrated(self, opened: list[str], earlier: list[str]) -> None:
+        """A login's part after the migration of the tool note's plain passwords: the files
+        that open with the master password now are of the session's generation, the others
+        old. Runs in a thread. When the settings table cannot be used it is only logged."""
+        try:
+            self.start(False)
+            self.record(opened, self.current or "")
+            self.record(earlier, EARLIER)
+        except (OSError, sqlite3.Error) as error:
+            log.warning("Could not read or store the generations of the backups: %s", error)
+
+    def known(self) -> dict[str, str]:
+        """The generation of each file the state knows, by name."""
+        return self._read()
+
+    def _read(self) -> dict[str, str]:
+        stored = self.db.get_setting(BACKUP_GENERATIONS)
+        if stored is None:
+            return {}
+        try:
+            found = json.loads(stored)
+        except ValueError:
+            return {}
+        if not isinstance(found, dict):
+            return {}
+        return {k: v for k, v in found.items() if isinstance(k, str) and isinstance(v, str)}
+
+    def record(self, names: list[str], generation: str) -> None:
+        """Record the files as written under the generation. The map keeps only files the
+        directory still holds, so a deleted backup leaves nothing behind."""
+        if not names:
+            return
+        with self._lock:
+            known = self._read()
+            known.update(dict.fromkeys(names, generation))
+            present = {b.name for b in list_backups(self.directory)}
+            kept = {name: gen for name, gen in sorted(known.items()) if name in present}
+            self.db.set_setting(BACKUP_GENERATIONS, json.dumps(kept, sort_keys=True))
+
+    def record_current(self, names: list[str]) -> None:
+        """Record the files under the session's generation, nothing while locked."""
+        if self.current is not None:
+            self.record(names, self.current)
+
+    def old(self) -> list[BackupInfo]:
+        """The old backups, newest first: every file not of the session's generation, a file
+        the state does not know among them. Empty while locked."""
+        if self.current is None:
+            return []
+        known = self._read()
+        return [b for b in list_backups(self.directory) if known.get(b.name) != self.current]
+
+    def unknown(self) -> list[str]:
+        """The files the state knows nothing about, newest first."""
+        known = self._read()
+        return [b.name for b in list_backups(self.directory) if b.name not in known]
+
+    def check_unknown(self, password: str) -> None:
+        """Decrypt each file the state does not know with the master password once and record
+        what it showed: the session's generation, or EARLIER. A file that cannot be read stays
+        unknown. Runs in a thread, one scrypt pass per such file."""
+        if self.current is None:
+            return
+        opened: list[str] = []
+        earlier: list[str] = []
+        for name in self.unknown():
+            try:
+                found = decrypts_with(self.directory / name, password)
+            except BackupError as error:
+                log.warning("Could not read the backup %s: %s", name, error.detail)
+                continue
+            (opened if found else earlier).append(name)
+        self.record(opened, self.current)
+        self.record(earlier, EARLIER)
+        if opened or earlier:
+            log.info(
+                "Checked %d backups this account did not know: %d open with the master password",
+                len(opened) + len(earlier),
+                len(opened),
+            )
+
+    @property
+    def asked(self) -> bool:
+        """Whether a login found a changed master password and the user has not chosen
+        Continue without it since."""
+        return self.db.get_setting(ASK_PREVIOUS_PASSWORD) is not None
+
+    def ask(self) -> None:
+        self.db.set_setting(ASK_PREVIOUS_PASSWORD, "1")
+
+    def skip(self) -> None:
+        """Continue without it: the prompt stops, every backup stays as it is."""
+        self.db.delete_setting(ASK_PREVIOUS_PASSWORD)

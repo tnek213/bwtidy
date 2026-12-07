@@ -34,7 +34,7 @@ from bwtidy.api import settings as settings_api
 from bwtidy.api import statistics as statistics_api
 from bwtidy.api import templates as templates_api
 from bwtidy.api.app_state import AppState
-from bwtidy.backups import BackupKeeper
+from bwtidy.backups import BackupGenerations, BackupKeeper
 from bwtidy.bw import BwClient, BwLogin, BwServeProcess
 from bwtidy.config import Settings
 from bwtidy.db import Database
@@ -83,6 +83,7 @@ def create_app(
     formats = Formats(tool_note_id)
     backup_dir = settings.backup_dir
     hidden = HiddenValues(db)
+    generations = BackupGenerations(db, backup_dir)
 
     ## the hooks call objects built further down, which all exist before the first login
     def after_load() -> None:
@@ -110,6 +111,7 @@ def create_app(
         clock=clock,
         hidden=hidden,
         formats=formats,
+        generations=generations,
         heartbeat_timeout=settings.policy.heartbeat_timeout,
         idle_timeout=settings.policy.idle_timeout,
         bw_bin=settings.bw_bin,
@@ -121,6 +123,7 @@ def create_app(
         settings.bw_bin,
         db,
         queue_in_use=functools.partial(backup_in_use, db),
+        generations=generations,
         retention=settings.policy.retention,
         version=settings.version,
     )

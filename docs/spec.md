@@ -945,6 +945,13 @@ session and its end.
     - While the account's worker does not run the page asks no worker.
       `loggedIn` is then the gateway's, and the server and email are the
       account's.
+- After a login the session's state (`POST /api/session`, `GET
+  /api/session` and `POST /api/bw-login/finish`) also carries
+  `backupReencryption` after the migration of the tool note's plain
+  passwords and `askPreviousPassword: true` while the previous master
+  password is asked for (see The tool note, The backup passwords). Each is
+  left out otherwise. `askPreviousPassword` is read from the generations in
+  SQLite, so it costs no scrypt pass.
 - bwtidy saves no server or email. The vault login form prefills them
   from the browser's localStorage. It takes the last values typed
   (`bwtidy.accountForm`) or else the account in use (`bwtidy.account`), and
@@ -2110,63 +2117,171 @@ them.
 
 ### The backup passwords
 
-The note lists every master password that the backups may still be encrypted
-with, newest first. The hidden custom field `backup-password` holds the
-newest. While a re-encryption is unfinished the hidden custom field
-`older-backup-passwords` holds the older ones as a JSON list of strings. A
-note with only `backup-password` reads as a list of one. A note with neither
-reads as an empty list.
+The tool note holds no master password in any form. Anyone with the unlocked
+vault can read the note, and a copy of the master password encrypted with
+that same password could not open anything after a change, which is the only
+time it would be needed. So bwtidy keeps no copy anywhere. [The backups after
+a master password change](explanation/login.md#the-backups-after-a-master-password-change)
+says what a user sees.
 
-- Every write of the list makes both fields hidden whatever type they had. A
-  field turned into a text field in a vault app would show the master password
-  in the grid and to MCP. An unlock that finds one of them not hidden writes
-  the list again for that reason alone.
-- The note keeps the item option "Master password re-prompt" on (`reprompt`
-  1). bwtidy creates the note with it. An unlock that finds it off turns it on
-  again right after it finds the note, in a write that changes no other key.
-  The vault apps then ask for the master password before they show the note.
-  So nobody at an unlocked vault app reveals the master password with one
-  click. The Bitwarden CLI and `bw serve` do not enforce it and answer the
-  fields as before.
+- Every backup is encrypted with the master password of the session that
+  wrote it (see Backups). A backup that does not open with the current
+  master password is an old backup. bwtidy re-encrypts old backups only when
+  the user types an earlier master password, never on its own.
+- No password and not even a count of passwords is ever logged, shown or
+  answered.
+
+#### Generations
+
+Which backups are old is known without a scrypt pass per backup on every
+listing. A generation is a random id (16 hex digits) that stands for one
+master password. The account's SQLite `settings` keep it:
+
+- `backup_generation` holds the generation of the master password of the
+  last login.
+- `backup_generations` holds a JSON object from each backup file's name to
+  the generation it was written or last re-encrypted under. A file that did
+  not open with the master password of its check has `earlier`, which is no
+  generation. Each write of the object drops the names the backups directory
+  no longer holds.
+
+Neither holds a password, a hash of one or anything else a guess could be
+tested against more cheaply than age's own scrypt.
+
+- A login tells whether the master password changed since the last login
+  with one scrypt pass at most. The stored identity for hidden values (see
+  Hidden values) is encrypted with the master password of the last login. A
+  login whose master password does not open it found a changed password.
+- A changed password starts a new generation, and every backup of an earlier
+  one is old from then on. A login with the same password keeps the stored
+  generation and opens no backup.
+- A backup that bwtidy writes is recorded under the session's generation. A
+  backup file the state does not know (copied in, or the state was lost) is
+  old until a login decrypts it with the master password once. The login
+  records what that decrypt showed, so it happens at most once per file.
+- A login without a stored generation (the first login, or the state was
+  lost) starts one without counting as a change.
+
+#### The previous master password
+
+A login that found a changed password starts the session as usual and
+re-encrypts nothing. It sets the setting `ask_previous_password`. The
+session's state answers `askPreviousPassword: true` while that setting
+exists and old backups exist (see Session and access). So the frontend asks
+for the previous master password at every login until the user chooses
+Continue without it, which deletes the setting. A later login that finds
+another change sets it again.
+
+- `POST /api/backups/earlier-password` `{password}` needs the session and
+  the header `X-Bwtidy-Request: 1` (401 and 403 without them). It tries the
+  password on the most recent old backup first and then on each older one in
+  turn. It re-encrypts every one it opens with the current master password
+  and records it under the session's generation. Old backups it does not
+  open stay old, as they need an even earlier password. It also tries the
+  password on the identities for hidden values that were kept aside (see
+  Hidden values).
+- The backups recorded under one generation were all written under its
+  master password. So once the password does not open one of them, the
+  route skips the rest of that generation, and a wrong password costs one
+  scrypt pass per generation, not one per backup. A backup recorded as
+  `earlier` or one the state does not know is tried on its own.
+- It answers `{"reencrypted": N, "left": M}`, the old backups it
+  re-encrypted and the old backups left. A password that opens no old
+  backup and no kept identity answers 422 `This password opens none of the
+  old backups. They may need an even earlier master password.`. It counts
+  like a wrong login password against a running session, with the same
+  backoff and 429 (see Session and access).
+- The backups go one file at a time, each under the backup lock (so no
+  backup, retention or Delete runs on it meanwhile) and each written
+  atomically (`write_encrypted`). The scrypt work runs in a thread. A run cut
+  off midway leaves every file readable with the earlier or the current
+  password, so typing the password again finishes it. One run at a time per
+  account, so two requests never re-encrypt a file twice or lose one. The
+  password and the generation are taken at the start, so a login that
+  changes the master password during a run leaves the files of the run old.
+- `POST /api/backups/earlier-password/skip` (Continue without it) needs the
+  same and answers 204. It only deletes `ask_previous_password`. It deletes
+  no backup: bwtidy cannot restore from an old backup until an earlier
+  password is typed, and a manual restore with age and the earlier password
+  ([Restore a vault from a backup](restore.md)) always works.
+- `GET /api/backups` answers `old: true` for each old backup. The Change log
+  shows the Restore of a change whose backup is old in the warning color,
+  and clicking it asks for an earlier master password first (see [The web
+  UI](reference/ui.md#change-log)).
+
+```mermaid alt="A login that finds the plain fields of an earlier version migrates once, removes them and clears their values out of the note's password history. Otherwise the stored identity tells in one scrypt pass whether the master password changed. A changed one keeps the identity aside, starts a new generation that makes every earlier backup old, and asks for the previous master password. A login with the same password keeps the generation. Either way each backup file the state does not know is decrypted once. An earlier master password typed later re-encrypts the old backups it opens, the most recent first."
+flowchart TD
+  login([Login]) --> plain{Plain password fields in the note?}
+  plain -- yes --> migrate[Re-encrypt with them once, record the generations, remove the fields, clear their history]
+  plain -- no --> identity{Does the stored identity open?}
+  identity -- yes --> same[Keep the generation]
+  identity -- no --> changed[Keep the identity aside, start a new generation, ask for the previous password]
+  same --> unknown[Decrypt each unknown backup once and record it]
+  changed --> unknown
+  typed([An earlier master password typed]) --> tries[Try it on the old backups, most recent first]
+  tries -- opens one --> moved[Re-encrypt it with the master password and record it]
+  tries -- opens none --> stays[It stays old]
+```
+
+#### The migration from the plain fields
+
+Earlier versions kept the master password in plain in the note: the hidden
+field `backup-password` held the current one and, while a re-encryption was
+unfinished, `older-backup-passwords` held the older ones as a JSON list. The
+first login of this version that finds either field uses them once:
+
+- It re-encrypts the identity for hidden values and every backup that does
+  not open with the master password, trying the listed passwords newest
+  first, one file at a time and each atomically. A backup that opens with
+  none of them is recorded as `earlier` (old). Every other backup is
+  recorded under the session's generation, so an installation whose backups
+  all open sees no prompt and no yellow Restore.
+- Only then does one PUT remove both fields, also when a backup stayed old.
+  A run cut off before that PUT leaves the fields, so the next login does it
+  again, and every backup is readable with one of the listed passwords or
+  the current one meanwhile. When the backups or the identity cannot be
+  dealt with (a full disk, an unusable SQLite file) the fields stay too.
+- The session's state answers `backupReencryption: {"done": N, "failed":
+  [NAME, ...]}` after a migration that re-encrypted backups or left old
+  ones. The frontend names the old ones. It asks for no previous password.
+- The migration does not count as a change of the master password. An older
+  bwtidy that runs against the same vault writes the plain field again at
+  its login. The next login of this version migrates it again without a
+  prompt when the password did not change, and loses no backup.
+
+A Bitwarden client adds the old value of a hidden field it sees changed or
+removed to the item's `passwordHistory` as `NAME: VALUE`, and keeps the
+newest 5 entries. `bw serve` does this too, and its PUT replaces the history
+it is sent with the stored one first (`updateModelfromExistingCipher` of the
+Bitwarden clients). So the earlier versions left master passwords in the
+note's history at every change, and the migration's PUT adds the removed
+fields' values. No PUT can remove them, so bwtidy pushes them out:
+
+- Right after the migration's PUT, the login adds a throwaway hidden field
+  `bwtidy-history-clear` with a random value and gives it a new random value
+  per PUT until the history holds no entry for `backup-password` or
+  `older-backup-passwords`. Then a last PUT removes the field. With the 5
+  entries that is about 7 PUTs. The values come from Python's `secrets`
+  module and are never logged, shown or answered.
+- Bitwarden's other entries of the note's history are pushed out too. The
+  history then holds only values of the throwaway field.
+- A login that finds such entries in the history, or the throwaway field
+  left by a cut-off run, does the push out again, so a cut-off run finishes
+  at the next login. A login that finds neither writes nothing. After 12
+  PUTs that leave the entries in place the login gives up until the next
+  one and keeps the field.
+- Each of these PUTs is a write like the ones below: it reads the note fresh
+  first and keeps every other key and field as `bw serve` answered it.
+
 - Each of these writes first reads the note fresh from `bw serve`. When the
   note is no personal secure note any more the write changes nothing. It
   fails the login with 409 `the bwtidy note is not a personal secure note any
   more, move it back to your personal vault`.
-- A backup that decrypts with none of the passwords is left untouched and
-  named in the UI after the login. No password and not even the length of the
-  list is ever logged, shown or answered.
-
-On login the backups are re-encrypted with the master password without
-asking, when the list is not just the master password. When the master
-password is not first in the list it is put first and the note is saved,
-before anything is re-encrypted.
-
-Then comes the identity for hidden values (see MCP and the queue) and every
-backup that does not open with the master password. For each one the listed
-older passwords are tried, newest first. It goes one file at a time and each
-file is replaced atomically. So a run cut off at any point leaves every backup
-readable with a password still in the list, and the next login finishes the
-job.
-
-Only as the very last step does the list become the master password alone.
-That happens once the identity and every backup open with the master password
-or a backup was found unreadable with all of them.
-
-```mermaid alt="When the master password is not first in the list it is put first and the note is saved. Then the identity and the backups are re-encrypted one file at a time. Each is opened with a listed password and encrypted with the master password, and one that no listed password opens is left untouched. Only when that is done does the list shrink to the master password alone. A run cut off before that leaves the list as it was, and the next login goes on."
-flowchart TD
-  login([Login]) --> first[Put the master password first in the list when it is not, and save the note]
-  first --> each[Open the identity or the next backup with a listed password and encrypt it with the master password]
-  each -- no listed password opens it --> left[Leave it untouched and name it in the UI]
-  left --> each
-  each -- more files --> each
-  each -- cut off --> next([The next login goes on with the list as it is])
-  each -- all done --> shrink[The list becomes the master password alone]
-```
-
-The list and its order exist because of runs that are cut off. With only one
-old password kept, a run from A to B cut off halfway would leave the field at
-A. A later change to C would then try only A and C. The backups already in B
-could not be read any more.
+- The note keeps the item option "Master password re-prompt" on (`reprompt`
+  1). bwtidy creates the note with it. An unlock that finds it off turns it on
+  again right after it finds the note, in a write that changes no other key.
+  The vault apps then ask for the master password before they show the note.
+  The Bitwarden CLI and `bw serve` do not enforce it.
 
 ## Backups
 
@@ -2355,8 +2470,14 @@ flowchart TD
 - A folder or collection that an item refers to but the listing lacks is
   asked again the same way. After that it is only logged as counts, since the
   raw items still carry the ids.
-- `GET /api/backups` lists the backups with their name, size and time. `POST
-  /api/backups` takes one by hand, and the UI has no button for it.
+- `GET /api/backups` lists the backups with their name, size and time, and
+  `old` for one that does not open with the session's master password (see
+  The tool note, The backup passwords). `POST /api/backups` takes one by
+  hand, and the UI has no button for it.
+- `POST /api/backups/earlier-password` and `POST
+  /api/backups/earlier-password/skip` re-encrypt the old backups with an
+  earlier master password or stop asking for it (see The tool note, The
+  backup passwords).
 - `GET /api/backups/{name}` answers the encrypted file as a download
   (`application/octet-stream`). It does so only for a name the listing knows,
   so no path can be given. Anything else gets 404.
@@ -3774,10 +3895,22 @@ digraph {
 - A queued secret `setLeaf` whose field does not exist at the write creates
   the field hidden. One whose field an earlier entry of the commit creates as
   text fails (see Writes, `setLeaf` and field types).
-- A login may re-encrypt the backups for a new master password. Then the
-  identity is re-encrypted first (see The tool note, The backup passwords). An
-  identity that opens with none of the listed passwords is replaced. The
-  entries queued under the old one fail at the commit with the reason.
+- The stored text holds one identity per line. The first one encrypts new
+  values and every one decrypts. An earlier version stored one line, which
+  reads as a list of one.
+- A login whose master password does not open the stored identity keeps its
+  ciphertext aside in the setting `hidden_identity_kept` (a JSON list, newest
+  first) instead of dropping it, and starts with a new identity. Each earlier
+  master password typed through `POST /api/backups/earlier-password` is also
+  tried on every kept ciphertext. The identities of one that opens join the
+  stored ones under the current master password, so the hidden values queued
+  before the change can be written. Until then their entries fail at the
+  commit with `the queued hidden value was queued before the master password
+  changed, type an earlier master password at a yellow Restore in the Change
+  log to write it`.
+- The migration from the plain fields (see The tool note, The backup
+  passwords) re-encrypts the identity first with the passwords the note
+  lists. One that opens with none of them is kept aside as above.
 
 ### Silent refusal
 

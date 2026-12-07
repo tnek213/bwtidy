@@ -1,6 +1,7 @@
 """GET /api/backups/{name} downloads a backup, DELETE /api/backups/{name} deletes one
 (docs/spec.md, Backups)."""
 
+import asyncio
 import io
 import json
 import zipfile
@@ -12,12 +13,16 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import bwtidy.backups.keeper as keeper_module
+from bwtidy import passphrase
+from bwtidy.backups.crypto import decrypt_backup
 from bwtidy.backups.files import BackupError
 from bwtidy.backups.reader import BackupContents
-from bwtidy.protocol import backup_name
+from bwtidy.protocol import REQUEST_HEADER, backup_name
 from bwtidy.writes.path import WritePath
 from tests.support.app_env import AppEnv
 from tests.support.fake_bw import PASSWORD
+from tests.support.quiet import assert_absent
 
 NOW = datetime(2026, 10, 29, 12, 0, 0, tzinfo=UTC)
 ## what an age file starts with, so a download is checked without decrypting it
@@ -204,3 +209,199 @@ def test_a_failed_backup_by_hand_answers_500_with_its_text(
         500,
         {"detail": "Backup failed at export: exit 1"},
     )
+
+
+OLD = "the password before the change"
+BETWEEN = "the password between the changes"
+HEADERS = {REQUEST_HEADER: "1"}
+## oldest first: the first and the newest in OLD, the middle one in BETWEEN
+EARLIER = [(30, OLD), (20, BETWEEN), (10, OLD)]
+
+
+@pytest.fixture
+def earlier(tmp_path: Path, client: TestClient) -> list[str]:
+    """Backups the login finds that do not open with the master password, newest first."""
+    names = []
+    for age, password in EARLIER:
+        name = backup_name(NOW - timedelta(hours=age))
+        (tmp_path / "backups").mkdir(exist_ok=True)
+        (tmp_path / "backups" / name).write_bytes(passphrase.encrypt(name.encode(), password))
+        names.append(name)
+    assert client.post("/api/session", json={"password": PASSWORD}).status_code == 200
+    return list(reversed(names))
+
+
+def opens_with(tmp_path: Path, name: str, password: str) -> bool:
+    try:
+        return decrypt_backup(tmp_path / "backups" / name, password) == name.encode()
+    except BackupError:
+        return False
+
+
+def give(client: TestClient, password: str, headers: dict[str, str] = HEADERS):
+    return client.post(
+        "/api/backups/earlier-password", json={"password": password}, headers=headers
+    )
+
+
+def old_names(client: TestClient) -> list[str]:
+    return [b["name"] for b in client.get("/api/backups").json() if b["old"]]
+
+
+def test_the_listing_marks_the_old_backups(client: TestClient, earlier: list[str]):
+    listed = client.get("/api/backups").json()
+    assert [(b["name"], b["old"]) for b in listed] == [(name, True) for name in earlier]
+
+
+def test_an_earlier_password_tries_the_most_recent_old_backup_first(
+    tmp_path: Path,
+    client: TestClient,
+    earlier: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+):
+    tried: list[str] = []
+    reencrypt = keeper_module.reencrypt_one
+
+    def recording(directory: Path, name: str, old: str, new: str) -> bool:
+        tried.append(name)
+        return reencrypt(directory, name, old, new)
+
+    monkeypatch.setattr(keeper_module, "reencrypt_one", recording)
+    caplog.set_level("DEBUG")
+    response = give(client, OLD)
+    assert response.status_code == 200
+    assert response.json() == {"reencrypted": 2, "left": 1}
+    assert tried == earlier
+    assert opens_with(tmp_path, earlier[0], PASSWORD)
+    assert opens_with(tmp_path, earlier[2], PASSWORD)
+    ## the one it does not open stays old, it needs another earlier password
+    assert opens_with(tmp_path, earlier[1], BETWEEN)
+    assert old_names(client) == [earlier[1]]
+
+    tried.clear()
+    assert give(client, BETWEEN).json() == {"reencrypted": 1, "left": 0}
+    assert tried == [earlier[1]]
+    assert all(opens_with(tmp_path, name, PASSWORD) for name in earlier)
+    assert old_names(client) == []
+    for password in (OLD, BETWEEN, PASSWORD):
+        assert_absent(password, caplog.text, "the log")
+
+
+def test_a_password_that_does_not_open_a_generation_skips_the_rest_of_it(
+    tmp_path: Path, started: AppEnv, earlier: list[str], monkeypatch: pytest.MonkeyPatch
+):
+    """The backups recorded under one earlier generation share its master password: one pass
+    tells the whole generation. Files recorded as earlier are each tried on their own."""
+    generations = started.keeper.generations
+    in_old = [backup_name(NOW - timedelta(hours=age)) for age in (8, 6, 4)]
+    for name in in_old:
+        (tmp_path / "backups" / name).write_bytes(passphrase.encrypt(name.encode(), OLD))
+    generations.record(in_old, "a-generation-before")
+    tried: list[str] = []
+    reencrypt = keeper_module.reencrypt_one
+
+    def recording(directory: Path, name: str, old: str, new: str) -> bool:
+        tried.append(name)
+        return reencrypt(directory, name, old, new)
+
+    monkeypatch.setattr(keeper_module, "reencrypt_one", recording)
+    assert give(started.client, BETWEEN).json() == {"reencrypted": 1, "left": 5}
+    newest_first = list(reversed(in_old))
+    assert tried == [newest_first[0], *earlier]
+    assert opens_with(tmp_path, earlier[1], PASSWORD)
+
+    tried.clear()
+    assert give(started.client, OLD).json() == {"reencrypted": 5, "left": 0}
+    assert tried == [*newest_first, earlier[0], earlier[2]]
+    assert all(opens_with(tmp_path, name, PASSWORD) for name in [*in_old, *earlier])
+
+
+def test_a_password_that_opens_nothing_counts_like_a_wrong_login_password(
+    tmp_path: Path, started: AppEnv, earlier: list[str]
+):
+    for _ in range(3):
+        response = give(started.client, "wrong")
+        assert response.status_code == 422
+        assert response.json() == {
+            "detail": "This password opens none of the old backups. They may need an even "
+            "earlier master password."
+        }
+    refused = give(started.client, OLD)
+    assert refused.status_code == 429
+    assert refused.headers["Retry-After"] == "1"
+    assert all(
+        opens_with(tmp_path, name, password)
+        for name, (_, password) in zip(reversed(earlier), EARLIER, strict=True)
+    )
+    started.clock.advance(1)
+    assert give(started.client, OLD).status_code == 200
+    ## the backoff is the login's
+    assert started.login("wrong").status_code == 401
+
+
+def test_the_routes_need_the_request_header_and_a_session(client: TestClient, earlier: list[str]):
+    assert give(client, OLD, headers={}).status_code == 403
+    assert client.post("/api/backups/earlier-password/skip").status_code == 403
+    assert old_names(client) == earlier
+    assert client.delete("/api/session").status_code == 204
+    assert give(client, OLD).status_code == 401
+    assert client.post("/api/backups/earlier-password/skip", headers=HEADERS).status_code == 401
+
+
+def test_a_run_cut_off_midway_leaves_every_backup_readable_and_can_go_again(
+    tmp_path: Path, client: TestClient, earlier: list[str], monkeypatch: pytest.MonkeyPatch
+):
+    reencrypt = keeper_module.reencrypt_one
+    calls = 0
+
+    def cut(directory: Path, name: str, old: str, new: str) -> bool:
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            raise BackupError("write", "No space left on device")
+        return reencrypt(directory, name, old, new)
+
+    monkeypatch.setattr(keeper_module, "reencrypt_one", cut)
+    assert give(client, OLD).status_code == 500
+    assert opens_with(tmp_path, earlier[0], PASSWORD)
+    assert opens_with(tmp_path, earlier[2], OLD)
+    assert old_names(client) == earlier[1:]
+    monkeypatch.setattr(keeper_module, "reencrypt_one", reencrypt)
+    assert give(client, OLD).json() == {"reencrypted": 1, "left": 1}
+    assert opens_with(tmp_path, earlier[2], PASSWORD)
+
+
+def test_two_runs_at_once_reencrypt_each_backup_once(
+    tmp_path: Path, started: AppEnv, earlier: list[str], monkeypatch: pytest.MonkeyPatch
+):
+    done: list[str] = []
+    reencrypt = keeper_module.reencrypt_one
+
+    def recording(directory: Path, name: str, old: str, new: str) -> bool:
+        opened = reencrypt(directory, name, old, new)
+        if opened:
+            done.append(name)
+        return opened
+
+    monkeypatch.setattr(keeper_module, "reencrypt_one", recording)
+
+    async def both() -> tuple:
+        keeper = started.keeper
+        return await asyncio.gather(keeper.reencrypt_old(OLD), keeper.reencrypt_old(OLD))
+
+    first, second = started.call(both)
+    assert sorted(done) == sorted([earlier[0], earlier[2]])
+    assert first.reencrypted + second.reencrypted == 2
+    assert opens_with(tmp_path, earlier[0], PASSWORD)
+    assert opens_with(tmp_path, earlier[2], PASSWORD)
+
+
+def test_continue_without_it_deletes_nothing(tmp_path: Path, started: AppEnv, earlier: list[str]):
+    started.keeper.generations.ask()
+    assert started.session_status()["askPreviousPassword"] is True
+    response = started.client.post("/api/backups/earlier-password/skip", headers=HEADERS)
+    assert response.status_code == 204
+    assert "askPreviousPassword" not in started.session_status()
+    assert sorted(p.name for p in (tmp_path / "backups").iterdir()) == sorted(earlier)
+    assert old_names(started.client) == earlier

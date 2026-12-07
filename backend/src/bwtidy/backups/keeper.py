@@ -13,11 +13,13 @@ import contextlib
 import functools
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
 from bwtidy.backups.collect import BackupSession, BackupStopped, create_backup
+from bwtidy.backups.crypto import reencrypt_one
 from bwtidy.backups.files import (
     BackupError,
     BackupInfo,
@@ -27,6 +29,7 @@ from bwtidy.backups.files import (
     list_backups,
     prune,
 )
+from bwtidy.backups.generations import EARLIER, BackupGenerations
 from bwtidy.backups.reader import BackupReader
 from bwtidy.bw import BwError
 from bwtidy.config import DEFAULT_RETENTION, Retention
@@ -43,6 +46,15 @@ WIPE_BACKUP_STOP_LIMIT = 30.0
 
 class BackupInUse(Exception):
     """The backup cannot be deleted: a write may still rely on it. Nothing was deleted."""
+
+
+@dataclass(frozen=True)
+class EarlierPasswordResult:
+    """What an earlier master password did to the old backups: how many it re-encrypted with
+    the master password and how many old ones are left."""
+
+    reencrypted: int
+    left: int
 
 
 class Backup(Protocol):
@@ -79,6 +91,7 @@ class BackupKeeper:
         db: Database,
         *,
         queue_in_use: Callable[[str], str | None],
+        generations: BackupGenerations | None = None,
         backup: Backup | None = None,
         retention: Retention = DEFAULT_RETENTION,
         version: str = "unknown",
@@ -92,6 +105,9 @@ class BackupKeeper:
         ## looked up at init, so a test can patch the module's create_backup before create_app
         self.backup: Backup = backup or functools.partial(create_backup, version=version)
         self.reader = BackupReader(backup_dir, lambda: session.password)
+        self.generations = generations or BackupGenerations(db, backup_dir)
+        ## one run of an earlier master password at a time, so no file is re-encrypted twice
+        self._earlier_lock = asyncio.Lock()
         self._queue_in_use = queue_in_use
         self._write_backup: str | None = None
         self._lock = asyncio.Lock()
@@ -234,8 +250,56 @@ class BackupKeeper:
             stop=stop,
             kept=frozenset(self.cache.unlisted),
         )
+        self.generations.record_current([info.name])
         self._apply_retention(info.time)
         return info
+
+    async def reencrypt_old(self, earlier: str) -> EarlierPasswordResult:
+        """Try an earlier master password on the old backups, the most recent first, and
+        re-encrypt each one it opens with the session's master password (docs/spec.md, The
+        backup passwords).
+
+        One file at a time under the backup lock, so no backup, retention or Delete runs on it
+        meanwhile, and each replaced atomically with the scrypt work in a thread. A run cut off
+        midway leaves every file readable with the earlier or the current password. The
+        password and the generation are taken at the start, so a login that changes the master
+        password meanwhile leaves the files of this run old.
+
+        The files of one recorded generation were written under one master password. Once the
+        earlier password does not open one of them, the rest of that generation is skipped, so
+        a wrong password costs one scrypt pass per generation, not per backup. A file recorded
+        as earlier, or one the state does not know, is tried on its own.
+        """
+        async with self._earlier_lock:
+            password = self.session.password
+            generation = self.generations.current
+            if password is None or generation is None:
+                raise BackupError("session", "the vault is locked")
+            done = 0
+            known = self.generations.known()
+            ## the files of one generation share its master password, so one that the earlier
+            ## password does not open settles the rest of its generation without a scrypt pass
+            closed: set[str] = set()
+            for info in self.generations.old():
+                shared = known.get(info.name)
+                if shared == EARLIER:
+                    shared = None
+                if shared is not None and shared in closed:
+                    continue
+                async with self._lock:
+                    if not (self.backup_dir / info.name).is_file():
+                        continue
+                    opened = await asyncio.to_thread(
+                        reencrypt_one, self.backup_dir, info.name, earlier, password
+                    )
+                    if opened:
+                        self.generations.record([info.name], generation)
+                        done += 1
+                    elif shared is not None:
+                        closed.add(shared)
+            left = len(self.generations.old())
+            log.info("An earlier master password re-encrypted %d backups, %d old left", done, left)
+            return EarlierPasswordResult(done, left)
 
     def _apply_retention(self, now: datetime) -> None:
         """Delete the old backups the retention names, except those in use, with their

@@ -2,6 +2,7 @@
 
 import json
 import logging
+import secrets
 import sqlite3
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -15,11 +16,20 @@ from bwtidy.vault.cache import VaultCache, list_until
 log = logging.getLogger(__name__)
 
 TOOL_NOTE_NAME = "bwtidy"
+## the hidden fields where earlier versions kept the master password in plain, and the older
+## ones of an unfinished re-encryption as a JSON list. The first login of this version uses
+## them once and removes them (docs/spec.md, The backup passwords)
 BACKUP_PASSWORD_FIELD = "backup-password"
-## the master passwords before the newest that some backup may still be encrypted with
 OLDER_PASSWORDS_FIELD = "older-backup-passwords"
-SECURE_NOTE = 2
+PLAIN_PASSWORD_FIELDS = (BACKUP_PASSWORD_FIELD, OLDER_PASSWORDS_FIELD)
+## a throwaway hidden field whose value changes until bw serve has pushed the entries of the
+## plain fields out of the note's password history, then goes again
+HISTORY_CLEAR_FIELD = "bwtidy-history-clear"
+## Bitwarden keeps the newest 5 history entries: one PUT adds the field, 5 push 5 entries out
+## and one removes it. The rest is room for a history bw serve keeps longer
+HISTORY_CLEAR_WRITES = 12
 HIDDEN_FIELD = 1
+SECURE_NOTE = 2
 ## the item's "Master password re-prompt": the Bitwarden apps ask for the master password
 ## before they show the item, bw serve does not
 REPROMPT_ON = 1
@@ -36,7 +46,7 @@ GET_FAILED = (
 
 
 class ToolNoteError(Exception):
-    """The tool note cannot take the backup passwords, the message says why."""
+    """The tool note cannot be found or written at the unlock, the message says why."""
 
 
 def _personal_note(item: dict[str, Any]) -> bool:
@@ -126,7 +136,7 @@ def tool_note_id(cache: VaultCache, remembered: ToolNoteId) -> str | None:
     return note.get("id") if note else None
 
 
-def new_tool_note(password: str) -> dict[str, Any]:
+def new_tool_note() -> dict[str, Any]:
     return {
         "organizationId": None,
         "collectionIds": None,
@@ -135,7 +145,7 @@ def new_tool_note(password: str) -> dict[str, Any]:
         "name": TOOL_NOTE_NAME,
         "notes": dump_sections({"version": SECTIONS_VERSION, "templates": []}),
         "favorite": False,
-        "fields": [{"name": BACKUP_PASSWORD_FIELD, "value": password, "type": HIDDEN_FIELD}],
+        "fields": [],
         "secureNote": {"type": 0},
         "reprompt": REPROMPT_ON,
     }
@@ -206,7 +216,6 @@ async def ensure_tool_note(
     client: BwClient,
     cache: VaultCache,
     remembered: ToolNoteId,
-    password: str,
     personal_export: PersonalExport,
 ) -> dict[str, Any]:
     """Return the tool note from the loaded cache, creating it in bw serve when missing.
@@ -229,14 +238,14 @@ async def ensure_tool_note(
             cache.keep_unlisted(note)
             log.info("Found the archived bwtidy note that bw does not list")
     if note is None:
-        note = await client.create_item(new_tool_note(password))
+        note = await client.create_item(new_tool_note())
         cache.items.append(note)
     remembered.keep(cache)
     return note
 
 
 def backup_password(note: dict[str, Any]) -> str | None:
-    """The value of the backup-password field, None when the note has no such field."""
+    """The value of an earlier version's backup-password field, None without one."""
     for field in note.get("fields") or []:
         if field.get("name") == BACKUP_PASSWORD_FIELD:
             return field.get("value")
@@ -257,12 +266,8 @@ def _older_passwords(note: dict[str, Any]) -> list[str]:
 
 
 def backup_passwords(note: dict[str, Any]) -> list[str]:
-    """Every master password the backups may still be encrypted with, newest first.
-
-    The newest is the backup-password field, the older ones (left by a re-encryption that was
-    cut off) a JSON list in a second hidden field. A note with only today's single field reads
-    as a list of one, a note without it as an empty list.
-    """
+    """The master passwords an earlier version kept in the note, newest first: the
+    backup-password field, then the JSON list of older-backup-passwords. Empty without them."""
     newest = backup_password(note)
     passwords = [] if newest is None else [newest]
     for password in _older_passwords(note):
@@ -271,50 +276,65 @@ def backup_passwords(note: dict[str, Any]) -> list[str]:
     return passwords
 
 
-def backup_fields_hidden(note: dict[str, Any]) -> bool:
-    """Whether the fields a write of the list makes hidden are all hidden already.
-
-    Those are the first backup-password field and every older-backup-passwords field. A second
-    backup-password field the user made keeps its type, so it is not checked.
-    """
-    first = True
-    for field in note.get("fields") or []:
-        name = field.get("name")
-        if name == BACKUP_PASSWORD_FIELD and first:
-            first = False
-            if field.get("type") != HIDDEN_FIELD:
-                return False
-        elif name == OLDER_PASSWORDS_FIELD and field.get("type") != HIDDEN_FIELD:
-            return False
-    return True
+def has_plain_passwords(note: dict[str, Any]) -> bool:
+    """Whether the note still has a field where an earlier version kept a master password."""
+    return any(f.get("name") in PLAIN_PASSWORD_FIELDS for f in note.get("fields") or [])
 
 
-def with_backup_passwords(note: dict[str, Any], passwords: list[str]) -> dict[str, Any]:
-    """A copy of the note with the list of backup passwords in its fields, newest first.
+def _plain_history(entry: dict[str, Any]) -> bool:
+    ## a Bitwarden client adds "NAME: VALUE" of a hidden field it sees changed or removed
+    value = entry.get("password")
+    return isinstance(value, str) and any(
+        value.startswith(f"{name}: ") for name in PLAIN_PASSWORD_FIELDS
+    )
 
-    The first goes into backup-password (added when missing), the rest into the field of older
-    passwords, which is dropped when there are none. Both are hidden fields whatever type they
-    had. Every other field stays as it was.
-    """
-    newest, *older = passwords
-    fields: list[dict[str, Any]] = []
-    found = False
-    for field in note.get("fields") or []:
-        name = field.get("name")
-        if name == OLDER_PASSWORDS_FIELD:
-            continue
-        if name == BACKUP_PASSWORD_FIELD and not found:
-            found = True
-            fields.append({**field, "value": newest, "type": HIDDEN_FIELD})
-        else:
-            fields.append(dict(field))
-    if not found:
-        fields.append({"name": BACKUP_PASSWORD_FIELD, "value": newest, "type": HIDDEN_FIELD})
-    if older:
+
+def has_plain_history(note: dict[str, Any]) -> bool:
+    """Whether the note's password history holds a value of those fields."""
+    return any(_plain_history(entry) for entry in note.get("passwordHistory") or [])
+
+
+def _has_clear_field(note: dict[str, Any]) -> bool:
+    return any(f.get("name") == HISTORY_CLEAR_FIELD for f in note.get("fields") or [])
+
+
+def needs_history_clear(note: dict[str, Any]) -> bool:
+    """Whether the note's history still holds a value of the plain fields, or a cut-off push
+    out left its throwaway field (see clear_plain_history)."""
+    return has_plain_history(note) or _has_clear_field(note)
+
+
+def _with_clear_value(note: dict[str, Any]) -> dict[str, Any]:
+    """A copy of the note whose throwaway field holds a new random value, added at the end
+    when the note has none."""
+    value = secrets.token_urlsafe(32)
+    fields = [
+        {**f, "value": value} if f.get("name") == HISTORY_CLEAR_FIELD else dict(f)
+        for f in note.get("fields") or []
+    ]
+    if not _has_clear_field(note):
         fields.append(
-            {"name": OLDER_PASSWORDS_FIELD, "value": json.dumps(older), "type": HIDDEN_FIELD}
+            {"name": HISTORY_CLEAR_FIELD, "value": value, "type": HIDDEN_FIELD, "linkedId": None}
         )
     return {**note, "fields": fields}
+
+
+def _without_clear_field(note: dict[str, Any]) -> dict[str, Any]:
+    fields = [dict(f) for f in note.get("fields") or [] if f.get("name") != HISTORY_CLEAR_FIELD]
+    return {**note, "fields": fields}
+
+
+def without_plain_passwords(note: dict[str, Any]) -> dict[str, Any]:
+    """A copy of the note without those fields and without their entries in the password
+    history. Every other field, entry and key stays as it was."""
+    fields = [
+        dict(f) for f in note.get("fields") or [] if f.get("name") not in PLAIN_PASSWORD_FIELDS
+    ]
+    changed = {**note, "fields": fields}
+    history = note.get("passwordHistory")
+    if history:
+        changed["passwordHistory"] = [dict(e) for e in history if not _plain_history(e)]
+    return changed
 
 
 def reprompt_on(note: dict[str, Any]) -> bool:
@@ -333,10 +353,19 @@ async def _write_note(
     Raises ToolNoteError, and writes nothing, when the note is no personal secure note any more
     (moved into an organization since the cache load, say).
     """
+    return await _put_note(client, cache, note_id, change(await _get_note(client, note_id)))
+
+
+async def _get_note(client: BwClient, note_id: str) -> dict[str, Any]:
     full = await client.get_item(note_id)
     if not _personal_note(full):
         raise ToolNoteError(NOT_PERSONAL)
-    changed = change(full)
+    return full
+
+
+async def _put_note(
+    client: BwClient, cache: VaultCache, note_id: str, changed: dict[str, Any]
+) -> dict[str, Any]:
     updated = await client.put_item(note_id, changed)
     if not isinstance(updated, dict):
         updated = changed
@@ -344,17 +373,41 @@ async def _write_note(
     return updated
 
 
-async def set_backup_passwords(
-    client: BwClient, cache: VaultCache, note_id: str, passwords: list[str]
+async def remove_plain_passwords(
+    client: BwClient, cache: VaultCache, note_id: str
 ) -> dict[str, Any]:
-    """Write the list of backup passwords: GET the full note, change those fields, PUT it.
+    """Remove the fields where an earlier version kept a master password: GET the full note,
+    PUT it without them.
 
-    The note in the cache is replaced by what bw serve answered. Raises ToolNoteError, and
-    writes nothing, when the note is no personal secure note any more.
+    bw serve keeps the note's password history as it is stored, whatever the PUT sends, and
+    adds the old value of each hidden field it sees removed (docs/spec.md, The backup
+    passwords), so clear_plain_history has to follow. The note in the cache is replaced by what
+    bw serve answered. Raises ToolNoteError, and writes nothing, when the note is no personal
+    secure note any more.
     """
-    return await _write_note(
-        client, cache, note_id, lambda full: with_backup_passwords(full, passwords)
-    )
+    return await _write_note(client, cache, note_id, without_plain_passwords)
+
+
+async def clear_plain_history(client: BwClient, cache: VaultCache, note_id: str) -> bool:
+    """Push the entries of the plain fields out of the note's password history.
+
+    bw serve cannot remove a history entry, but it keeps only the newest 5 and adds one for
+    each hidden field whose value changes. So a throwaway hidden field gets a new random value
+    per PUT until the history holds no entry of the plain fields, then goes again. The user's
+    own entries go too. Each write GETs the full note first, so a run cut off midway goes on
+    from what bw serve holds at the next login. Returns whether the history came out clear,
+    after at most HISTORY_CLEAR_WRITES writes. Raises ToolNoteError, and writes nothing more,
+    when the note is no personal secure note any more.
+    """
+    for _ in range(HISTORY_CLEAR_WRITES):
+        full = await _get_note(client, note_id)
+        if not has_plain_history(full):
+            if _has_clear_field(full):
+                await _put_note(client, cache, note_id, _without_clear_field(full))
+            return True
+        await _put_note(client, cache, note_id, _with_clear_value(full))
+    log.warning("The bwtidy note's password history still holds an earlier master password")
+    return False
 
 
 async def turn_on_reprompt(client: BwClient, cache: VaultCache, note_id: str) -> dict[str, Any]:
