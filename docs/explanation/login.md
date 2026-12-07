@@ -146,5 +146,5 @@ gateway reads the CLI's last known login state from a file in the account's
 directory, which each worker updates. The worker's session
 manager holds the master password and the session key until the session
 ends. The code behind this page is in
-[Backend packages](../architecture.md#backend-packages) of
-docs/architecture.md.
+[The backend's tiers](../architecture/backend.md) of the
+architecture.

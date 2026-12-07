@@ -97,4 +97,4 @@ in [Configuration](../reference/configuration.md#files-and-volumes).
 The gateway makes each account's directory and starts its worker under its
 own uid. The capabilities and the read-only root file system come from the
 compose file. The code behind this page is in
-[docs/architecture.md, section The container](../architecture.md#the-container).
+[The container](../architecture/container.md) of the architecture.

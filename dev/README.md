@@ -84,7 +84,7 @@ After ty, `scripts/ci` runs `uv run --locked lint-imports --no-cache` in `backen
 import-linter checks the backend's imports against the contracts in
 `[tool.importlinter]` of `backend/pyproject.toml` and names each broken
 contract with the chain of imports that breaks it (what the contracts say:
-[Layers and their rules](../docs/architecture.md#layers-and-their-rules)).
+[Layers and their rules](../docs/architecture/layers.md)).
 
 `scripts/dev-app` runs `scripts/dev-vault up` every time, so after a
 `git pull` it rebuilds the image and the app container picks up the new

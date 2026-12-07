@@ -115,6 +115,6 @@ backup first and a Change log row for each change.
 The read tools answer from a view of the vault that hides the bwtidy note and
 the secret values. Every propose tool checks its proposal and then puts it in
 the same queue as the edits you make in the UI.
-[How a write flows](../architecture.md#how-a-write-flows) in
-docs/architecture.md follows an edit through the code. Its list of the other
+[How a write flows](../architecture/write-flow.md) in the
+architecture follows an edit through the code. Its list of the other
 ways in shows where an MCP proposal enters.

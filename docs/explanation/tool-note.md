@@ -150,4 +150,5 @@ digraph {
 bwtidy finds the note by its id in `vault/tool_note.py`. Each section of its
 notes has a module of its own under `sections/` and is saved through the
 write path. The code behind this page is in
-[docs/architecture.md, section Who writes each kind of data](../architecture.md#who-writes-each-kind-of-data).
+[Who writes each kind of data](../architecture/state.md#who-writes-each-kind-of-data)
+of the architecture.
