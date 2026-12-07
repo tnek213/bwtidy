@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from bwtidy import passphrase
+from bwtidy.backups.crypto import write_encrypted
 from bwtidy.backups.generations import EARLIER, BackupGenerations
 from bwtidy.db import (
     ASK_PREVIOUS_PASSWORD,
@@ -29,9 +30,10 @@ def generations(tmp_path: Path) -> BackupGenerations:
 
 
 def write(generations: BackupGenerations, password: str, names: list[str] = NAMES) -> None:
-    generations.directory.mkdir(exist_ok=True)
+    ## Renamed in as bwtidy writes a backup. A rewrite in place within one clock tick of the
+    ## first write would keep inode, size and timestamps, which no real replacement does.
     for name in names:
-        (generations.directory / name).write_bytes(passphrase.encrypt(name.encode(), password))
+        write_encrypted(generations.directory, name, name.encode(), password)
 
 
 def old(generations: BackupGenerations) -> list[str]:

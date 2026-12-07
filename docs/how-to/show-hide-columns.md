@@ -45,6 +45,8 @@ The box on the right of a column selects it for Merge selected columns at the
 bottom of the chooser. It does not show or hide anything. A column that
 cannot be merged has no such box. That holds for every column of the Item
 group and for a list column such as `login.uris`.
+Its tooltip, Select for merge, opens on its left, so it never hides the box
+of the column below.
 
 1. Type `user password` in Find column ①. The list narrows to the columns
    whose names hold what you type, in any letter case. A group's heading then

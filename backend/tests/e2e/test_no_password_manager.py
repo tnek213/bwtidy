@@ -242,3 +242,38 @@ def test_the_earlier_master_password_fields_keep_password_managers_out(
     assert_opted_out(dialog, "the earlier master password")
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)
+
+
+def test_the_earlier_master_password_of_the_queue_keeps_password_managers_out(
+    unlocked_page: Page,
+):
+    """The answer is faked so that a failed entry holds a secret value queued before a change of
+    the master password: nothing changes the password."""
+    page = unlocked_page
+
+    def waiting(route: Route) -> None:
+        response = route.fetch()
+        entry = {
+            "id": 999999,
+            "createdAt": "2026-12-07T10:00:00Z",
+            "source": "ui",
+            "summary": "Set fields.PIN of Airline",
+            "status": "failed",
+            "decidedAt": "2026-12-07T10:00:05Z",
+            "operation": {"kind": "setLeaf"},
+            "diff": [],
+            "diffError": None,
+            "result": {"error": "invalid", "detail": "queued before the change"},
+            "valueGone": False,
+            "needsEarlierPassword": True,
+        }
+        route.fulfill(response=response, json=[entry, *response.json()])
+
+    page.route(re.compile(r".*/api/queue\?status=failed$"), waiting)
+    page.get_by_role("button", name=re.compile(r"^Queue\b")).click()
+    page.get_by_role("button", name="Earlier master password").click()
+    dialog = page.get_by_role("dialog", name="Earlier master password")
+    expect(dialog).to_be_visible()
+    assert_opted_out(dialog, "the earlier master password of the queue")
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)

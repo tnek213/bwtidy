@@ -986,6 +986,34 @@ def test_a_changed_password_keeps_the_identity_for_an_earlier_one(
         assert hidden.decrypt(queued) == "hidden"
 
 
+def test_an_earlier_password_recovers_a_kept_identity_without_old_backups(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    identity = pyrage.x25519.Identity.generate()
+    store_identity(tmp_path, identity, OLD)
+    queued = pyrage.encrypt(b"hidden", [identity.to_public()], armored=True).decode()
+    with vault_env(tmp_path, tool_note()) as env:
+        ## no old backup, so the login asks for nothing
+        assert login_with(env, monkeypatch, PASSWORD).json() == UNLOCKED
+        hidden = env.session.hidden
+        assert hidden is not None
+        assert hidden.waits_for_earlier(queued)
+        wrong = env.client.post(
+            "/api/backups/earlier-password", json={"password": "not it"}, headers=HEADERS
+        )
+        assert wrong.status_code == 422
+        refused = env.client.post("/api/backups/earlier-password", json={"password": OLD})
+        assert refused.status_code == 403
+        answer = env.client.post(
+            "/api/backups/earlier-password", json={"password": OLD}, headers=HEADERS
+        )
+        assert answer.status_code == 200, answer.text
+        assert answer.json() == {"reencrypted": 0, "left": 0}
+        assert not hidden.waits_for_earlier(queued)
+        assert hidden.decrypt(queued) == "hidden"
+        assert OLD not in answer.text
+
+
 ## a re-encryption is cut off after this many files, like a full disk
 def cut_after(monkeypatch: pytest.MonkeyPatch, files: int) -> None:
     write = crypto.write_encrypted

@@ -8,7 +8,12 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- Write secret edits queued before a master password change also when no old
+  backup is left. The Queue asks for the earlier master password when an entry
+  waits for it ([#412](https://github.com/tnek213/bwtidy/pull/412))
+- Open the Select for merge tooltip of the column chooser to the left of its
+  box, so it no longer catches the click on the next row's merge box
+  ([#418](https://github.com/tnek213/bwtidy/pull/418))
 
 ## 1.0.0-beta.8
 
