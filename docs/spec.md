@@ -2121,10 +2121,17 @@ reads as an empty list.
   field turned into a text field in a vault app would show the master password
   in the grid and to MCP. An unlock that finds one of them not hidden writes
   the list again for that reason alone.
-- The write first reads the note fresh from `bw serve`. When the note is no
-  personal secure note any more the write changes nothing. It fails the login
-  with 409 `the bwtidy note is not a personal secure note any more, move it
-  back to your personal vault`.
+- The note keeps the item option "Master password re-prompt" on (`reprompt`
+  1). bwtidy creates the note with it. An unlock that finds it off turns it on
+  again right after it finds the note, in a write that changes no other key.
+  The vault apps then ask for the master password before they show the note.
+  So nobody at an unlocked vault app reveals the master password with one
+  click. The Bitwarden CLI and `bw serve` do not enforce it and answer the
+  fields as before.
+- Each of these writes first reads the note fresh from `bw serve`. When the
+  note is no personal secure note any more the write changes nothing. It
+  fails the login with 409 `the bwtidy note is not a personal secure note any
+  more, move it back to your personal vault`.
 - A backup that decrypts with none of the passwords is left untouched and
   named in the UI after the login. No password and not even the length of the
   list is ever logged, shown or answered.

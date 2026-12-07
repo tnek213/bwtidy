@@ -138,6 +138,7 @@ def test_rename_it_back_goes_through_the_write_path(env: AppEnv):
     assert saved["id"] == note["id"]
     assert body["revisionDate"] == saved["revisionDate"]
     assert [f["name"] for f in saved["fields"]] == ["backup-password"]
+    assert saved["reprompt"] == 1
     [entry] = env.client.get("/api/change-log").json()
     assert (entry["operationKind"], entry["itemIds"]) == ("setLeaf", [note["id"]])
     assert env.client.get("/api/templates").json()["toolNoteName"] == "bwtidy"

@@ -26,8 +26,10 @@ from bwtidy.vault.tool_note import (
     claims_own_name,
     ensure_tool_note,
     find_tool_note,
+    reprompt_on,
     set_backup_passwords,
     tool_note_id,
+    turn_on_reprompt,
 )
 
 __all__ = [
@@ -50,9 +52,11 @@ __all__ = [
     "list_until",
     "partial",
     "refresh_formats",
+    "reprompt_on",
     "set_backup_passwords",
     "stored_templates",
     "template_matches",
     "template_named",
     "tool_note_id",
+    "turn_on_reprompt",
 ]

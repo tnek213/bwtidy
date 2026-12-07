@@ -8,7 +8,9 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- Keep master password re-prompt on for the bwtidy note, so your vault apps
+  ask for your master password before they show it
+  ([#388](https://github.com/tnek213/bwtidy/pull/388))
 
 ## 1.0.0-beta.7
 

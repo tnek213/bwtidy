@@ -404,7 +404,7 @@ def tool_note(password: str) -> dict:
             {"name": "backup-password", "value": password, "type": 1},
         ],
         "secureNote": {"type": 0},
-        "reprompt": 0,
+        "reprompt": 1,
         "collectionIds": [],
         "passwordHistory": [],
         "attachments": [],
@@ -572,6 +572,76 @@ def test_an_equal_password_in_a_text_field_writes_the_fields_hidden(tmp_path: Pa
         assert body["fields"] == tool_note(PASSWORD)["fields"]
         assert backup_passwords(env.session.cache.items[0]) == [PASSWORD]
         assert all(opens_with(env, name, OLD) for name in NAMES)
+
+
+REPROMPT_LOG = "Turned on master password re-prompt for the bwtidy note"
+
+
+@pytest.mark.real_scrypt
+def test_a_login_turns_on_the_reprompt_once(tmp_path: Path, caplog: pytest.LogCaptureFixture):
+    note = {**tool_note(PASSWORD), "reprompt": 0}
+    bw = FakeBwServe([note])
+    with AppEnv(tmp_path, bw=bw, fake_backups=False) as env:
+        with caplog.at_level(logging.INFO, logger="bwtidy"):
+            response = env.login()
+        assert response.status_code == 200
+        assert response.json() == UNLOCKED
+        [(item_id, body)] = bw.put
+        assert item_id == "tool"
+        assert {**body, "revisionDate": None} == {**note, "reprompt": 1, "revisionDate": None}
+        assert bw.items[0]["reprompt"] == 1
+        assert env.session.cache.items[0]["reprompt"] == 1
+        assert [r.getMessage() for r in caplog.records].count(REPROMPT_LOG) == 1
+        ## the next login finds it on and writes nothing
+        caplog.clear()
+        assert env.client.delete("/api/session").status_code == 204
+        with caplog.at_level(logging.INFO, logger="bwtidy"):
+            assert env.login().status_code == 200
+        assert len(bw.put) == 1
+        assert REPROMPT_LOG not in [r.getMessage() for r in caplog.records]
+
+
+@pytest.mark.real_scrypt
+def test_a_login_that_writes_the_passwords_keeps_the_reprompt_on(tmp_path: Path):
+    note = {**tool_note(OLD), "reprompt": 0}
+    bw = FakeBwServe([note])
+    backups = tmp_path / "backups"
+    write_backups(backups)
+    with AppEnv(tmp_path, bw=bw, fake_backups=False, backup_dir=backups) as env:
+        response = env.login()
+        assert response.status_code == 200
+        assert response.json() == {**UNLOCKED, "backupReencryption": {"done": 2, "failed": []}}
+        assert [body["reprompt"] for _, body in bw.put] == [1, 1, 1]
+        assert backup_passwords(bw.items[0]) == [PASSWORD]
+        assert bw.items[0]["reprompt"] == 1
+        cached = env.session.cache.items[0]
+        assert backup_passwords(cached) == [PASSWORD]
+        assert cached["reprompt"] == 1
+
+
+@pytest.mark.real_scrypt
+def test_a_login_fails_when_the_reprompt_write_finds_the_note_shared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    bw = FakeBwServe([{**tool_note(PASSWORD), "reprompt": 0}])
+    listed = bw.handler
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if (request.method, request.url.path) == ("GET", "/object/item/tool"):
+            bw.items[0]["organizationId"] = "org1"
+        return listed(request)
+
+    monkeypatch.setattr(bw, "handler", handler)
+    with AppEnv(tmp_path, bw=bw, fake_backups=False) as env:
+        response = env.login()
+        assert response.status_code == 409
+        assert response.json() == {
+            "detail": "the bwtidy note is not a personal secure note any more, "
+            "move it back to your personal vault"
+        }
+        assert bw.put == []
+        assert bw.items[0]["reprompt"] == 0
+        assert env.state() == "locked"
 
 
 @pytest.mark.real_scrypt
