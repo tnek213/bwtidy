@@ -96,3 +96,12 @@ test('the group checkbox leaves the merge selection alone', () => {
   expect(onChange).toHaveBeenCalledTimes(1)
   expect(onSelected).not.toHaveBeenCalled()
 })
+
+test('the merge tooltip opens on the left and lets a click through to the box below', async () => {
+  renderChooser([])
+  fireEvent.mouseOver(screen.getByRole('checkbox', { name: 'Select login.username for merge' }))
+  const tooltip = await screen.findByRole('tooltip')
+  expect(tooltip).toHaveTextContent('Select for merge')
+  expect(tooltip).not.toHaveClass('MuiTooltip-popperInteractive')
+  expect(tooltip.querySelector('.MuiTooltip-tooltipPlacementLeft')).not.toBeNull()
+})
