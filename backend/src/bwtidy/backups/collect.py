@@ -498,10 +498,16 @@ async def create_backup(
     plaintext = build_zip(members)
     timings.lap("zip")
     now = now or datetime.now(UTC)
-    name = free_name(directory, now)
+    try:
+        name = free_name(directory, now)
+    except OSError as error:
+        raise BackupError("write", error.strerror or str(error)) from None
     path = await asyncio.to_thread(write_encrypted, directory, name, plaintext, password)
     timings.lap("encrypt and write")
-    size = path.stat().st_size
+    try:
+        size = path.stat().st_size
+    except OSError as error:
+        raise BackupError("write", error.strerror or str(error)) from None
     if store is not None:
         store.set_backup_fingerprint(name, collected.fingerprint)
     log.info("Backup %s written, %d bytes, %.2f s: %s", name, size, timings.total(), timings)

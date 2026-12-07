@@ -5,6 +5,7 @@ import asyncio
 import json
 import shutil
 import sqlite3
+import tempfile
 import time
 import zipfile
 from collections.abc import Iterator
@@ -17,6 +18,7 @@ import pytest
 import bwtidy.backups.reader as reader
 import bwtidy.queue.autocommit as autocommit
 import bwtidy.queue.commit as commit
+from bwtidy.backups.crypto import write_encrypted
 from bwtidy.backups.files import BackupError
 from bwtidy.operations import Operation, parse_operations, refreshed, touched
 from bwtidy.protocol import DB_FILE
@@ -242,6 +244,27 @@ def test_a_failed_backup_leaves_the_entries_pending(env: AppEnv):
     response = approve(env, entry_id)
     assert response.status_code == 500
     assert response.json() == {"detail": "Backup failed at export: exit 1"}
+    assert entry(env, entry_id)["status"] == "pending"
+    assert env.bw.put == []
+
+
+def test_a_backup_file_that_cannot_be_created_leaves_the_entries_pending(
+    env: AppEnv, monkeypatch: pytest.MonkeyPatch
+):
+    entry_id = enqueue_dict(env, env.set_leaf("login-1", "name", "Mail"), "rename mail")
+    env.item("card-1")["revisionDate"] = CHANGED
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    async def backup(session: Any, directory: Path, bw_bin: str, **kwargs: Any) -> Any:
+        await asyncio.to_thread(write_encrypted, directory, "x.zip.age", b"zip", "password")
+
+    monkeypatch.setattr(tempfile, "mkstemp", refuse)
+    env.keeper.backup = backup
+    response = approve(env, entry_id)
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Backup failed at write: Permission denied"}
     assert entry(env, entry_id)["status"] == "pending"
     assert env.bw.put == []
 

@@ -14,6 +14,10 @@ Changes on main that are not yet in a versioned Docker image.
 - Open the Select for merge tooltip of the column chooser to the left of its
   box, so it no longer catches the click on the next row's merge box
   ([#418](https://github.com/tnek213/bwtidy/pull/418))
+- Keep queued edits pending, ready to commit again, when bwtidy cannot create
+  the backup file (for example a backups folder it cannot write to), instead
+  of failing them as interrupted
+  ([#423](https://github.com/tnek213/bwtidy/pull/423))
 
 ## 1.0.0-beta.8
 
