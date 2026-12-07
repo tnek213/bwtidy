@@ -129,8 +129,9 @@ export default function ColumnChooser(props: ColumnChooserProps) {
                         }
                         label={column.label}
                       />
+                      {/* below, an interactive tooltip covers the merge box of the next column and takes its click */}
                       {isMergeable(column) && (
-                        <Tooltip title="Select for merge">
+                        <Tooltip title="Select for merge" placement="left" disableInteractive>
                           <Checkbox
                             size="small"
                             color="secondary"
