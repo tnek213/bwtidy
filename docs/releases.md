@@ -10,7 +10,7 @@ Changes on main that are not yet in a versioned Docker image.
 
 - Keep master password re-prompt on for the bwtidy note, so your vault apps
   ask for your master password before they show it
-  ([#388](https://github.com/tnek213/bwtidy/pull/388))
+  ([#393](https://github.com/tnek213/bwtidy/pull/393))
 
 ## 1.0.0-beta.7
 
