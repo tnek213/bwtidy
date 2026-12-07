@@ -8,6 +8,7 @@ from pathlib import Path
 
 from bwtidy.items.coordinates import MASKED
 from tests.support.app_env import AppEnv
+from tests.support.fake_bw import PASSWORD
 from tests.support.queue_helpers import (
     CHANGED,
     HIDDEN_VALUE,
@@ -204,3 +205,24 @@ def test_a_start_deletes_the_hidden_value_of_a_failed_entry_and_keeps_a_pending_
         [field] = [f for f in env.item("note-1")["fields"] if f["name"] == "Recovery"]
         written = field["value"] == HIDDEN_VALUE + "-b"
         assert written
+
+
+def test_an_entry_whose_hidden_value_needs_an_earlier_password_says_so(env: AppEnv):
+    [failed] = enqueue_ui(env, hidden_setlers(env)[0]).json()["ids"]
+    env.item("login-1")["revisionDate"] = CHANGED
+    assert commit_now(env).json()["failed"] == [failed]
+    [pending] = enqueue_ui(env, hidden_setlers(env)[1]).json()["ids"]
+    plain = enqueue_dict(env, env.set_leaf("card-1", "name", "Visa"), "rename the card")
+    shown = {e["id"]: e["needsEarlierPassword"] for e in listing(env)}
+    assert shown == {failed: False, pending: False, plain: False}
+
+    ## an unlock with a changed master password keeps the identity aside
+    hidden = env.queue.hidden
+    env.call(lambda: hidden.unlock("a later master password"))
+    shown = {e["id"]: e["needsEarlierPassword"] for e in listing(env)}
+    assert shown == {failed: True, pending: True, plain: False}
+    assert all(HIDDEN_VALUE not in json.dumps(e) for e in listing(env))
+
+    assert env.call(lambda: hidden.recover(PASSWORD))
+    shown = {e["id"]: e["needsEarlierPassword"] for e in listing(env)}
+    assert shown == {failed: False, pending: False, plain: False}

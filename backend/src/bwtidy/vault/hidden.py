@@ -40,7 +40,7 @@ type KeptIdentity = tuple[str, str]
 ## the reason an entry fails while the identity it was queued under waits for an earlier password
 NEEDS_EARLIER = (
     "the queued hidden value was queued before the master password changed, type an earlier "
-    "master password at a yellow Restore in the Change log to write it"
+    "master password at Earlier master password on the Queue page, then retry it"
 )
 
 
@@ -182,6 +182,17 @@ class HiddenValues:
             raise HiddenValueError("no identity for hidden values, the vault is locked")
         recipient = self._identities[0].to_public()
         return pyrage.encrypt(value.encode(), [recipient], armored=True).decode()
+
+    def waits_for_earlier(self, ciphertext: str) -> bool:
+        """Whether the value opens with none of the identities in RAM while some wait for an
+        earlier master password. The decrypted value is dropped at once."""
+        if not self._kept or not self._identities:
+            return False
+        try:
+            pyrage.decrypt(ciphertext.encode(), list(self._identities))
+        except (pyrage.DecryptError, ValueError):
+            return True
+        return False
 
     def decrypt(self, ciphertext: str) -> str:
         if not self._identities:

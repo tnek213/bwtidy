@@ -59,6 +59,7 @@ import {
 import { type QueueTab, useUnreadCounts } from '../commit/unread.ts'
 import { failureReason } from '../shared/queueText.ts'
 import { conflictLines, noRetryNote, retryKind } from './failures.ts'
+import EarlierPasswordBox from './EarlierPasswordBox.tsx'
 import Prose from '../theme/Prose.tsx'
 
 function DiffCell({ value }: { value: DiffValue }) {
@@ -677,6 +678,7 @@ export default function QueuePage() {
         are masked.
       </Prose>
       <AutoCommitBox />
+      <EarlierPasswordBox entries={[...(pending.data ?? []), ...(failed.data ?? [])]} />
       <Tabs value={tab} onChange={(_, value: QueueTab) => setTab(value)} sx={{ mb: 2 }} aria-label="Queue entries">
         {TABS.map(({ value, label }) => (
           <Tab key={value} value={value} label={unread[value] > 0 ? `${label} (${unread[value]})` : label} />

@@ -696,3 +696,55 @@ test('each tab says what its entries mean', async () => {
   fireEvent.click(screen.getByRole('tab', { name: /^Failed/ }))
   expect(screen.getByText(/^Approved, but not written\. The reason says why\./)).toBeInTheDocument()
 })
+
+test('an entry queued before the master password changed offers the earlier one and refreshes the queue', async () => {
+  let opened = false
+  const waiting = entry(4, 'Change the password of Mail', {
+    source: 'ui',
+    status: 'failed',
+    decidedAt: '2026-10-26T12:05:00Z',
+    result: { error: 'invalid', detail: 'queued before the master password changed' },
+  })
+  const fetchMock = mockFetch({
+    ...EMPTY_LISTS,
+    'GET /api/queue?status=pending': () => jsonResponse(200, []),
+    'GET /api/queue?status=failed': () => jsonResponse(200, [{ ...waiting, needsEarlierPassword: !opened }]),
+    'GET /api/queue/auto-commit': () => jsonResponse(200, { afterSeconds: 10, maxEntries: 20 }),
+    'POST /api/backups/earlier-password': (init) => {
+      if (JSON.parse(String(init.body)).password !== 'earlier-secret-41') {
+        return jsonResponse(422, { detail: 'This password opens none of the old backups.' })
+      }
+      opened = true
+      return jsonResponse(200, { reencrypted: 0, left: 0 })
+    },
+  })
+  renderWithQuery(<QueuePage />)
+
+  const box = await screen.findByText(/1 entry holds a secret value queued before your master password changed/)
+  fireEvent.click(within(box.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: 'Earlier master password' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Earlier master password' })
+  const field = within(dialog).getByLabelText('Earlier master password')
+  expect(field).toHaveAttribute('type', 'text')
+  expect(field).toHaveAttribute('data-bwignore', 'true')
+  expect(field).toHaveAttribute('autocomplete', 'off')
+
+  fireEvent.change(field, { target: { value: 'wrong' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Open' }))
+  expect(await within(dialog).findByText('This password opens none of the old backups.')).toBeInTheDocument()
+
+  fireEvent.change(field, { target: { value: 'earlier-secret-41' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Open' }))
+  expect(await screen.findByText(/can be written now/)).toHaveTextContent('retry the failed ones')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByText(/queued before your master password changed/)).not.toBeInTheDocument())
+  const posted = fetchMock.mock.calls.find(([url]) => String(url) === '/api/backups/earlier-password')
+  expect(new Headers(posted?.[1]?.headers).get('X-Bwtidy-Request')).toBe('1')
+  expect(document.body).not.toHaveTextContent('earlier-secret-41')
+})
+
+test('no earlier master password is offered when every queued value opens', async () => {
+  mockFetch({ ...EMPTY_LISTS, 'GET /api/queue?status=pending': () => jsonResponse(200, [RENAME]) })
+  renderWithQuery(<QueuePage />)
+  await screen.findByRole('table', { name: 'Changes of entry 1' })
+  expect(screen.queryByRole('button', { name: 'Earlier master password' })).not.toBeInTheDocument()
+})
