@@ -15,7 +15,7 @@ Changes on main that are not yet in a versioned Docker image.
   removes the note's password fields and clears the old values out of the
   note's password history. After you change your master password bwtidy
   asks for the previous one, so it can re-encrypt the older backups
-  ([#389](https://github.com/tnek213/bwtidy/pull/389))
+  ([#399](https://github.com/tnek213/bwtidy/pull/399))
 
 ## 1.0.0-beta.7
 
