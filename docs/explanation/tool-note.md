@@ -34,7 +34,7 @@ bwtidy kept your master password in its hidden field `backup-password`, and
 while they re-encrypted backups the older ones in `older-backup-passwords`.
 The first login of a newer version uses those fields once and removes them
 (see
-[The backups after a master password change](login.md#the-backups-after-a-master-password-change)).
+[Backups after a new password](login.md#backups-after-a-new-password)).
 An older bwtidy that still runs against the same vault writes the field
 again at its login. The next login of a newer version then removes it again.
 Removing a hidden field puts its old value in the note's password history,

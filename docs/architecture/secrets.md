@@ -1,4 +1,4 @@
-# Where the secret rules are enforced
+# Enforcing the secret rules
 
 A secret value never reaches logs, SQLite, test output, error messages or MCP
 responses. Each rule is kept in a few named places rather than by every

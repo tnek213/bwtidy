@@ -1,4 +1,4 @@
-# Where new code and tests go
+# Where code and tests go
 
 A new thing goes where this page says, so it fits the layers
 ([Layers and their rules](layers.md)) without a change of the architecture.

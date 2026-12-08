@@ -87,7 +87,7 @@ Nobody sees it until you reveal it in the grid, and the Queue shows it as
 `(generated)`. The example that the generator settings show is never stored.
 
 Your master password is a secret too.
-[Logging in](login.md#what-the-master-password-is-used-for) says where it
+[Logging in](login.md#what-the-master-password-does) says where it
 goes.
 
 ## Backups
@@ -141,7 +141,7 @@ these numbers.
 After you change your master password the backups made before stay
 encrypted with the earlier one. bwtidy re-encrypts them once you type an
 earlier master password (see
-[The backups after a master password change](login.md#the-backups-after-a-master-password-change)).
+[Backups after a new password](login.md#backups-after-a-new-password)).
 To know which backups are old without opening each one, the account's
 SQLite file keeps a random id for each master password you logged in with
 and the id of each backup file. These ids say nothing about the password
@@ -151,4 +151,4 @@ itself, so nobody can test a guess against them.
 
 One function decides what is secret and every check of the secret rules asks
 it. The architecture names the code behind this page in
-[Where the secret rules are enforced](../architecture/secrets.md).
+[Enforcing the secret rules](../architecture/secrets.md).

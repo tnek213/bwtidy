@@ -47,7 +47,7 @@ nav = [
   ] },
   { "For contributors" = [
     "contributing.md",
-    { "The architecture, a map of the code" = [
+    { "Architecture, a code map" = [
       "architecture.md",
       "architecture/container.md",
       "architecture/gateway.md",
