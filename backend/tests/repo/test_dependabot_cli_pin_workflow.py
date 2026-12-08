@@ -29,6 +29,7 @@ TRIGGER = yaml.safe_load((WORKFLOWS / "dependabot-cli-pin-trigger.yml").read_tex
 PREFIX = "dependabot/npm_and_yarn/docker/bitwarden-cli/"
 REPO = "tnek213/bwtidy"
 SHA = "a" * 40
+SOURCE = "docker/bitwarden-cli/source.json"
 ## each way a step may use the pull request's checkout (head): read it as data or have main's
 ## script write it, never run a file of it
 HEAD_USES = [
@@ -257,8 +258,9 @@ def commit_step(tmp_path: Path) -> tuple[subprocess.CompletedProcess, Path]:
 def head(tmp_path):
     head = tmp_path / "head"
     (head / "docs").mkdir(parents=True)
+    (head / "docker" / "bitwarden-cli").mkdir(parents=True)
     (head / "docs" / "restore.md").write_text("@bitwarden/cli@2026.10.0\n")
-    (head / "README.md").write_text("`cli-v2026.10.0`\n")
+    (head / SOURCE).write_text('{"tag": "cli-v2026.10.0"}\n')
     git(head, "init", "-q")
     git(head, "add", ".")
     git(head, "-c", "user.name=t", "-c", "user.email=t@bwtidy.example", "commit", "-qm", "x")
@@ -267,7 +269,7 @@ def head(tmp_path):
 
 def test_the_commit_sends_every_changed_file_to_the_api(tmp_path, head):
     (head / "docs" / "restore.md").write_text("@bitwarden/cli@2026.11.0\n")
-    (head / "README.md").write_text("`cli-v2026.11.0`\n")
+    (head / SOURCE).write_text('{"tag": "cli-v2026.11.0"}\n')
     answer, request = commit_step(tmp_path)
     assert answer.returncode == 0, answer.stderr
     sent = json.loads(request.read_text())
@@ -278,7 +280,10 @@ def test_the_commit_sends_every_changed_file_to_the_api(tmp_path, head):
         "message": {"headline": "Pin the Bitwarden CLI source to cli-v2026.11.0"},
         "fileChanges": {
             "additions": [
-                {"path": "README.md", "contents": base64.b64encode(b"`cli-v2026.11.0`\n").decode()},
+                {
+                    "path": SOURCE,
+                    "contents": base64.b64encode(b'{"tag": "cli-v2026.11.0"}\n').decode(),
+                },
                 {
                     "path": "docs/restore.md",
                     "contents": base64.b64encode(b"@bitwarden/cli@2026.11.0\n").decode(),
@@ -318,6 +323,10 @@ BULLET = f"- Run the Bitwarden CLI 2026.11.0 in the image\n  ([#108]({NOTES_REPO
 @pytest.fixture(scope="module")
 def deps():
     return load_script("update-deps")
+
+
+def test_the_pin_writes_no_version_into_the_readme_or_the_hub_overview(deps):
+    assert list(deps.CLI_PIN_DOCS) == ["docs/restore.md"]
 
 
 def test_the_workflow_passes_the_number_of_the_pull_request():
@@ -363,8 +372,6 @@ def cli_head(tmp_path: Path) -> Path:
     (cli / "package.json").write_text(json.dumps(package))
     source = {"repository": "https://github.com/bitwarden/clients", "tag": "cli-v2026.11.0"}
     (cli / "source.json").write_text(json.dumps({**source, "commit": SHA}))
-    (tmp_path / "README.md").write_text("at the tag `cli-v2026.11.0`\n")
-    (tmp_path / "docker" / "hub-overview.md").write_text("at the tag `cli-v2026.11.0`\n")
     (tmp_path / "docs" / "restore.md").write_text("npm install -g @bitwarden/cli@2026.11.0\n")
     (tmp_path / "docs" / "releases.md").write_text(HEAD_NOTES + "Nothing yet.\n\n" + OLDER)
     return tmp_path
