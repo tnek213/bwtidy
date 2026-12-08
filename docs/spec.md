@@ -645,7 +645,7 @@ The gateway serves the site in `BWTIDY_DOCS_DIR` at `/docs/` to anyone,
 without a routing cookie or a login. `/docs` redirects to `/docs/`. A missing
 page is a 404 of the site and never the frontend, and no request under
 `/docs` reaches a worker. FastAPI's own API pages (`/docs` and `/redoc`) are
-off. [architecture.md](architecture.md#the-container) says how the site is
+off. [The container](architecture/container.md) says how the site is
 built. These make up its look:
 
 - a content column wider than the theme's

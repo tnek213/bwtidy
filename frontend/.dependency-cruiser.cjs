@@ -1,4 +1,4 @@
-// What imports what under src/ (docs/architecture.md, Frontend). `npm run lint:deps` checks it.
+// What imports what under src/ (docs/architecture/layers.md). `npm run lint:deps` checks it.
 const PAGES = '(about|appbar|backups|changelog|grid|queue|session|settings|statistics|templates)'
 // The rules of the layers hold for the production code. A test and the test helpers may import
 // what they test from anywhere, while nothing in production imports them.

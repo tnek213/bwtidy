@@ -1,4 +1,4 @@
-"""Every backend package's __init__.py follows the rule of docs/architecture.md, Backend packages.
+"""Each package's __init__.py follows docs/architecture/backend.md, The surface of a package.
 
 A package of the first kind re-exports exactly what modules outside it import from it, and they
 import from the package, never from a module of it. A package of the second kind re-exports

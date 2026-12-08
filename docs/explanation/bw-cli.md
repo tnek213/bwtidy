@@ -126,5 +126,5 @@ This is at your own risk:
 
 bwtidy prefers one long-running `bw serve` to separate `bw` commands because
 each command costs about a second of startup. The code behind this page is
-the tier `bw/` in [The worker](../architecture.md#the-worker) of
-docs/architecture.md.
+the tier `bw/` in [The backend's tiers](../architecture/backend.md#the-tiers-of-the-worker)
+of the architecture.

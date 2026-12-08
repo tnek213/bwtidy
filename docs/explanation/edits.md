@@ -125,5 +125,5 @@ bwtidy restarts. You then dismiss it and type the value again.
 
 Every edit is a queue entry. It is checked on arrival with the same rules
 that the write runs, and one write path commits it after a backup. The
-section [How a write flows](../architecture.md#how-a-write-flows) of the
+section [How a write flows](../architecture/write-flow.md) of the
 architecture document leads to the code behind this page.

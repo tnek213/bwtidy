@@ -82,5 +82,5 @@ values stay masked unless you reveal one (see
 The gateway and the worker are two entry points of one Python package. The
 gateway serves the built frontend and proxies `/api/*` and `/mcp` to the
 worker of the account over a unix socket. The code behind this page is in
-[docs/architecture.md, section The
-container](../architecture.md#the-container).
+[The container](../architecture/container.md) and
+[The gateway and the workers](../architecture/gateway.md) of the architecture.

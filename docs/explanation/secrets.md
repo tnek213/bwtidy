@@ -128,4 +128,4 @@ itself, so nobody can test a guess against them.
 
 One function decides what is secret and every check of the secret rules asks
 it. The architecture names the code behind this page in
-[Where the secret rules are enforced](../architecture.md#where-the-secret-rules-are-enforced).
+[Where the secret rules are enforced](../architecture/secrets.md).

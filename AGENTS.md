@@ -29,8 +29,9 @@ not ask for spec changes.
 - `docs/` the user docs, from `docs/index.md` into four folders: `tutorial/`,
   `how-to/`, `reference/` and `explanation/`. Beside them:
     - `docs/spec.md`, described above
-    - [docs/architecture.md](docs/architecture.md), how it is built (read it
-      before changing structure)
+    - [docs/architecture.md](docs/architecture.md), how it is built, with a
+      page per topic in `docs/architecture/` (read it before changing
+      structure)
     - `docs/contributing.md`, cards that lead to the issue forms and the repo's
       contributing files, and how to add a diagram
     - `docs/restore.md`, a how-to that every backup holds as RESTORE.md
@@ -329,9 +330,10 @@ in `docs/index.md`.
   comments, docstrings, strings, log messages, UI text, docs. Split the
   sentence or use a comma, colon or parentheses. Code syntax is fine.
   Docs pages follow the stricter rules under Writing docs.
-- The architecture (`docs/architecture.md` and the contracts its section
-  "Changing the architecture" lists) changes only when the maintainers change
-  it. A change fits into it.
+- The architecture (`docs/architecture.md` with its pages under
+  `docs/architecture/`, and the contracts that
+  [Changing the architecture](docs/architecture/layers.md#changing-the-architecture)
+  lists) changes only when the maintainers change it. A change fits into it.
     - An agent whose change does not fit stops and says why, instead of moving
       modules, loosening a contract or adding an exception.
     - A change to the architecture updates the document and the contract in

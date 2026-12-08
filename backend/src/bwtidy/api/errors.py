@@ -1,7 +1,8 @@
-"""The HTTP answer of each domain error a worker route lets through (docs/architecture.md).
+"""The HTTP answer of each domain error a worker route lets through.
 
 Routes raise the error, these handlers answer it. A route that needs another answer for one
 error (sections.queue_changes answers the reason of an InvalidOperation) catches it itself.
+docs/architecture/frontend-and-api.md has the conventions of the API.
 """
 
 import logging
