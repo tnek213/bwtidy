@@ -20,6 +20,9 @@ Changes on main that are not yet in a versioned Docker image.
   ([#423](https://github.com/tnek213/bwtidy/pull/423))
 - Read a calmer beta caution: each release upgrades in place from the one before
   ([#426](https://github.com/tnek213/bwtidy/pull/426))
+- See on the demo's start page how long the last demos were actively used:
+  the shortest, the median, the average and the longest time
+  ([#446](https://github.com/tnek213/bwtidy/pull/446))
 
 ## 1.0.0-beta.8
 
