@@ -385,13 +385,13 @@ selects files by the change and the deep tier runs the whole suite.
 
 A test goes into `backend/tests/integration` and takes the fixtures of its
 `conftest.py`: `bw_cli` (the container's CLI, logged in first when it is
-logged out, the way `setup` does), `bw` (a session of it for a module) and
-`app` (the single-user backend for a module, with the auto-commit of the test
-stacks). The package `integration/support` holds the helpers the files share,
-imported by module (`support.cli`: `BwCli` and the dev credentials,
-`support.app`: `App`, `Elsewhere`, `wait_until_listed` and `without_premium`,
-`support.vault`: the `Vault`, `support.restorer`). A test never imports
-`conftest`.
+logged out or Vaultwarden refuses its login), `bw` (a session of it for a
+module) and `app` (the single-user backend for a module, with the auto-commit
+of the test stacks). The package `integration/support` holds the helpers
+the files share, imported by module (`support.cli`: `BwCli` and the dev
+credentials, `support.app`: `App`, `Elsewhere`, `wait_until_listed` and
+`without_premium`, `support.vault`: the `Vault`, `support.restorer`). A test
+never imports `conftest`.
 
 - A test that writes to the vault undoes every change at the end of the
   module. `test_writes.py` does so with a PUT of the original item, a restore
@@ -443,8 +443,13 @@ its bw serve's command line, never through `/proc/PID/environ`.
 
 `test_bw_login.py` logs the CLI out through `POST /api/bw-logout` and in
 again through the web login routes. Whatever happens, it logs the CLI in again
-at the end, and every run logs it in first when it is logged out (the
-`bw_cli` fixture).
+at the end.
+
+Every pytest run starts from a logged in CLI, whatever ran before on the stack
+(the `bw_cli` fixture). The fixture unlocks the CLI and syncs. When the CLI is
+logged out or Vaultwarden refuses its login, it logs in again. A master
+password change revokes the login while `bw status` still says locked. This
+happens in `test_reencrypt.py` and in an e2e run on the same stack.
 
 ## End-to-end tests
 
