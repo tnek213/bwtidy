@@ -23,6 +23,9 @@ Changes on main that are not yet in a versioned Docker image.
 - Read Refused instead of Failed in the demo's usage table, as the operations
   it counts there are mostly refusals and not errors
   ([#444](https://github.com/tnek213/bwtidy/pull/444))
+- See the busiest moment of each day in the demo's usage chart, a bar per UTC
+  day in place of a thin line per hour
+  ([#445](https://github.com/tnek213/bwtidy/pull/445))
 
 ## 1.0.0-beta.8
 

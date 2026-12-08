@@ -25,13 +25,13 @@ from bwtidy.gateway.accounts import AccountKey
 from bwtidy.stats.db import read_stats, stamp
 from bwtidy.stats.labels import UI_OPERATION_LABELS
 from bwtidy.stats.parse import MCP, UI
-from bwtidy.stats.summary import since, summary
+from bwtidy.stats.summary import summary
 
 log = logging.getLogger(__name__)
 
 ## what the summary covers: the 200 days bwtidy keeps every event of
 DAYS = 200
-## what the chart shows, an hour per point
+## what the chart shows, a bar per UTC day
 CHART_DAYS = 14
 CACHE_SECONDS = 60.0
 ## how often the controller's counts are asked for, so a sample is never far behind them
@@ -146,23 +146,24 @@ def today(conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
     }
 
 
-def hours(conn: sqlite3.Connection, now: datetime) -> list[dict[str, Any]]:
-    """Each hour of the last CHART_DAYS with a sample: the most sessions at once, the most
-    there may be (DEMO_MAX, else the gateway's cap) and the visitors turned away."""
+def days(conn: sqlite3.Connection, now: datetime) -> list[dict[str, Any]]:
+    """Each UTC day of the last CHART_DAYS with a sample, today included: the most sessions at
+    once, the most there may be (DEMO_MAX, else the gateway's cap) and the visitors turned away."""
+    midnight = now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     rows = conn.execute(
-        f'SELECT substr(at, 1, 13), max(active), max("limit"), max({number("max")}),'
+        f'SELECT substr(at, 1, 10), max(active), max("limit"), max({number("max")}),'
         f" coalesce(sum({number('turned_away')}), 0) FROM capacity WHERE at >= ?"
-        " GROUP BY substr(at, 1, 13) ORDER BY 1",
-        (since(CHART_DAYS, now),),
+        " GROUP BY substr(at, 1, 10) ORDER BY 1",
+        (stamp(midnight - timedelta(days=CHART_DAYS - 1)),),
     ).fetchall()
     return [
         {
-            "hour": f"{hour}:00:00Z",
+            "day": day,
             "active": active,
             "capacity": demo_max if demo_max is not None else limit,
             "turned_away": away,
         }
-        for hour, active, limit, demo_max, away in rows
+        for day, active, limit, demo_max, away in rows
     ]
 
 
@@ -215,7 +216,7 @@ def read_usage(path: Path, now: datetime) -> dict[str, Any]:
                 **extras(conn, found["since"]),
                 "today": today(conn, now),
                 "chart_days": CHART_DAYS,
-                "hours": hours(conn, now),
+                "days": days(conn, now),
                 "traffic": traffic(conn, now),
             },
         }
@@ -400,22 +401,22 @@ def render(usage: dict[str, Any] | None) -> str:
         )
     chart_rows = [
         [
-            html.escape(hour["hour"][:13].replace("T", " ") + ":00"),
-            count(hour["active"]),
-            count(hour["capacity"]),
-            count(hour["turned_away"]),
+            html.escape(row["day"]),
+            count(row["active"]),
+            count(row["capacity"]),
+            count(row["turned_away"]),
         ]
-        for hour in demo["hours"]
+        for row in demo["days"]
     ]
     chart_table = (
         table(
-            "Sessions per hour",
-            ["Hour (UTC)", "Active sessions", "Capacity", "Turned away"],
+            "Sessions per day",
+            ["Day (UTC)", "Most at once", "Capacity", "Turned away"],
             chart_rows,
             {1, 2, 3},
         )
         if chart_rows
-        else "<p>No hours sampled yet.</p>"
+        else "<p>No days sampled yet.</p>"
     )
     operations = [
         [
@@ -450,13 +451,13 @@ def render(usage: dict[str, Any] | None) -> str:
         if errors
         else "<p>No errors so far.</p>"
     )
-    days = demo["chart_days"]
+    chart_days = demo["chart_days"]
     return f"""<section class="card usage" aria-labelledby="usage-title">
   <h2 id="usage-title">Usage</h2>
   <p>{LINE}</p>
   <div class="tiles">{tiles}</div>
   <p class="facts">{" ".join(facts)}</p>
-  <h3>Sessions per hour, last {days} days</h3>
+  <h3>Most sessions at once per day, last {chart_days} days</h3>
   <div id="usage-chart" class="chart" data-src="/demo/stats.json" aria-hidden="true" hidden></div>
   <details>
     <summary>The chart as a table</summary>

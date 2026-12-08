@@ -282,7 +282,8 @@ def test_a_stats_failure_fails_no_visitor(env: Env, monkeypatch: pytest.MonkeyPa
 
 def seed(env: Env, now: datetime) -> None:
     """A few fake sessions: two UI operations, one failed, three MCP calls, an error, and
-    samples of three hours, one with a visitor turned away."""
+    samples on three UTC days, two of them on the day before now and one with a visitor
+    turned away."""
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     at = db.stamp(max(now - timedelta(minutes=5), midnight))
     events = [
@@ -303,15 +304,19 @@ def seed(env: Env, now: datetime) -> None:
             "test",
         )
     ]
-    hours = [now - timedelta(hours=hours, minutes=1) for hours in (2, 1, 0)]
+    times = [
+        now - timedelta(days=days, minutes=minutes)
+        for days, minutes in ((2, 1), (1, 2), (1, 1), (0, 1))
+    ]
     extras = [
         {"sessions": 1, "turned_away": 0, "wait_ms_total": 12000, "wait_ms_max": 12000, "max": 6},
         {"sessions": 2, "turned_away": 3, "wait_ms_total": 30000, "wait_ms_max": 18000, "max": 6},
         {"sessions": 0, "turned_away": 0, "wait_ms_total": 0, "wait_ms_max": 0, "max": 6},
+        {"sessions": 1, "turned_away": 0, "wait_ms_total": 14000, "wait_ms_max": 14000, "max": 6},
     ]
     sampled = [
         db.Sample(db.stamp(when), active, 6, 0, json.dumps(extra))
-        for when, active, extra in zip(hours, (1, 6, 2), extras, strict=True)
+        for when, active, extra in zip(times, (1, 6, 2, 3), extras, strict=True)
     ]
     conn = db.open_stats(env.root / "stats.db")
     try:
@@ -343,15 +348,13 @@ def heads(html: str, caption: str) -> list[str]:
 
 
 @pytest.mark.parametrize(
-    ("now", "vaults_today"),
+    "now",
     [
-        pytest.param(MIDNIGHT + timedelta(hours=12), "3 today", id="midday"),
-        pytest.param(MIDNIGHT + timedelta(minutes=2), "0 today", id="just-after-midnight"),
+        pytest.param(MIDNIGHT + timedelta(hours=12), id="midday"),
+        pytest.param(MIDNIGHT + timedelta(minutes=2), id="just-after-midnight"),
     ],
 )
-def test_the_start_page_renders_the_numbers_and_tables_without_javascript(
-    env: Env, now: datetime, vaults_today: str
-):
+def test_the_start_page_renders_the_numbers_and_tables_without_javascript(env: Env, now: datetime):
     env.demo.usage._now = lambda: now
     seed(env, now)
     page = env.request("GET", "/demo").text
@@ -369,13 +372,13 @@ def test_the_start_page_renders_the_numbers_and_tables_without_javascript(
     assert values["UI operations"] == ("2", "2 today")
     assert values["MCP calls"] == ("3", "3 today")
     assert values["succeeded"] == ("80%", "80% today")
-    ## the samples of the last hours may lie before midnight UTC
-    assert values["demo vaults used"] == ("3", vaults_today)
-    assert values["Demos started"] == ("3", f"All time · {vaults_today}")
+    ## the samples of the days before count in the totals only
+    assert values["demo vaults used"] == ("4", "1 today")
+    assert values["Demos started"] == ("4", "All time · 1 today")
     assert values["Start page views"] == ("0", "All time · 0 today")
     extra = '<details id="usage-extra">\n    <summary>Extra</summary>'
     assert usage.index(extra) > usage.index("Errors by operation")
-    assert cells(usage, stats.WEEKLY_TITLE) == [["2026-11-23", "0", "3"]]
+    assert cells(usage, stats.WEEKLY_TITLE) == [["2026-11-23", "0", "4"]]
     assert "Turned away because the demo was full: 3" in usage
     assert "14 s on average and 18 s at most" in usage
     assert heads(usage, "Operations by channel") == [
@@ -398,13 +401,45 @@ def test_the_start_page_renders_the_numbers_and_tables_without_javascript(
     ## no frame, no fingerprint, no account
     assert "items/edit.py" not in page
     assert "f" * 64 not in page
-    chart = cells(usage, "Sessions per hour")
-    assert [row[1:] for row in chart] == [["1", "6", "0"], ["6", "6", "3"], ["2", "6", "0"]]
+    ## the larger of the two samples on 2026-11-27 is its most at once
+    assert cells(usage, "Sessions per day") == [
+        ["2026-11-26", "1", "6", "0"],
+        ["2026-11-27", "6", "6", "3"],
+        ["2026-11-28", "3", "6", "0"],
+    ]
+    assert "<h3>Most sessions at once per day, last 14 days</h3>" in usage
+    demo = env.request("GET", "/demo/stats.json").json()["demo"]
+    assert "hours" not in demo
+    assert demo["days"] == [
+        {"day": "2026-11-26", "active": 1, "capacity": 6, "turned_away": 0},
+        {"day": "2026-11-27", "active": 6, "capacity": 6, "turned_away": 3},
+        {"day": "2026-11-28", "active": 3, "capacity": 6, "turned_away": 0},
+    ]
     ## the chart's table is collapsed, the chart itself waits for the script
     assert "<details>" in usage
     assert '<div id="usage-chart"' in usage and " hidden>" in usage
     assert '<link rel="stylesheet" href="/demo/static/uplot/uPlot.min.css" />' in page
     assert '<script src="/demo/static/uplot/uPlot.iife.min.js" defer></script>' in page
+
+
+def test_the_chart_days_start_at_the_utc_midnight_thirteen_days_back(tmp_path: Path):
+    now = MIDNIGHT + timedelta(hours=12)
+    first = MIDNIGHT - timedelta(days=stats.CHART_DAYS - 1)
+    samples = [
+        db.Sample(db.stamp(first - timedelta(minutes=1)), 5, 4, 0, "{}"),
+        db.Sample(db.stamp(first), 2, 4, 0, "{}"),
+        db.Sample(db.stamp(now), 1, 4, 0, json.dumps({"turned_away": 2, "max": 3})),
+    ]
+    conn = db.open_stats(tmp_path / "stats.db")
+    try:
+        db.write(conn, [], [], samples)
+        ## without DEMO_MAX in the extra the capacity is the gateway's limit
+        assert stats.days(conn, now) == [
+            {"day": "2026-11-15", "active": 2, "capacity": 4, "turned_away": 0},
+            {"day": "2026-11-28", "active": 1, "capacity": 3, "turned_away": 2},
+        ]
+    finally:
+        conn.close()
 
 
 def test_an_empty_database_shows_zeros_and_says_so(env: Env):
@@ -413,7 +448,7 @@ def test_an_empty_database_shows_zeros_and_says_so(env: Env):
     assert '<span class="value">none yet</span><span class="label">succeeded</span>' in usage
     assert "No operations yet." in usage
     assert "No errors so far." in usage
-    assert "No hours sampled yet." in usage
+    assert "No days sampled yet." in usage
 
 
 def test_the_chart_legend_wraps_without_the_stats_table_rules(env: Env):
@@ -425,7 +460,7 @@ def test_the_chart_legend_wraps_without_the_stats_table_rules(env: Env):
     assert "\n      table {" not in page
     assert "\n      th," not in page
     script = (STATIC / "usage.js").read_text()
-    assert 'new Date(v * 1000).toISOString().slice(0, 16).replace("T", " ")' in script
+    assert "new Date(v * 1000).toISOString().slice(0, 10)" in script
 
 
 def test_the_start_page_keeps_its_notes_with_the_usage(env: Env):
