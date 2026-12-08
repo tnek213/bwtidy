@@ -22,7 +22,7 @@ Changes on main that are not yet in a versioned Docker image.
   ([#426](https://github.com/tnek213/bwtidy/pull/426))
 - See the busiest moment of each day in the demo's usage chart, a bar per UTC
   day in place of a thin line per hour
-  ([#444](https://github.com/tnek213/bwtidy/pull/444))
+  ([#445](https://github.com/tnek213/bwtidy/pull/445))
 
 ## 1.0.0-beta.8
 
