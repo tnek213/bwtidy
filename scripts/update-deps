@@ -59,8 +59,6 @@ CLI_REPOSITORY = "https://github.com/bitwarden/clients"
 ## pattern whose group "version" is that version. A line that tells what one version of bw did is
 ## an observation of that version and stays as it is.
 CLI_PIN_DOCS = {
-    "README.md": r"at the tag\s+`cli-v(?P<version>[^`\s]+)`",
-    "docker/hub-overview.md": r"at the tag\s+`cli-v(?P<version>[^`\s]+)`",
     "docs/restore.md": r"npm install .*@bitwarden/cli@(?P<version>\S+)",
 }
 MARKDOWNLINT = ROOT / "tools" / "markdownlint"

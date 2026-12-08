@@ -384,10 +384,6 @@ def test_update_uv_upgrades_the_lock_of_the_project_it_is_given(deps, monkeypatc
     ]
 
 
-README = """The image builds it from
-Bitwarden's source (<https://github.com/bitwarden/clients>) at the tag
-`cli-v2026.10.0`. Bitwarden's npm package is not used.
-"""
 RESTORE = """These commands install the version that bwtidy uses.
 
 ```sh
@@ -413,8 +409,6 @@ def cli_root(deps, tmp_path):
         "commit": SHA,
     }
     (cli / "source.json").write_text(json.dumps(source, indent=2) + "\n")
-    (tmp_path / "README.md").write_text(README)
-    (tmp_path / "docker" / "hub-overview.md").write_text(README)
     (tmp_path / "docs" / "restore.md").write_text(RESTORE)
     (tmp_path / "docs" / "releases.md").write_text("# Release notes\n\n## Unreleased\n")
     return tmp_path
@@ -445,8 +439,6 @@ def test_the_cli_pin_writes_the_tag_the_commit_and_every_doc(deps, cli_root, mon
             f"cli-v2026.10.0 {SHA[:7]}",
             f"cli-v2026.11.0 {SHA2[:7]}",
         ),
-        ("README.md", "2026.10.0", "2026.11.0"),
-        ("docker/hub-overview.md", "2026.10.0", "2026.11.0"),
         ("docs/restore.md", "2026.10.0", "2026.11.0"),
     ]
     assert tree(cli_root) == before
@@ -458,7 +450,6 @@ def test_the_cli_pin_writes_the_tag_the_commit_and_every_doc(deps, cli_root, mon
         "tag": "cli-v2026.11.0",
         "commit": SHA2,
     }
-    assert (cli_root / "README.md").read_text() == README.replace("2026.10.0", "2026.11.0")
     restore = (cli_root / "docs" / "restore.md").read_text()
     assert "@bitwarden/cli@2026.11.0\n" in restore
     ## what one version did stays an observation of that version
@@ -553,8 +544,8 @@ def test_the_cli_pin_writes_through_no_link(deps, cli_root, monkeypatch, tmp_pat
 
 def test_a_doc_that_no_longer_states_the_version_fails_naming_it(deps, cli_root, monkeypatch):
     ls_remote(deps, monkeypatch, ANNOTATED)
-    (cli_root / "README.md").write_text("The image builds the CLI from Bitwarden's source.\n")
+    (cli_root / "docs" / "restore.md").write_text("Install the CLI that bwtidy uses.\n")
     errors: list[str] = []
     found = deps.update_cli_pin(cli_root, False, errors)
-    assert [name for name, _, _ in found][1:] == ["docker/hub-overview.md", "docs/restore.md"]
-    assert errors == ["README.md no longer states the CLI version, update CLI_PIN_DOCS"]
+    assert [name for name, _, _ in found][1:] == []
+    assert errors == ["docs/restore.md no longer states the CLI version, update CLI_PIN_DOCS"]

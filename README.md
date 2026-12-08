@@ -163,19 +163,19 @@ version.
 bwtidy is distributed in the hope that it will be useful, but WITHOUT ANY
 WARRANTY, without even the implied warranty of MERCHANTABILITY or FITNESS FOR
 A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
-details. The full text is in LICENSE.
+details. The full text is in [LICENSE](LICENSE).
 
 bwtidy changes the contents of a password vault. Keep your own Bitwarden
 export, made outside bwtidy, before you use it on a vault you care about.
 
 The container image includes the open source build of the Bitwarden CLI.
 Bitwarden, Inc. licenses it separately under GPL-3.0. The image builds it from
-Bitwarden's source (<https://github.com/bitwarden/clients>) at the tag
-`cli-v2026.11.1`. Bitwarden's npm package is not used because it includes code
-under the Bitwarden License. The CLI bundles Bitwarden's SDK (also GPL-3.0)
-from <https://github.com/bitwarden/sdk-internal>. The file `SOURCE` beside the
-CLI in the image names the commit of each.
+[Bitwarden's source](https://github.com/bitwarden/clients). Bitwarden's npm
+package is not used because it includes code under the Bitwarden License. The
+CLI bundles [Bitwarden's SDK](https://github.com/bitwarden/sdk-internal), which
+is GPL-3.0 as well. The file `SOURCE` beside the CLI in the image names the
+commit of each.
 
-The About page (About bwtidy in the app bar's menu, More actions) shows the
-license, links the source code and thanks the projects bwtidy is built on,
-with every third-party package bwtidy ships and its license.
+To open the About page, choose More actions in the app bar and then About
+bwtidy. It shows the license, links the source code and thanks the projects
+bwtidy is built on, with every third-party package bwtidy ships and its license.
