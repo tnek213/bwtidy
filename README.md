@@ -52,8 +52,8 @@ the Bitwarden or Vaultwarden server it is on "your server".
 > (GPT-6.2-Astra) reviewed it for security and stability. No human has read
 > every line. The author uses it for real passwords but the project has few
 > users so far. Because bwtidy changes your vault keep an independent Bitwarden
-> export made outside bwtidy. Expect bugs and breaking changes between
-> versions.
+> export made outside bwtidy. Report any bug you find in [GitHub
+> issues](https://github.com/tnek213/bwtidy/issues).
 
 Does bwtidy work for you? Give [Works for
 me](https://github.com/tnek213/bwtidy/discussions/16) a thumbs up. If you have a

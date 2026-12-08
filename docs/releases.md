@@ -18,6 +18,8 @@ Changes on main that are not yet in a versioned Docker image.
   the backup file (for example a backups folder it cannot write to), instead
   of failing them as interrupted
   ([#423](https://github.com/tnek213/bwtidy/pull/423))
+- Read a calmer beta caution: each release upgrades in place from the one before
+  ([#426](https://github.com/tnek213/bwtidy/pull/426))
 
 ## 1.0.0-beta.8
 
