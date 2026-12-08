@@ -340,6 +340,13 @@ def cells(html: str, caption: str) -> list[list[str]]:
     ]
 
 
+def heads(html: str, caption: str) -> list[str]:
+    """The header cells of the table with this caption, each cell's text without tags."""
+    start = html.index(f'<caption class="sr-only">{caption}</caption>')
+    head = html[html.index("<thead>", start) : html.index("</thead>", start)]
+    return [re.sub(r"<[^>]+>", "", cell) for cell in re.findall(r"<th\b[^>]*>(.*?)</th>", head)]
+
+
 @pytest.mark.parametrize(
     "now",
     [
@@ -374,6 +381,13 @@ def test_the_start_page_renders_the_numbers_and_tables_without_javascript(env: E
     assert cells(usage, stats.WEEKLY_TITLE) == [["2026-11-23", "0", "4"]]
     assert "Turned away because the demo was full: 3" in usage
     assert "14 s on average and 18 s at most" in usage
+    assert heads(usage, "Operations by channel") == [
+        "Channel",
+        "Operation",
+        "Succeeded",
+        "Refused",
+    ]
+    assert "Failed" not in usage
     assert cells(usage, "Operations by channel") == [
         ["MCP", "list_items", "2", "0"],
         ["MCP", "tools/list", "1", "0"],

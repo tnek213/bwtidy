@@ -430,7 +430,7 @@ def render(usage: dict[str, Any] | None) -> str:
     operations_table = (
         table(
             "Operations by channel",
-            ["Channel", "Operation", "Succeeded", "Failed"],
+            ["Channel", "Operation", "Succeeded", "Refused"],
             operations,
             {2, 3},
         )

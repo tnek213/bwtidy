@@ -1053,10 +1053,12 @@ HTML itself, so it works without JavaScript:
   readers, collapsed by default. The legend wraps to fit the chart and shows
   the selected day in UTC.
 - A table of the operations by channel (Web UI, MCP) with their succeeded and
-  failed counts, and the errors: per operation the exception's type and how
+  refused counts, and the errors: per operation the exception's type and how
   often, never its frames. Both tables show plain Web UI operation names
-  with the route in the tooltip. MCP rows use tool or method names. A tool
-  call refused because MCP is off counts as failed.
+  with the route in the tooltip. MCP rows use tool or method names. Refused
+  counts every answer that was not OK. So a tool call refused because MCP is
+  off counts there. An unexpected error counts there too and also shows under
+  Errors.
 - The closed **Extra** section shows today's counts and totals for start
   page views and demos started. The chart and its table group those counts
   by UTC week from Monday to Sunday. Weeks without traffic show zero. Views
