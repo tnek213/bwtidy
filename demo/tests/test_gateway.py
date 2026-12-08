@@ -810,7 +810,7 @@ def test_an_index_without_a_head_is_refused(tmp_path: Path):
 
 
 def test_the_demo_settings_from_the_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    for name in ("DEMO_CONTROLLER_URL", "DEMO_SESSION_MAX", "DEMO_SERVER"):
+    for name in ("DEMO_CONTROLLER_URL", "DEMO_SESSION_MAX", "DEMO_STATS_DEMOS", "DEMO_SERVER"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DEMO_SECRETS", str(tmp_path))
     with pytest.raises(SettingsError, match="DEMO_CONTROLLER_URL"):
@@ -824,9 +824,26 @@ def test_the_demo_settings_from_the_environment(tmp_path: Path, monkeypatch: pyt
     assert settings.controller_token == TOKEN
     assert settings.server == SERVER
     assert settings.session_max == 2700
+    assert settings.stats_demos == 30
     assert TOKEN not in repr(settings)
     monkeypatch.setenv("DEMO_SESSION_MAX", "nope")
     with pytest.raises(SettingsError, match="DEMO_SESSION_MAX"):
+        DemoSettings.from_env()
+
+
+@pytest.mark.parametrize("value", ["0", "1001", "abc"])
+def test_demo_stats_demos_must_be_from_1_to_1000(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
+):
+    monkeypatch.setenv("DEMO_CONTROLLER_URL", "http://controller:8100")
+    monkeypatch.setenv("DEMO_SECRETS", str(tmp_path))
+    (tmp_path / "controller-token").write_text(TOKEN + "\n")
+    monkeypatch.setenv("DEMO_STATS_DEMOS", "1000")
+    assert DemoSettings.from_env().stats_demos == 1000
+    monkeypatch.setenv("DEMO_STATS_DEMOS", value)
+    with pytest.raises(
+        SettingsError, match="DEMO_STATS_DEMOS must be a whole number from 1 to 1000"
+    ):
         DemoSettings.from_env()
 
 
