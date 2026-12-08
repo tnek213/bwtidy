@@ -2,13 +2,16 @@
 
 The module logs the CLI out through the app, logs it in again through the console routes and
 finishes with an unlock. Whatever happens, the CLI is logged in again at the end, so the rest of
-the suite still runs.
+the suite still runs. Its last test checks that the bw_cli fixture's login also comes back when
+Vaultwarden refuses the CLI's tokens, on a CLI state of its own.
 """
 
+import json
 import logging
 import re
 import time
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -170,3 +173,33 @@ def test_web_login_unlocks_and_loads_the_grid(
     assert_absent(PASSWORD, caplog.text, "the log")
     assert_absent("You are logged in", caplog.text, "the log")
     assert_absent(MASK, caplog.text, "the log")
+
+
+def revoke(appdata: Path) -> None:
+    """Make the CLI state's tokens ones Vaultwarden refuses, as a master password change does."""
+    state = appdata / "data.json"
+    data = json.loads(state.read_text())
+    for key in data:
+        if key.endswith("_token_refreshToken"):
+            data[key] = "revoked"
+        elif key.endswith("_token_accessToken"):
+            data[key] = data[key][:-8] + "AAAAAAAA"
+    state.write_text(json.dumps(data))
+
+
+def test_ensure_logged_in_logs_in_again_when_vaultwarden_refuses_the_login(tmp_path: Path):
+    cli = BwCli(appdata=str(tmp_path))
+    cli.run("config", "server", SERVER)
+    cli.ensure_logged_in()
+    try:
+        assert cli.login_holds()
+        revoke(tmp_path)
+        assert cli.status() == "locked"
+
+        cli.ensure_logged_in()
+
+        assert cli.status() == "locked"
+        assert cli.login_holds()
+    finally:
+        if cli.status() != "unauthenticated":
+            cli.run("logout")
