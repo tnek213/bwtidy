@@ -4,8 +4,8 @@ A secret value never reaches logs, SQLite, test output, error messages or MCP
 responses. Each rule is kept in a few named places rather than by every
 caller, so a new route, tool or log line goes through one of them.
 
-The rules are in [spec.md (Secret values)](../spec.md#secret-values). These
-places keep them:
+[Secret values and backups](../explanation/secrets.md) states the rules.
+These places keep them:
 
 - `items/coordinates.py` `is_secret` decides what is secret, and every check
   below asks it.
@@ -32,6 +32,11 @@ places keep them:
 - `validation.py` never quotes a refused value in a validation error in
   either app. `logs.py` keeps other libraries at WARNING.
 - `bw/login.py` masks the password and the session key in the CLI's output.
+  The CLI's output and what the user types into it are never logged.
+- Logs and backup errors name an attachment by its id and never by its file
+  name.
+- `api/generator.py` answers an example of the generator to the dialog only
+  and never stores or logs it.
 - `backups/collect.py` passes `BW_SESSION` in the environment, and no export
   touches the disk in plain.
 - Tests compare a secret with the value they expect and assert only the bool

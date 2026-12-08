@@ -48,8 +48,8 @@ CHECK_INTERVAL = 10.0
 ## exit stops bw serve), but the next login waits for that lock before it unlocks
 LOCK_LIMIT = 10.0
 ## how much longer a login waits for a lock that gave no answer within LOCK_LIMIT before it
-## gives up: bw serve still runs it and would lock the new unlock again (docs/spec.md, Session
-## and access)
+## gives up: bw serve still runs it and would lock the new unlock again
+## (docs/architecture/backend.md)
 LATE_LOCK_LIMIT = 20.0
 ## how long a session's end waits for the background backup's running step before it cancels
 ## the backup, which stops its bw
@@ -189,8 +189,8 @@ class SessionManager:
     async def login(self, password: str) -> str:
         """Unlock bw serve and start a new session, replacing a running one.
 
-        While a session runs, the password must be that session's one (docs/spec.md, Session and
-        access): else WrongPassword, and the running session stays untouched. Raises
+        While a session runs, the password must be that session's one (docs/explanation/login.md,
+        The session): else WrongPassword, and the running session stays untouched. Raises
         WrongPassword when bw serve refuses the unlock, TooManyTries while the next check has to
         wait, WorkerExits on a worker on its way out, ToolNoteError when the tool note cannot be
         found or written, BwError when anything else fails.

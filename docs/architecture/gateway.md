@@ -21,6 +21,12 @@ directory whether the account exists and whether it is pending and has its CLI
 logged in. A worker exits when its session ends, and the gateway acts on a
 delete marker it left.
 
+The routing cookie only picks the worker and authorizes nothing, since anyone
+who knows an account's server and email gets one. Only the session cookie or
+the account's MCP token ends a session or logs the CLI out. A new login while
+a session runs must give that session's master password, which the worker
+checks against a slow hash in `session.py`.
+
 With `BWTIDY_STATS=1` the gateway also records the usage stats of the requests
 it proxies in a file of its own. The code for that is in `stats/`
 ([Usage stats](#usage-stats)). `create_gateway_app` takes extra routers and an

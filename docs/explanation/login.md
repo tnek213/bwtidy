@@ -41,6 +41,9 @@ when that login and the first unlock succeed. bwtidy refuses a server that
 does not resolve to a public address unless `BWTIDY_ALLOWED_SERVERS` allows
 it (see [Configuration](../reference/configuration.md#set-in-env)).
 
+All tabs of a browser profile work with the same account. When one tab
+switches account or logs out, the other tabs reload.
+
 ## The Bitwarden CLI login
 
 bwtidy runs the real `bw login` for you in a pseudo-terminal and shows its
@@ -67,11 +70,19 @@ only once.
 
 ## The session
 
-A session is a cookie in this browser. Only one runs per account. A new
-login replaces it but needs the running session's master password. After 3
-wrong passwords in a row bwtidy refuses every try for 1 second, even one with
-the right password. Each further wrong password doubles that wait up to a
-minute.
+A session is a cookie in this browser that lasts until the browser quits at
+the latest. Only one runs per account. A new login replaces it but needs the
+running session's master password. A wrong one changes nothing and the
+running session goes on. After 3 wrong passwords in a row bwtidy refuses
+every try for 1 second, even one with the right password. Each further wrong
+password doubles that wait up to a minute. The count is per account because
+the proxy hides the address. When your master password changes on the server
+during a session, a login with the new one is refused until that session
+ends.
+
+Each open tab tells bwtidy every 30 seconds that it is still open. Activity
+is any request a tab makes for you. The heartbeat and the requests a page
+makes on a timer do not count.
 
 The session ends when one of these happens:
 
@@ -89,6 +100,10 @@ write in time stays pending for the next unlock (see
 and the password and the session key are wiped from memory. MCP is switched
 off and the worker exits. The CLI stays logged in unless you tick "Also log
 out of Bitwarden" in the Log out dialog.
+
+When `bw serve` exits during a session, bwtidy starts it again and unlocks it
+with the password in memory. So the session goes on. It ends only when that
+unlock fails.
 
 ## What the master password is used for
 

@@ -3,405 +3,6 @@
 This file is being folded into the [user docs](index.md) and the
 [architecture](architecture.md).
 
-## Session and access
-
-[Logging in](explanation/login.md) and [The web
-UI](reference/ui.md#login-pages) show what a user sees of the login, the
-session and its end.
-
-- `POST /api/session` takes the master password and unlocks `bw serve`
-  (`POST /unlock`). The password and the session key stay in RAM only. They
-  never reach the disk or the logs. The login pages' password field keeps its
-  name and its `current-password` autocomplete, so password managers fill it.
-  Only these pages invite them (see Grid, Password managers).
-- Once the vault is unlocked and the session started, the unlock's side
-  effects follow. They are the background backup, the CLI's login state and
-  the deletion of `.pending`. They never fail the unlock. A failure is logged
-  with its type and the login still answers with the cookie.
-- The session key is `data.raw` of the unlock response, and backups pass it to
-  the CLI. Every unlock (`bw serve` or `bw unlock`) and every `POST /lock`
-  invalidate the keys handed out earlier. So nothing else may unlock or lock
-  `bw` in the container while a session runs.
-- The session is a cookie `bwtidy_session` that holds 32 random bytes. It is
-  HttpOnly with SameSite=Strict and Path=/. It has no Max-Age and is Secure
-  with `BWTIDY_SECURE_COOKIES=1`. One session runs at a time. A new login
-  replaces the old one, but only with the running session's master password:
-    - While a session runs, `POST /api/session` (and `POST
-      /api/bw-login/finish`) first checks the password against a hash of the
-      running session's password. The hash is scrypt with N 2^17, r 8 and p 1
-      and a random 16 byte salt made at the login. It runs in a thread outside
-      the session's lock and is compared with `hmac.compare_digest`. A wrong
-      password answers 401 `Wrong master password` and changes nothing. There
-      is no commit and no lock. The session and its cookie stay. Without a
-      running session the unlock of `bw serve` checks the password.
-    - After 3 wrong passwords in a row against a running session each further
-      try is refused with 429 `Too many wrong passwords. Try again in N s.` and
-      `Retry-After: N`. That holds for the right password too until N seconds
-      after the last wrong one. N starts at 1 and doubles up to 60. A right
-      password and every new session start the count again. The count is per
-      worker and not per address because the gateway and the proxy in front of
-      it hide the address. Checks run one at a time, so parallel guesses cannot
-      pass the wait together.
-    - The reason is that anyone who reaches the gateway and knows an account's
-      server and email gets a routing cookie for it. Only the logged in browser
-      (with its session cookie) and an MCP client with the account's token may
-      end a session or log the CLI out. The hash is slow so that the check is no
-      fast oracle for guessing the master password. It is a hash of its own
-      because every unlock of `bw serve` invalidates the running session's key.
-    - Two things are accepted. A refusal with a session running takes the
-      hash's time and one without takes the unlock time of `bw serve`, so the
-      timing says whether a session runs. And when the master password changed
-      on the server during a session, a login with the new one is refused until
-      the session ends.
-- Every open tab sends `POST /api/session/heartbeat` every 30 seconds. The
-  session ends when none came for `BWTIDY_HEARTBEAT_TIMEOUT` seconds. The
-  default is 120, and less than 60 is refused as it must stay above the 30.
-  Closing the tabs should log the user out. Basic auth cannot do that because
-  browsers keep its credentials until they quit.
-- `BWTIDY_SESSION_IDLE_TIMEOUT` seconds (default 7200) without user activity
-  end the session too. Heartbeats do not count as activity. Nor do requests
-  that the frontend makes on a timer, which carry the header
-  `X-Bwtidy-Background: 1`. Every other API request counts.
-- A session ends on a timeout, a logout or a new login with the right
-  password. It also ends when the process exits and on MCP's `end_session` or
-  `log_out_of_bitwarden`. Ending a session takes these steps:
-    - It commits the pending `ui` entries (see MCP and the queue).
-    - It stops a running background backup before its next step.
-    - It locks `bw serve`.
-    - It wipes the password and the session key from RAM.
-    - It disables MCP.
-
-    A worker with `BWTIDY_EXIT_AFTER_SESSION=1` then exits, except when a new
-    login replaced the session. The end never waits long on `bw` (see
-    [Stopping processes](architecture/gateway.md#stopping-processes)).
-
-- MCP works only while a logged in tab is open, on purpose.
-- When `bw serve` exits the backend starts it again and unlocks it with the
-  password from RAM, so a running session survives. If that unlock fails the
-  session ends.
-- The CLI must be logged in before anything can be unlocked. `bw serve` does
-  not even start while it is not. So `GET /api/session` always carries
-  `bwLogin` with `loggedIn`, `server` and `email`. The frontend shows a
-  vault login instead of the unlock while `loggedIn` is false.
-
-    - `loggedIn` comes from the status of `bw serve` when it answers and knows
-      a server. Otherwise it comes from `bw status`.
-    - `server` and `email` are what the CLI reports. Otherwise they are
-      `https://vault.bitwarden.com` and an empty email.
-    - While the account's worker does not run the page asks no worker.
-      `loggedIn` is then the gateway's, and the server and email are the
-      account's.
-
-- After a login the session's state (`POST /api/session`, `GET
-  /api/session` and `POST /api/bw-login/finish`) also carries
-  `backupReencryption` after the migration of the tool note's plain
-  passwords and `askPreviousPassword: true` while the previous master
-  password is asked for (see The tool note, The backup passwords). Each is
-  left out otherwise. `askPreviousPassword` is read from the generations in
-  SQLite, so it costs no scrypt pass.
-- bwtidy saves no server or email. The vault login form prefills them
-  from the browser's localStorage. It takes the last values typed
-  (`bwtidy.accountForm`) or else the account in use (`bwtidy.account`), and
-  otherwise what the session sends. A worker's fixed account always comes
-  from the session. Log in stays disabled while either is empty, because `bw
-  login` would wait for an email. The master password of the form is used for
-  both the CLI login and the unlock.
-- `POST /api/bw-login` takes the `server`, the `email` and the `password`. It
-  runs `bw config server SERVER` when the server differs from the CLI's. Then
-  it runs `bw login EMAIL --passwordenv BWTIDY_LOGIN_PASSWORD`. Both run in a
-  pseudo-terminal so that the CLI asks its questions the way it does at a
-  terminal. On the first login from a new device bitwarden.com mails a
-  one-time code, for example. The password reaches the CLI only through the
-  child's environment and stays in RAM for this one login.
-- The answer is a `loginId` that every later call carries in the header
-  `X-Bwtidy-Login`. It is 409 while a login runs or when the CLI is logged in
-  already, and 404 for an unknown token. None of these routes answers 401
-  because the frontend reads that as "locked".
-- `bw serve` is stopped (with its restarts) before `bw config server`. It is
-  started again on a cancel and when the CLI has exited with any exit code. A
-  `bw serve` that starts while `bw login` runs reads the logged out state and
-  writes it back. That drops the fresh login about one time in three.
-- `GET /api/bw-login/output?after=N` feeds the console. It answers the `text`
-  from offset N on along with `next`, `running` and `exitCode`. The CLI's
-  prompts redraw their line for every typed character. That is applied before
-  a line is shown, so each prompt appears once with its answer.
-- The master password and the session key are replaced by eight bullets
-  before anything is stored. The key is in the `BW_SESSION="..."` lines and
-  after `--session`. Nothing that the CLI prints and nothing typed into it is
-  ever logged.
-- `POST /api/bw-login/input` with `text` writes that line to the CLI. With
-  `password: true` it writes the kept password instead and masks its echo. It
-  answers 409 when nothing runs. `DELETE /api/bw-login` kills the CLI and
-  forgets the password and the token.
-- `POST /api/bw-login/finish` works only after exit code 0. It starts `bw
-  serve` again when that is not answering. Then it unlocks exactly like `POST
-  /api/session` and forgets the password and the token. Both are also dropped
-  when the CLI exits with another code (once that exit was reported) and ten
-  minutes after the start.
-
-```mermaid alt="The browser posts the server, the email and the master password to the worker. The worker stops bw serve, runs bw config server when the server differs and then bw login in a pseudo-terminal, and answers with a login id that later calls carry. The browser reads the console output from an offset and sends the lines the user types until the CLI exits. The worker then starts bw serve again. After exit code 0 the browser posts the finish, and the worker starts bw serve when it does not answer, unlocks it and answers with the session cookie."
-sequenceDiagram
-  participant B as Browser
-  participant W as Worker
-  participant S as bw serve
-  participant C as bw CLI
-  B->>W: POST /api/bw-login
-  W->>S: stop
-  W->>C: bw config server (when it differs), bw login
-  W-->>B: loginId
-  Note over B,W: Every later call carries X-Bwtidy-Login
-  loop until the CLI exits
-    B->>W: GET /api/bw-login/output?after=N
-    W-->>B: text, next, running, exitCode
-    B->>W: POST /api/bw-login/input
-    W->>C: the typed line or the kept password
-  end
-  W->>S: start again
-  B->>W: POST /api/bw-login/finish (after exit code 0)
-  W->>S: start when it does not answer, then unlock
-  W-->>B: session cookie
-```
-
-- `POST /api/bw-logout` needs the session cookie. Without a valid one it
-  answers 401 `Not logged in` and nothing is logged out. It also needs the
-  header `X-Bwtidy-Request: 1` and answers 403 without it. A page on another
-  site cannot send a custom header without a CORS preflight, which bwtidy
-  never answers.
-- The logout ends the session like `DELETE /api/session` and stops `bw
-  serve`. A `bw serve` that sees the CLI log out stays up but hangs on the
-  next unlock. Then the logout runs `bw logout` and starts `bw serve` again,
-  which keeps retrying until the next login. MCP's `log_out_of_bitwarden` runs
-  the same steps.
-- Only the logged in browser or the MCP token logs the CLI out. When the
-  session ended behind the page, `POST /api/bw-logout` answers 401 or a
-  worker on its way out answers 502 even after the retry. Then the CLI stays
-  logged in and the page asks for the unlock first. The choice sits inside
-  the one Log out dialog. So there is no second button or menu entry for
-  logging out of Bitwarden.
-
-### The account form
-
-Behind the gateway the page first needs the browser's account (see
-[The gateway and the workers](architecture/gateway.md)).
-
-- Before anything else the frontend asks `GET /gateway/account`. With no
-  account it shows the account form, whose Continue posts `/gateway/account`.
-  A 404 `{exists: false}` offers to create the account with a second post
-  that has `create: true`. A 422 shows its reason under the form. A backend
-  without the gateway answers 404 to the `GET`, and the frontend goes
-  straight to the session.
-- Neither the form nor the page starts a worker. With an account the page
-  shows the vault login or the unlock. It goes by `GET /api/session` while
-  the account's worker runs (`running`) and by the gateway's `loggedIn`
-  otherwise.
-- The first-run notice ("Before you start", see [Login
-  pages](reference/ui.md#login-pages)) shows while `firstRun` is true. It is
-  an info note with the role `note` rather than an alert, as nothing went
-  wrong. It does not block the form. The page asks the gateway again whenever
-  a login page shows.
-- Nothing stores the first run, since the gateway derives it from the account
-  directories. An account counts once it has its SQLite file and no
-  `.pending`. The file alone is not enough. The worker makes it at its start
-  before the login, so a failed first login leaves one in its pending
-  directory. This way a new user meets the beta caution before the first
-  login and an existing one never sees it again. No new stored data is needed
-  for it. The notice's two URLs are in `frontend/src/about/links.ts`.
-- After a failed unlock or login the page asks the gateway again, since the
-  click may have started the worker. An unlock that failed for a reason other
-  than the password asks for the session again. So a CLI that turned out to
-  be logged out shows the vault login.
-- The account in use is remembered in localStorage. The gateway may not know
-  the browser's account because it restarted or the browser was closed. Then
-  the app posts `/gateway/account` with the remembered account by itself and
-  shows the unlock, so a returning user types only the master password. A 404
-  then forgets the account and shows the form.
-- The worker exits with its session. So after a Log out the app opens the
-  account again before it shows the unlock or the vault login. A 401 `No
-  account` from the gateway on any request opens it again too. Three requests
-  are tried once more after such a reopen when they found no worker (401 `No
-  account` or 502 from a worker on its way out). They are the unlock, the
-  start of a vault login and the CLI logout. Nothing starts a worker for
-  the CLI logout.
-- Switch account ends the session with `DELETE /api/session`, which commits
-  the unsaved edits first. It then calls `DELETE /gateway/account`, forgets
-  the remembered account and shows the account form. A reload then stays on
-  the form.
-- The app bar shows the build commit after the title (see
-  [About](reference/ui.md#about)). The build is then in every screenshot,
-  where the Version line of the About page alone is easy to miss. It uses the
-  bar's own text colour at a low opacity rather than a fixed colour. So it
-  follows the color mode and MCP mode.
-- The other tabs of the browser profile follow. All tabs share the routing
-  cookie, so a tab that kept the old account would send its ids to the new
-  account's worker. A queue approval of entry N would approve the other
-  account's entry N, and a templates save would replace the other account's
-  templates.
-- So a tab reloads when another tab changes the remembered account. It also
-  reloads when another tab logs out, since Log out writes the time under
-  `bwtidy.loggedOut` for the others. Accounts are compared by server and
-  email, and a write of the same account reloads nothing.
-- A tab that finds its worker gone opens its account again only while the
-  remembered account is still its own. Otherwise it reloads. So it cannot
-  route the shared cookie back to the old account in the middle of another
-  tab's switch.
-
-## Coordinates
-
-Every value in the grid has a coordinate, which is also its column name.
-
-- Built-in leaves use their JSON path. These are all of them.
-
-  | Group | Coordinates |
-  | --- | --- |
-  | Every item | `name` `notes` |
-  | Login | `login.username` `login.password` `login.totp` |
-  | Card | `card.cardholderName` `card.brand` `card.number` `card.expMonth` `card.expYear` `card.code` |
-  | Identity | `identity.<key>` with the key `title` `firstName` `middleName` `lastName` `address1` `address2` `address3` `city` `state` `postalCode` `country` `company` `email` `phone` `ssn` `username` `passportNumber` or `licenseNumber` |
-  | SSH key | `sshKey.privateKey` `sshKey.publicKey` `sshKey.keyFingerprint` |
-
-- `login.uris` is one multi-value column. It holds the list of `uri` strings
-  and keeps each one's `match` setting. The grid and the search see the
-  strings only, and so does every operation but `setUris`. MCP shows each URI
-  with its match. Bitwarden's `match` takes the values below. MCP and the
-  queue's diffs show a match by its word.
-
-  | `match` | Bitwarden's setting | Its word |
-  | --- | --- | --- |
-  | 0 | domain | `domain` |
-  | 1 | host | `host` |
-  | 2 | startsWith | `startsWith` |
-  | 3 | exact | `exact` |
-  | 4 | regularExpression | `regex` |
-  | 5 | never | `never` |
-  | null | the client's default | null |
-
-    The client's default is a setting of the browser extension. It is not in
-    the vault and bwtidy never tries to read it.
-
-- The organizational columns are `type`, `folder` (the folder name) and
-  `organization`. `organization` holds the org name and is empty for a
-  personal item. `collections` is a
-  multi-value column of names. `favorite` and `reprompt` are organizational
-  too.
-- A custom field is `fields.<name>` with the name verbatim. Spaces, dots and
-  trailing spaces are kept. Field names may contain dots, so a coordinate is
-  never parsed by splitting on dots.
-- Internally a coordinate is structured, such as `{"kind": "path", "path":
-  "login.username"}` or `{"kind": "field", "name": "BIOS Password"}`. When one
-  item has the same field name twice, the second is `fields.<name>#2`. A
-  field name that itself ends in `#<digits>` always carries its occurrence
-  (`fields.key#2#1`). So the display string parses back to the same
-  coordinate.
-- The read-only info columns are `attachments` and `passkeys` as well as
-  `revisionDate`. `attachments` holds the file names in the item's order. The
-  search finds them, but they are not a value that a merge can move.
-  `passkeys` is the count of `login.fido2Credentials`. A file name is not
-  secret, yet logs and backup errors still name an attachment by its id only.
-- Some parts of an item are never shown or written as leaves. They survive
-  every write untouched (see Writes). The grid row carries each attachment's
-  id with its name for a rename, but no cell shows it. These are the parts:
-
-    - `id`
-    - `object`
-    - `creationDate`
-    - `deletedDate`
-    - `passwordHistory`
-    - `login.passwordRevisionDate`
-    - the content of `login.fido2Credentials`
-    - the attachment metadata other than the file names, above all the url that
-      holds a token
-
-## Secret values
-
-These are the secret coordinates:
-
-- `login.password`
-- `login.totp`
-- `card.number`
-- `card.code`
-- `sshKey.privateKey`
-- every custom field with `type` 1 (hidden)
-
-[Secret values and backups](explanation/secrets.md) shows what a user sees of
-them.
-
-- A revealed value is fetched one cell at a time (`GET
-  /api/items/{id}/secret?column=...`). It is answered with `Cache-Control:
-  no-store` and never cached by the frontend. Its row may have left the view
-  or changed item or column, or the row was hidden. An answer that arrives
-  after that is dropped and never shown.
-- A column is secret when any item holds a hidden field of that name. So a
-  cell in it can be a text field on its own item. That value is no secret
-  because it is plain in `GET /api/grid` and MCP reads it. The grid shows it
-  plain with a mark, and the secret route answers it 404. The user sees a
-  mask only on a value that MCP cannot read.
-- MCP never returns a secret value, not even in an error message.
-- No operation may move a secret value into a non-secret coordinate. That is
-  `name` or `notes`, a text custom field or any built-in non-secret leaf. Such
-  an operation is rejected with a clear error, because the agent could read
-  the value afterwards. An agent's proposal is the exception. It is refused
-  silently (see MCP and the queue) so that the refusal is no oracle.
-- `name` and `notes` are not secret, and neither are `login.uris` and text
-  custom fields. If a
-  note holds a secret the user moves it to a hidden field.
-
-### A plain value never equals a secret one
-
-A non-secret value of an item never equals one of its secret values, in
-either order. A plain value equal to a secret value of the item is refused.
-So is a secret value equal to one of the item's plain values. Without the rule
-two grid edits could make a login's username its password. That would leave a
-plain copy in the grid, in MCP answers and in SQLite.
-
-- The plain values are `name`, the folder name and `notes`. A non-secret
-  built-in leaf, an entry of `login.uris` and a text custom field are plain
-  values too.
-- The type and the organization do not count, and neither do the collections
-  and the info columns. Every value counts however short it is. Only an empty
-  one does not.
-- The rule holds across the entries of one commit. It also holds against the
-  queue's pending entries of the item, whose hidden values are decrypted in
-  RAM for the comparison only. It holds again at write time on the item as
-  `bw serve` has it then, which also catches a generated value.
-- The refusal names both columns and never a value.
-- Collisions already in the vault stay. Only a write of one of the two equal
-  values is refused.
-- A folder's new name (from `renameFolder` or its restore) becomes the folder
-  of every item in it, those in the trash too. So it is checked against the
-  secret values of each of them.
-
-### Where secret values never go
-
-- Secret values never reach logs, the SQLite file or test output. A queued UI
-  edit of a secret column is in SQLite only as an age ciphertext. So is a
-  queued new item's secret value (see MCP and the queue, Hidden values).
-- A refused request body is never echoed, since it can hold the master
-  password or a one-time code. A validation error names the field and the
-  problem only. It holds just its `type`, `loc` and `msg`. That holds for the
-  FastAPI validation of the worker and of the gateway alike. Both leave out its
-  `input` and `ctx`.
-- The `msg` is pydantic's own only for the error types whose text never
-  quotes the input. A tag error is rebuilt from the expected tags without the
-  tag. Our own validators raise an error of type `bwtidy` whose text we wrote.
-  Every other type gets one fixed text. The hand-parsed sections follow the
-  same rule (the operations, the templates and the generator settings).
-
-### Values nobody types
-
-- A person who creates an item may type its secret values (`secretValues` of
-  `createItem`, see Writes). MCP never gives one. A `login.password` or a
-  hidden field can instead get a value from `bw`'s generator at write time.
-  Nobody sees that value until the user reveals it in the grid. For MCP a
-  secret is blank or generated and never a value it gives or can read.
-- There are no placeholder values. The secret fields left empty go on the
-  to-fill list (see The tool note), so nothing is forgotten.
-- `generateLeaf` (see Writes) replaces a value with one from `bw`'s
-  generator. The value goes from the answer of `bw serve` into the item and
-  nowhere else. The queue and the change log show `(generated)`.
-- An example of the generator (`POST /api/generator/example`) is no value of
-  an item. It is answered to the dialog that asked and is never stored or
-  logged. The frontend keeps it in component state only.
-
 ## Writes
 
 [How edits are saved](explanation/edits.md) describes the steps of a write as
@@ -894,8 +495,9 @@ refuse it like every other operation on the note.
 
 #### `setLeaf` and field types
 
-- The secret rule for a `setLeaf` works both ways (see Secret values). A value
-  equal to one of the item's own secret leaves may not go into a non-secret
+- The secret rule for a `setLeaf` works both ways (see
+  [In the grid](explanation/secrets.md#in-the-grid)). A value equal to one of
+  the item's own secret leaves may not go into a non-secret
   column of that item. A value for a secret column may not equal a plain
   value of the item. Both are checked at these points:
     - at `POST /api/queue` on the item with the earlier operations of the
@@ -1180,7 +782,9 @@ parser is in `sections/generator.py`.
   way leave it. They answer 422 for options outside the limits and for the
   tool note, and 404 for an item not in the vault.
 - `POST /api/generator/example` takes OPTIONS and answers `{"value": ...}`
-  from `bw serve` (see Secret values). It answers 422 outside the limits and
+  from `bw serve` (see
+  [Where they never go](explanation/secrets.md#where-they-never-go)). It
+  answers 422 outside the limits and
   502 when `bw` fails.
 - `GET /api/grid` gives a row `ownGenerator: true` when the item has its own
   setting, and leaves it out otherwise. It takes this from the view that the
@@ -1340,7 +944,8 @@ tested against more cheaply than age's own scrypt.
 A login that found a changed password starts the session as usual and
 re-encrypts nothing. It sets the setting `ask_previous_password`. The
 session's state answers `askPreviousPassword: true` while that setting
-exists and old backups exist (see Session and access). So the frontend asks
+exists and old backups exist (see [Logging in](explanation/login.md)). So the
+frontend asks
 for the previous master password at every login until the user chooses
 Continue without it, which deletes the setting. A later login that finds
 another change sets it again.
@@ -1366,7 +971,7 @@ another change sets it again.
   backup and no kept identity answers 422 `This password opens none of the
   old backups. They may need an even earlier master password.`. It counts
   like a wrong login password against a running session, with the same
-  backoff and 429 (see Session and access).
+  backoff and 429 (see [The session](explanation/login.md#the-session)).
 - The backups go one file at a time, each under the backup lock (so no
   backup, retention or Delete runs on it meanwhile) and each written
   atomically (`write_encrypted`). The scrypt work runs in a thread. A run cut
@@ -2767,7 +2372,8 @@ client](how-to/mcp.md) covers the switch and the token.
   contents, the url or a key. No tool reads or answers an attachment's
   contents.
 - `login.uris` in those answers is a list of `{"uri", "match"}`. `match` is
-  the word for Bitwarden's setting (see Coordinates) or null for the client's
+  the word for Bitwarden's setting (see [Columns](reference/ui.md#columns))
+  or null for the client's
   default. The grid and every
   other answer keep the plain strings.
 - The secret rule holds for formats too. The fill scores count a non-secret

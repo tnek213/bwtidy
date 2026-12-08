@@ -5,7 +5,7 @@ import External from './External.tsx'
 import { CAUTION_URL, WORKS_FOR_ME_URL } from './links.ts'
 
 // Above the account form, the Bitwarden login and the unlock while no account ever got past its
-// first login (docs/spec.md, The account form). A note, not an alert: nothing went wrong, and
+// first login (docs/reference/ui.md, Login pages). A note, not an alert: nothing went wrong, and
 // it must not be read out as an error nor block the form.
 export default function FirstRunNotice() {
   const firstRun = useFirstRun()

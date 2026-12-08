@@ -1,4 +1,4 @@
-"""The secret rules of docs/spec.md (Secret values) that every write checks: validate runs them
+"""The secret rules (docs/explanation/secrets.md) that every write checks: validate runs them
 in batch order before the writes, plan_create on a new item and _apply_one on the item each
 write GETs."""
 
@@ -60,7 +60,7 @@ def plain_matches_secret(
     original: dict[str, Any] | None = None,
 ) -> None:
     """The secret rule of equal values: a non-secret value never equals a secret value of the
-    same item, whichever of the two is written (docs/spec.md, Secret values).
+    same item, whichever of the two is written (docs/explanation/secrets.md, In the grid).
 
     before is the item as it is, after as the write leaves it, before None for a new item.
     folder is the folder name after gets (see _texts). A pair of equal values that before

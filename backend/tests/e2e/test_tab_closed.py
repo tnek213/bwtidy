@@ -1,5 +1,5 @@
 """A worker whose tab is closed ends its session and exits, also while bw serve answers nothing
-(docs/spec.md, Session and access).
+(docs/explanation/login.md).
 
 The test waits for the heartbeat timeout, so it takes about four minutes. The file puts the
 items back at its end (file_put_back): the edit the session's end gave up on is committed at the

@@ -298,7 +298,7 @@ class Accounts:
             return False
 
     def any_logged_in(self) -> bool:
-        """Whether any account got past its first login (docs/spec.md, The account form)."""
+        """Whether any account got past its first login (docs/reference/ui.md, Login pages)."""
         return any(self.has_logged_in(path) for path in self.account_directories())
 
     def pending_count(self) -> int:

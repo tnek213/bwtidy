@@ -321,8 +321,8 @@ in `docs/index.md`.
 - Never touch a real vault. Never use the host's Bitwarden CLI state
   (`~/.config/Bitwarden CLI`), never run `bw` on the host against
   bitwarden.com. Integration tests use the Vaultwarden dev stack only.
-- Secret values (see the spec) never reach logs, SQLite, test output, error
-  messages or MCP responses.
+- Secret values (see docs/explanation/secrets.md) never reach logs, SQLite,
+  test output, error messages or MCP responses.
 - Comments go on their own line above the code they describe, never trailing.
   Only comment a non-obvious gotcha, never restate the code.
 - Comments in the backend start with `## `, the convention of the code.

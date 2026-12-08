@@ -1,7 +1,7 @@
-"""The session of session.py (docs/spec.md, Session): the login, the heartbeat and the timeouts,
-the logout, the limits of the session's end and of a login after a lock without an answer, what a
-login does when the master password changed, and the one-time migration of the plain passwords
-an earlier version kept in the tool note."""
+"""The session of session.py (docs/explanation/login.md, The session): the login, the
+heartbeat and the timeouts, the logout, the limits of the session's end and of a login after a
+lock without an answer, what a login does when the master password changed, and the one-time
+migration of the plain passwords an earlier version kept in the tool note."""
 
 import asyncio
 import base64
@@ -312,7 +312,7 @@ def record_ends(env: AppEnv) -> list[str]:
 
 
 def test_a_wrong_password_while_a_session_runs_leaves_it_untouched(env: AppEnv):
-    """A routing cookie and a guess must not end the session (docs/spec.md, Session and access)."""
+    """A routing cookie and a guess must not end the session (docs/architecture/gateway.md)."""
     assert env.login().status_code == 200
     ends = record_ends(env)
     token = env.client.cookies[COOKIE]

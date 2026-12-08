@@ -24,6 +24,37 @@ Custom fields and under a group for each item type that has fields of its own.
 `name` and `template` stay pinned on the left. A header's tooltip gives the full
 coordinate and how many items have a value in it.
 
+### Columns
+
+The built-in values have these columns.
+
+| Group | Columns |
+| --- | --- |
+| Item | `name` `type` `folder` `organization` `collections` `notes` `favorite` `reprompt` `attachments` `passkeys` `revisionDate` |
+| Login | `login.username` `login.password` `login.totp` `login.uris` |
+| Card | `card.cardholderName` `card.brand` `card.number` `card.expMonth` `card.expYear` `card.code` |
+| Identity | `identity.` followed by `title` `firstName` `middleName` `lastName` `address1` `address2` `address3` `city` `state` `postalCode` `country` `company` `email` `phone` `ssn` `username` `passportNumber` or `licenseNumber` |
+| SSH key | `sshKey.privateKey` `sshKey.publicKey` `sshKey.keyFingerprint` |
+
+- A custom field is `fields.NAME` with its name exactly as it is, spaces and
+  dots included. When an item has two fields of the same name the second is
+  `fields.NAME#2`. A name that itself ends in `#` and a number always shows
+  its count, as in `fields.key#2#1`.
+- `folder` holds the folder's name. `organization` holds the organization's
+  name and is empty for a personal item. `collections` holds a list of
+  collection names.
+- `login.uris` holds the list of URIs. Each URI keeps its match setting,
+  which the grid and the search leave out. MCP and the [Queue](#queue) show
+  it by its word (`domain` `host` `startsWith` `exact` `regex` or `never`).
+  A URI without one follows the default of the browser extension,
+  which is not in the vault.
+- `attachments`, `passkeys` and `revisionDate` are read-only. `attachments`
+  holds the file names in the item's order and `passkeys` the number of
+  passkeys. A merge does not move them.
+- An item's id, its dates of creation and deletion and its password history
+  have no column. Neither do the passkeys themselves or what an attachment
+  holds besides its file name. Every write keeps them as they are.
+
 ### Toolbar
 
 ![The toolbar above the grid with its buttons and filters and the number of items](../images/reference-toolbar.png)
@@ -547,6 +578,10 @@ beta caution in the README on GitHub and to the Works for me discussion. The
 form under it works as usual. After the first login of any account the note
 never shows again. It comes back only when every account is deleted, as on a
 fresh start.
+
+The account form fills in the server and email that you last typed in this
+browser, or else those of the account in use. Continue and Log in stay
+disabled while the server or the email is empty.
 
 The eye at the end of the master password field shows what you type until
 the form is sent. Under the unlock and the vault login the page names the

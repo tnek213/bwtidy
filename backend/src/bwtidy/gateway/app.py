@@ -202,7 +202,7 @@ class Gateway:
 
     def first_run(self) -> bool:
         """No account ever got past its first login, so the login pages show the notice for a
-        first start (docs/spec.md, The account form). Derived from the account directories,
+        first start (docs/reference/ui.md, Login pages). Derived from the account directories,
         nothing stores it.
         """
         return not self.accounts.any_logged_in()

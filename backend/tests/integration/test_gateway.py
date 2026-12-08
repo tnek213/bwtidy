@@ -281,7 +281,7 @@ def worker_pids(gateway: GatewayProcess, email: str) -> list[int]:
 
 def test_two_accounts_log_in_through_the_gateway(gateway: GatewayProcess):
     for email in (EMAIL, RESTORE_EMAIL):
-        ## until the first account got past its first login (docs/spec.md, The account form)
+        ## until the first account got past its first login (docs/reference/ui.md, Login pages)
         first_run = email == EMAIL
         browser = gateway.browser(email)
         missing = browser.open(create=False)

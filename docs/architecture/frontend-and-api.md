@@ -53,8 +53,8 @@ where bwtidy stores settings that travel with the vault.
 | --- | --- | --- | --- |
 | `api/account.ts` | `gateway/app.py` | the account the browser opens, before any worker runs | [What the gateway does](gateway.md#what-the-gateway-does) |
 | `api/version.ts` | `gateway/app.py` | the version, from the gateway's `/api/health` | [What the gateway does](gateway.md#what-the-gateway-does) |
-| `api/session.ts` | `api/session.py`, `api/bwlogin.py`, `api/mcp.py` | the unlock, the heartbeat and log out, the vault login from the web UI and the MCP switch and token | [Session and access](../spec.md#session-and-access), [The server, the switch and the token](../spec.md#the-server-the-switch-and-the-token) |
-| `api/grid.ts` | `api/grid.py` | the vault as a grid and the one route that answers a secret | [Grid](../spec.md#grid), [Secret values](../spec.md#secret-values) |
+| `api/session.ts` | `api/session.py`, `api/bwlogin.py`, `api/mcp.py` | the unlock, the heartbeat and log out, the vault login from the web UI and the MCP switch and token | [Logging in](../explanation/login.md), [The server, the switch and the token](../spec.md#the-server-the-switch-and-the-token) |
+| `api/grid.ts` | `api/grid.py` | the vault as a grid and the one route that answers a secret | [Grid](../spec.md#grid), [Secret values and backups](../explanation/secrets.md) |
 | `api/queue.ts` | `api/queue.py` | the queue with the UI edits and the decisions | [The queue](../spec.md#the-queue), [UI edits and the auto-commit](../spec.md#ui-edits-and-the-auto-commit) |
 | `api/changeLog.ts` | `api/operations.py`, `api/backups.py` | the change log and the restore plans, and listing, downloading and deleting backups | [The Change log page](../spec.md#the-change-log-page), [Restoring a change log row](../spec.md#restoring-a-change-log-row) |
 | `api/templates.ts` | `api/templates.py` | the templates section and the matches, and the tool note's rename back and keep name | [Routes and `applyTemplate`](../spec.md#routes-and-applytemplate), [The `note` section](../spec.md#the-note-section) |

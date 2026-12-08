@@ -285,7 +285,7 @@ def test_an_account_has_logged_in_once_it_has_its_database_and_no_pending_marker
 
 
 def test_first_run_holds_until_an_account_got_past_its_first_login(env: GatewayEnv):
-    """The notice of the login pages (docs/spec.md, The account form), derived, never stored."""
+    """The notice of the login pages (docs/reference/ui.md, Login pages), derived, never stored."""
     assert env.account(None)["firstRun"] is True
     token = env.started()
     path = env.directory()

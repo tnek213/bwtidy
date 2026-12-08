@@ -44,7 +44,7 @@ export type AccountState =
 
 export const accountQueryKey = ['gatewayAccount'] as const
 
-// Whether the login pages show the notice for a first start (docs/spec.md, The account form).
+// Whether the login pages show the notice for a first start (docs/reference/ui.md, Login pages).
 // Under the account's key, so a switch of account keeps it (showAccount, showLocked).
 const firstRunQueryKey = [accountQueryKey[0], 'firstRun'] as const
 
