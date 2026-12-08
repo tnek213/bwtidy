@@ -32,14 +32,58 @@ import. The contracts are these:
 
 ## The frontend's rules
 
+A directory under `frontend/src` imports itself and the tiers below it. A page
+never imports another page, and `theme/` imports nothing.
+
+```pikchr alt="The frontend's tiers from App.tsx and main.tsx on top through the ten page directories, commit/ and shared/ down to api/. theme/ stands beside the lower three tiers as a leaf."
+$x0 = 1.5
+$w = 5.4
+$g = 0.1
+$t = 1.2
+$p = ($w - 4 * $g) / 5
+$n = $w - $t - $g
+boxht = 0.36
+
+text "Entry" ljust at (0, 0)
+box "App.tsx, main.tsx" wid $w with .w at ($x0, 0)
+
+text "Pages" ljust at (0, -0.73)
+box "about/" wid $p with .w at ($x0, -0.5)
+move $g
+box "appbar/" wid $p
+move $g
+box "backups/" wid $p
+move $g
+box "changelog/" wid $p
+move $g
+box "grid/" wid $p
+box "queue/" wid $p with .w at ($x0, -0.96)
+move $g
+box "session/" wid $p
+move $g
+box "settings/" wid $p
+move $g
+box "statistics/" wid $p
+move $g
+box "templates/" wid $p
+
+text "Commit tracker" ljust at (0, -1.46)
+box "commit/" wid $n with .w at ($x0, -1.46)
+
+text "Shared" ljust at (0, -1.96)
+box "shared/" wid $n with .w at ($x0, -1.96)
+
+text "API" ljust at (0, -2.46)
+box "api/" wid $n with .w at ($x0, -2.46)
+
+box "theme/" "a leaf" wid $t ht 1.36 with .w at ($x0 + $n + $g, -1.96)
+```
+
 The frontend's rules live in three config files under `frontend/`:
 
-- `frontend/.dependency-cruiser.cjs` (`npm run lint:deps`) says what imports
-  what under `src/`. `api/` imports only itself and `shared/` imports `api/`.
-  `commit/` imports `api/` and `shared/` while `theme/` is a leaf. A page
-  directory (`appbar/` among them) imports those four and itself but never
-  another page. Only `App.tsx` and `main.tsx` import a page's `*Page.tsx`. No
-  cycle is allowed, and a type-only import counts.
+- `frontend/.dependency-cruiser.cjs` (`npm run lint:deps`) holds the tiers.
+  Only `App.tsx` and `main.tsx` import a page's `*Page.tsx`. No cycle is
+  allowed, and a type-only import counts.
 - `frontend/knip.json` (`npm run lint:exports`) allows no file, export or type
   that nothing uses. The test files are entries besides `main.tsx`.
 - `frontend/.oxlintrc.json` (`npm run lint`) runs oxlint with the import rules
