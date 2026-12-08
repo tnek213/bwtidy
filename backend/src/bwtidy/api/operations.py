@@ -4,8 +4,8 @@ GET /api/change-log answers the newest rows that match its filters, and says in 
 whether more matched (docs/spec.md, Writes).
 
 GET /api/restore-plan says what restoring a change log row would do, item by item, and gives
-the restoreItems operation to queue for it (docs/spec.md, Backups). A row of a folder kind gets
-a restoreFolder and the plan of its folder instead, a row of an attachment rename the
+the restoreItems operation to queue for it (docs/reference/ui.md, Restore). A row of a folder
+kind gets a restoreFolder and the plan of its folder instead, a row of an attachment rename the
 renameAttachment that gives the attachment back the name its backup holds.
 """
 

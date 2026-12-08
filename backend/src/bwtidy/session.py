@@ -389,7 +389,7 @@ class SessionManager:
 
     async def _check_backups(self, note: dict[str, Any], password: str) -> ReencryptResult | None:
         """Tell whether the master password changed since the last login, and what that makes
-        of the backups (docs/spec.md, The backup passwords). Re-encrypts nothing.
+        of the backups (docs/explanation/login.md). Re-encrypts nothing.
 
         The stored identity for hidden values tells it in one scrypt pass: one that does not
         open with the master password is kept aside, the password changed, a new generation

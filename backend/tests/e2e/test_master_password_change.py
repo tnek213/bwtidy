@@ -1,5 +1,5 @@
 """After a master password change bwtidy asks for the previous one, the yellow Restore of an
-old backup takes an earlier master password (docs/spec.md, The backup passwords) and so does the
+old backup takes an earlier master password (docs/explanation/login.md) and so does the
 Queue for a secret value queued before the change (docs/spec.md, Hidden values).
 
 The test changes the dev account's master password in Vaultwarden for real and changes it back

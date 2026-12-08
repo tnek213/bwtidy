@@ -614,7 +614,7 @@ def test_an_upgrade_whose_backups_all_open_shows_nothing(tmp_path: Path):
 def test_the_migration_removes_the_fields_then_pushes_their_history_out(tmp_path: Path):
     """bw serve keeps the stored password history whatever a PUT sends, and adds the value of
     each hidden field the PUT removes. A throwaway field then pushes those entries out
-    (docs/spec.md, The backup passwords)."""
+    (docs/explanation/tool-note.md, What it holds)."""
     earlier = {"lastUsedDate": "2026-02-01T00:00:00.000Z", "password": "backup-password: x"}
     note = tool_note(PASSWORD)
     note["passwordHistory"] = [earlier, KEPT_ENTRY]

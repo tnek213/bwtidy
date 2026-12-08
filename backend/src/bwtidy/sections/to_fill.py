@@ -1,4 +1,4 @@
-"""The toFill section (docs/spec.md, The tool note): the to-fill list as the note stores it, and
+"""The toFill section (docs/explanation/tool-note.md): the to-fill list as the note stores it, and
 its changes. queue/to_fill.py keeps the list up to date.
 """
 

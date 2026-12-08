@@ -147,6 +147,11 @@ A backup that the password you type does not open stays old. It may need an
 even earlier master password, which you can type at its yellow Restore. The
 banner also stops once no old backup is left.
 
+A wrong previous password counts like a wrong login password, with the same
+wait. bwtidy re-encrypts one backup at a time and replaces each file whole.
+A re-encryption cut short leaves every backup readable with the earlier or
+the current password. Typing the earlier password again finishes it.
+
 Secret edits you queued before the change wait for an earlier master
 password too. Until you type one they fail when bwtidy writes them, with a
 message that says so. The [Queue](../reference/ui.md#queue) page then shows a

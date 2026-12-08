@@ -1,4 +1,4 @@
-"""The encryption of the backup files (see docs/spec.md, Backups).
+"""The encryption of the backup files (see docs/explanation/secrets.md, Backups).
 
 A backup is encrypted with age (scrypt passphrase, the master password) and written atomically,
 so a failed write leaves no .zip.age behind. reencrypt_one moves an old backup to the master
@@ -95,7 +95,7 @@ def decrypts_with(path: Path, password: str) -> bool:
 
 def reencrypt_all(directory: Path, older: list[str], new: str) -> ReencryptResult:
     """Bring every backup in the directory to the new password, for the one-time migration of
-    the passwords an earlier version kept in the tool note (docs/spec.md, The backup passwords).
+    the passwords an earlier version kept in the tool note (docs/explanation/tool-note.md).
 
     Each file is opened with the new password first, then with the older ones in their order.
     One opened only by an older password is re-encrypted with the new one. One file at a time,

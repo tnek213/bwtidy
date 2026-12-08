@@ -36,7 +36,7 @@ class OwnWrites:
     conversions remembers, for every conversion the write path made this session (convertItem,
     moveToPersonal, an applyTemplate that changed the type), the new item's id by the old one,
     so a queued change of the tool note's sections that names the old id lands on the new one
-    (docs/spec.md, The tool note).
+    (docs/explanation/tool-note.md).
     """
 
     def __init__(self) -> None:

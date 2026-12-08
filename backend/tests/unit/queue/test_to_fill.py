@@ -1,4 +1,5 @@
-"""The to-fill list in the tool note (docs/spec.md, The tool note, Writes and Grid).
+"""The to-fill list in the tool note (docs/explanation/tool-note.md, and docs/spec.md, Writes
+and Grid).
 
 What adds to it (a written createItem or applyTemplate, the user's mark), what prunes it after
 every load of the vault, POST /api/to-fill and GET /api/grid's toFill, against the fake bw.

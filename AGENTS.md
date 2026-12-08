@@ -342,8 +342,8 @@ in `docs/index.md`.
   link to the source, the license or another repo file points into this repo,
   never elsewhere (gnu.org, fsf.org, a copy of the text).
 - Stored data (the SQLite schema in `db.py`, the tool note's sections, the
-  backup layout, the settings keys) has one current format, described in
-  docs/spec.md. The code reads no other.
+  backup layout, the settings keys) has one current format, the one the code
+  writes. The code reads no other.
 - Name no person in the repo apart from the copyright lines (README.md's
   License section, the About page, the authors in `backend/pyproject.toml`).
   A rule carries its reason, never its date, its history or who made it.

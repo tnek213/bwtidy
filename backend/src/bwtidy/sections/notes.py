@@ -1,4 +1,5 @@
-"""The tool note's notes JSON (docs/spec.md, The tool note) and what every section module builds on.
+"""The tool note's notes JSON (docs/explanation/tool-note.md) and what every section module
+builds on.
 
 The notes hold one JSON object, version 1, with one key per section. Each section is saved on
 its own (the operation setToolNoteSection), so a save of one never loses another. A key this

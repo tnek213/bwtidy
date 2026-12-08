@@ -46,7 +46,7 @@ def version_text(commit: str | None = None) -> str:
 
 @dataclass(frozen=True)
 class Retention:
-    """Which backups stay (docs/spec.md, Backups, Retention)."""
+    """Which backups stay (docs/reference/configuration.md, Set in .env)."""
 
     keep_newest: int = KEEP_NEWEST
     keep_days: int = KEEP_DAYS

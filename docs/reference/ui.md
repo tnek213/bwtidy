@@ -482,11 +482,62 @@ its backup. That backup is the vault as it was right before the write.
   name with "(deleted)" after it.
 - Changes next to each other that share one backup show it in full on the
   topmost row and fainter on the rows under it. Restore works on each.
-- A small restore icon marks a change that a later restore undid. Its tooltip
-  says when and which fields of which items.
+- A small restore icon marks a change that a later restore undid. That is the
+  first later restore that put back one of its items from the change's own
+  backup or an older one. Its tooltip says when and which fields of which
+  items.
 - Delete on a backup row deletes that backup for good after a question. The
   newest backup cannot be deleted. Neither can one that a running write or a
   queue entry still needs, and the dialog says why.
+
+### Restore
+
+The Restore dialog of a change lists its items with what happens to each. That
+depends on where the item is in the backup and where it is now:
+
+| In the backup | Now | What Restore does |
+| --- | --- | --- |
+| active | active in the same organization or personal in both | put back as before |
+| active | in the trash | take out of the trash and put back as before |
+| active | gone | create anew (passkeys and password history are lost) |
+| active in an organization | active and personal | move back into the organization and put back as before |
+| active | active in another organization than in the backup | create anew in its old place and trash the current one (passkeys and password history are lost) |
+| in the trash | active | move to the trash |
+| in the trash | not active | leave as it is |
+| not there, as the change created it | active | move to the trash |
+| not there | not active | leave as it is |
+
+An item that is put back keeps the attachments it has now. An item created
+anew gets the attachments that the backup holds for it.
+
+An archived item counts as active and stays archived, so its text ends in
+"(it stays archived)". Without premium Bitwarden would take it out of the
+archive. So Restore refuses to put back an archived item until you take it
+out of the archive yourself. Moving it to the trash or leaving it is never
+refused.
+
+An item whose folder is gone goes into the first folder of the same name. A
+new folder of that name is created when there is none. A collection that is
+gone becomes the collection of the same name in the organization or is left
+out. An item that would end up in no collection keeps the ones it has now.
+One that has none fails.
+
+On a folder's row Restore leaves a folder that has its old name already. It
+also leaves a deleted folder when another folder has its name now. It is
+refused when the backup holds no such folder. It is also refused when the
+folder still exists and another folder has the old name now.
+
+Restore is refused before anything is written in these cases:
+
+- the bwtidy note is among the items (save its templates on the Types page
+  instead)
+- the backup is gone or does not open with your master password
+- the backup is damaged or lacks the listing of archived items, as one made
+  before bwtidy kept them does (see
+  [Migrate a backup made before archived items were kept](../restore.md#migrate-a-backup-made-before-archived-items-were-kept))
+- an item that was not active when you opened the dialog is active now
+- an archived item is in another organization than in the backup
+- the backup lacks an attachment of an item to create anew
 
 ## Settings
 
@@ -506,11 +557,18 @@ generator and Delete data. Display holds the first three settings below.
   in this browser only.
 - Hide bwtidy's own note leaves the note that keeps your templates and
   settings out of the Vault grid (see
-  [The bwtidy note](../explanation/tool-note.md)).
+  [The bwtidy note](../explanation/tool-note.md)). The number of items and
+  Select all then leave it out too.
 - Password generator picks Password or Passphrase with the options of
   Bitwarden's own generator. Example shows what it makes and Another example
   makes a new one. Save keeps the choice as the default. An item can have its
-  own from the cell menu.
+  own from the cell menu. Without a default of yours it is a password of 24
+  characters with all four kinds. These are the limits:
+    - a password of 5 to 128 characters with at least one of A-Z, a-z, 0-9
+      and special
+    - a minimum of 0 to 9 for numbers and for special characters, where the
+      kinds you pick with their minimums must fit the length
+    - a passphrase of 3 to 20 words with a separator of one character or none
 - Delete my data deletes every backup, the Change log and the decided queue
   entries. The settings, the MCP token and the templates stay.
 - Delete my account deletes the same and also the settings and the MCP token.

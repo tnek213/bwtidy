@@ -39,5 +39,9 @@ These places keep them:
   and never stores or logs it.
 - `backups/collect.py` passes `BW_SESSION` in the environment, and no export
   touches the disk in plain.
+- `backups/keeper.py` holds the session's master password and key for the
+  background backup only while it runs. `backups/generations.py` tells the
+  backups of each master password apart by random ids, never by anything
+  derived from a password.
 - Tests compare a secret with the value they expect and assert only the bool
   (`secret_is` in `tests/e2e/support/api.py`).

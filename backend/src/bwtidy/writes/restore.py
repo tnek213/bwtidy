@@ -1,5 +1,5 @@
 """restoreItems: the items of a change log row put back as its backup holds them, step by
-step as restore_plan.plan_restore says (docs/spec.md, Backups).
+step as restore_plan.plan_restore says (docs/reference/ui.md, Restore).
 
 Per item: PUT the backup's item over the current one (then its collections, which a PUT
 leaves alone), take it out of the trash first, create it anew with its attachments from the

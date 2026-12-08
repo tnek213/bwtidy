@@ -114,7 +114,7 @@ export function saveTemplates(changes: TemplateChange[]): Promise<QueuedTemplate
   return apiFetch<QueuedTemplates>('/api/templates', { method: 'PUT', body: { changes } })
 }
 
-// The answer of both writes of the tool note's name (docs/spec.md, The tool note).
+// The answer of both writes of the tool note's name (docs/explanation/tool-note.md).
 interface ToolNoteNameWrite {
   toolNoteName: string
   toolNoteExpectedName: string

@@ -1,4 +1,4 @@
-"""The `bwtidy` secure note in the personal vault (see docs/spec.md, The tool note)."""
+"""The `bwtidy` secure note in the personal vault (see docs/explanation/tool-note.md)."""
 
 import json
 import logging
@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 TOOL_NOTE_NAME = "bwtidy"
 ## the hidden fields where earlier versions kept the master password in plain, and the older
 ## ones of an unfinished re-encryption as a JSON list. The first login of this version uses
-## them once and removes them (docs/spec.md, The backup passwords)
+## them once and removes them (docs/explanation/tool-note.md, What it holds)
 BACKUP_PASSWORD_FIELD = "backup-password"
 OLDER_PASSWORDS_FIELD = "older-backup-passwords"
 PLAIN_PASSWORD_FIELDS = (BACKUP_PASSWORD_FIELD, OLDER_PASSWORDS_FIELD)
@@ -125,7 +125,7 @@ def find_tool_note(cache: VaultCache, remembered: ToolNoteId) -> dict[str, Any] 
 
 def claims_own_name(item: dict[str, Any]) -> bool:
     """Whether the item's notes give its own name as the tool note's expected name: a tool
-    note that kept a new name (docs/spec.md, The tool note, Found by id)."""
+    note that kept a new name (docs/explanation/tool-note.md, Renaming the note)."""
     name = item.get("name")
     return bool(name) and name != TOOL_NOTE_NAME and expected_name(item.get("notes")) == name
 
@@ -381,8 +381,8 @@ async def remove_plain_passwords(
     PUT it without them.
 
     bw serve keeps the note's password history as it is stored, whatever the PUT sends, and
-    adds the old value of each hidden field it sees removed (docs/spec.md, The backup
-    passwords), so clear_plain_history has to follow. The note in the cache is replaced by what
+    adds the old value of each hidden field it sees removed (docs/explanation/tool-note.md,
+    What it holds), so clear_plain_history has to follow. The note in the cache is replaced by what
     bw serve answered. Raises ToolNoteError, and writes nothing, when the note is no personal
     secure note any more.
     """

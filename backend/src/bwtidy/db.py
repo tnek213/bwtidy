@@ -20,14 +20,14 @@ it (set_queue_status).
 A failed entry that the user dismisses is deleted, its ciphertext with it. A failed entry's
 ciphertext is deleted at the worker's start too (value_gone says so), so it cannot be retried.
 
-A settings row holds one key and value: the id of the tool note (docs/spec.md, The tool note),
+A settings row holds one key and value: the id of the tool note (docs/explanation/tool-note.md),
 the auto-commit settings, the age identity for queued hidden values, itself encrypted with
 the master password (and the ones kept for an earlier master password), the generation of each
 backup file (backups/generations.py), when the MCP token was last used (mcp/auth.py) and how
 the UI shows dates and times. Never a password or a plain value.
 
 A backup_fingerprints row holds a backup's file name and the fingerprint of the vault it
-holds (docs/spec.md, Backups), removed when the retention deletes the backup.
+holds, removed when the retention deletes the backup.
 
 The file holds its schema version. The schema has one version,
 SCHEMA_VERSION: a new file gets it, a worker opens only a file at it.
@@ -172,7 +172,7 @@ HIDDEN_IDENTITY_ROTATED = "hidden_identity_rotated"
 ## the stored identities that did not open with a new master password, kept for an earlier one
 HIDDEN_IDENTITY_KEPT = "hidden_identity_kept"
 ## the generation of the master password and the generation each backup file was written under
-## (docs/spec.md, The backup passwords): random ids, never a password or anything derived from one
+## (docs/explanation/secrets.md, Backups): random ids, never a password or anything derived from one
 BACKUP_GENERATION = "backup_generation"
 BACKUP_GENERATIONS = "backup_generations"
 ## set when a login found a changed master password, deleted by Continue without it

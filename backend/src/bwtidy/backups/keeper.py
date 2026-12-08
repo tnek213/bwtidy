@@ -1,4 +1,4 @@
-"""The backups of one account while a session runs (docs/spec.md, Backups).
+"""The backups of one account while a session runs (docs/explanation/secrets.md, Backups).
 
 The backup of a write is the newest one when its fingerprint equals the vault's (see
 files.fingerprint), else a fresh one. After every write and every unlock a backup of the
@@ -119,7 +119,7 @@ class BackupKeeper:
         """Drop what a session left in RAM: a running background backup, a decrypted backup.
 
         The background backup stops before its next step, and the bw it runs is waited for up
-        to limit seconds, never cut off (docs/spec.md, Backups). Only then is it cancelled.
+        to limit seconds, never cut off. Only then is it cancelled.
         """
         await self.stop_background_backup(limit)
         self.reader.clear()

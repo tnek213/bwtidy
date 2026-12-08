@@ -1,4 +1,5 @@
-"""The to-fill list (docs/spec.md, The tool note): the secret fields the user still has to fill in.
+"""The to-fill list (docs/explanation/tool-note.md): the secret fields the user still has to
+fill in.
 
 A new item may leave a secret field empty and a template adds its missing fields empty, so
 bwtidy lists the secret columns left empty, and the user can mark or unmark one by hand. The list is

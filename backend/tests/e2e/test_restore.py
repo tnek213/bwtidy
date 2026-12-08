@@ -1,5 +1,5 @@
 """Restore on the Change log page puts the items of a row back as its backup holds them
-(docs/spec.md, Backups, Restoring a change log row).
+(docs/reference/ui.md, Restore).
 
 Each test uses an item no other test touches: Bank account for a notes edit, Backup disk for
 the trash.

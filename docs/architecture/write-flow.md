@@ -121,3 +121,9 @@ An edit can also come in four other ways:
   `api/templates.py`) call the write path directly without the queue.
 - `POST /api/operations` (`api/operations.py`) calls the write path directly
   without the queue, for scripts and test setup.
+
+Every way in meets the tool note guard (`check_tool_note` in
+`writes/check.py`), which refuses any operation that touches the note. Only
+bwtidy's own writes of the note pass: a queued section save, rename back and
+keep name. Each says so in its call to the write path, so the guard never
+judges by a column of the operation.
