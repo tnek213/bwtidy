@@ -177,10 +177,10 @@ BACKUP_GENERATION = "backup_generation"
 BACKUP_GENERATIONS = "backup_generations"
 ## set when a login found a changed master password, deleted by Continue without it
 ASK_PREVIOUS_PASSWORD = "ask_previous_password"
-## how the UI shows dates and times (docs/spec.md, Settings)
+## how the UI shows dates and times (docs/reference/ui.md, Settings)
 DATE_FORMAT = "date_format"
 HIDE_TOOL_NOTE = "hide_tool_note"
-## the N of the grid's Rare fields column (docs/spec.md, Grid)
+## the N of the grid's Rare fields column (docs/reference/ui.md, Cells)
 RARE_FIELDS_MAX = "rare_fields_max"
 
 QUEUE_COLUMNS = (

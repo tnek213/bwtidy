@@ -51,8 +51,14 @@ all of this:
 - the custom fields whose names are near duplicates
 - its own proposals and what became of them
 
+For a secret column the fit tells only whether the item has a value there.
+The agent gets no format score for it and no datatype that only secret
+columns use. So a pattern never tells it anything about a secret. The fit it
+sees can therefore be a full match where the grid shows a near miss.
+
 It never sees the [bwtidy note](tool-note.md) or what an attachment holds.
-The backups and the Change log are out of its reach too.
+The backups, the Change log and the [Statistics](../reference/ui.md#statistics)
+page are out of its reach too. No tool proposes a datatype.
 
 ## What it can propose
 

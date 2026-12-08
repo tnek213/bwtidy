@@ -623,7 +623,7 @@ def test_a_logout_ends_the_worker(gateway: GatewayProcess):
 
 
 def test_delete_my_account_removes_its_directories_as_root(gateway: GatewayProcess):
-    """Delete my account (docs/spec.md, Deleting data): the worker writes the marker as its
+    """Delete my account (docs/architecture/gateway.md): the worker writes the marker as its
     own uid and exits, the gateway as root removes the account directory and its directory
     under the backups root, backups in it, and leaves the other account alone."""
     browser = gateway.browser(RESTORE_EMAIL)

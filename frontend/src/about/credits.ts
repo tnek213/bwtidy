@@ -1,4 +1,4 @@
-// The projects the About page thanks by name (docs/spec.md, About). Language is the main language of the
+// The projects the About page thanks by name (docs/reference/ui.md, About). Language is the main language of the
 // project's repository, license its SPDX id, as thirdParty.json has it for a project bwtidy installs.
 export interface Credit {
   name: string

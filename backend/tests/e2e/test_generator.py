@@ -1,5 +1,5 @@
-"""The password generator settings: the Settings page, New item, the cell menu (docs/spec.md,
-Settings).
+"""The password generator settings: the Settings page, New item, the cell menu
+(docs/reference/ui.md, Settings).
 
 The fixture puts the default back and trashes the items of the test, whatever happened, and the
 file deletes them for good at its end (file_put_back). Nothing

@@ -1,4 +1,4 @@
-"""The Statistics page (docs/spec.md, Statistics).
+"""The Statistics page (docs/reference/ui.md, Statistics).
 
 A datatype on a custom field of one fixture item gets scored by the reload after the save, and
 the page shows its row. The fixture puts the templates and the datatypes back.

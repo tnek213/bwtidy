@@ -1,5 +1,5 @@
 """The Types page of docs/reference/ui.md with a template, its editors and the limits of the
-Statistics page (docs/spec.md, Templates, Datatypes, Statistics).
+Statistics page (Templates, Datatypes, Statistics).
 
 The template and the datatype are added through the API and taken out again at the end, every
 editor is closed with Cancel, so the vault is as seeded afterwards. Each save is a queue entry

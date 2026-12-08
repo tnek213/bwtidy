@@ -3,7 +3,7 @@ import { apiFetch } from './api.ts'
 import { FAST_POLL_MS } from './queue.ts'
 import type { FieldType } from './operations.ts'
 
-// The template JSON of the tool note (docs/spec.md, Templates). A fieldPattern stands for the
+// The template JSON of the tool note (docs/reference/ui.md, Templates). A fieldPattern stands for the
 // custom fields whose name fits its pattern, where * matches any characters. Its fieldType is
 // text or hidden, the type of a field New item makes for it.
 export type TemplateCoordinate = (
@@ -11,15 +11,15 @@ export type TemplateCoordinate = (
   | { kind: 'field'; name: string; fieldType: FieldType }
   | { kind: 'fieldPattern'; pattern: string; fieldType: FieldType }
 ) & {
-  // A datatype's id (docs/spec.md, Datatypes). Left out without one, also when stored.
+  // A datatype's id (docs/reference/ui.md, Datatypes). Left out without one, also when stored.
   datatype?: string
-  // Not needed for a match (docs/spec.md, Templates). Left out when false, also when stored.
+  // Not needed for a match (docs/reference/ui.md, Templates). Left out when false, also when stored.
   optional?: boolean
 }
 
 export interface Template {
   name: string
-  // Left out when empty, also when stored (docs/spec.md, Templates).
+  // Left out when empty, also when stored (docs/reference/ui.md, Templates).
   description?: string
   type: number
   coordinates: TemplateCoordinate[]
@@ -41,7 +41,7 @@ export interface TemplatesDoc {
   warnings?: string[]
 }
 
-// How the value of a coordinate with a datatype matches it (docs/spec.md, Datatypes).
+// How the value of a coordinate with a datatype matches it (docs/reference/ui.md, Datatypes).
 // score has two decimals. distance, firstEdit and expected are null without a value to
 // check. firstEdit counts from 0, and expected holds text from the pattern only.
 export interface FormatScore {

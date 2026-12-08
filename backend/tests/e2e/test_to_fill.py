@@ -1,4 +1,4 @@
-"""The to-fill list in the grid (docs/explanation/tool-note.md and docs/spec.md, Grid).
+"""The to-fill list in the grid (docs/explanation/tool-note.md and docs/reference/ui.md, Cells).
 
 A new item from a template with a hidden field goes on the list, the chip filters the grid to
 it, and filling the marked cell takes it off. Mark to fill in and Unmark act on an empty secret

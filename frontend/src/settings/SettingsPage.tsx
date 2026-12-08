@@ -170,7 +170,7 @@ function GeneratorSection() {
   )
 }
 
-// The Settings page (docs/spec.md, Settings): the display, then the password generator.
+// The Settings page (docs/reference/ui.md, Settings): the display, then the password generator.
 export default function SettingsPage() {
   return (
     <Box sx={{ p: 2, overflow: 'auto' }}>

@@ -1,4 +1,4 @@
-"""The Vault page's parts for docs/reference/ui.md (docs/spec.md, Grid): the toolbar, a few
+"""The Vault page's parts for docs/reference/ui.md (Vault): the toolbar, a few
 cells, the cell menu, the header menu, the selection bar and the New item dialog.
 
 Each menu and dialog is closed again and the ticked rows cleared, so the vault stays as seeded.

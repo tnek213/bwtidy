@@ -1,5 +1,5 @@
-"""The gateway's account directories and an account made anew (docs/spec.md,
-Deleting data)."""
+"""The gateway's account directories and an account made anew (docs/architecture/gateway.md,
+Accounts and their directories)."""
 
 import subprocess
 import time

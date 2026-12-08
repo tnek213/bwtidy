@@ -1,4 +1,4 @@
-"""The queue's part of the account's data: deleting it (docs/spec.md, Deleting data) and the
+"""The queue's part of the account's data: deleting it (docs/reference/ui.md, Settings) and the
 backups the queue still needs."""
 
 import json
@@ -14,12 +14,12 @@ log = logging.getLogger(__name__)
 
 class WriteRunning(Exception):
     """A commit is running, so the account's data cannot be deleted right now (409). Nothing
-    was deleted (docs/spec.md, Deleting data)."""
+    was deleted (docs/reference/ui.md, Settings)."""
 
 
 async def wipe_account_data(q: QueueState, *, keep_pending_mcp: bool) -> dict[str, Any]:
     """Delete the account's backups, change log, backup fingerprints and queue entries, for
-    the account data deletion (docs/spec.md, Deleting data).
+    the account data deletion (docs/reference/ui.md, Settings).
 
     Every queue entry goes, except the agent's proposals still pending when keep_pending_mcp
     (they cannot be written without approval, so Write first leaves them). A backup a

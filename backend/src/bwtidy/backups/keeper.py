@@ -209,7 +209,7 @@ class BackupKeeper:
         self, limit: float = WIPE_BACKUP_STOP_LIMIT
     ) -> tuple[int, list[str]]:
         """Delete every backup file, the newest one too, except one a queued restore still
-        needs (queue_in_use), for the account data deletion (docs/spec.md, Deleting data).
+        needs (queue_in_use), for the account data deletion (docs/reference/ui.md, Settings).
 
         The background backup is stopped first, so none is written while the files go, then the
         deletion runs under the backup lock. The decrypted copies in RAM and any leftover

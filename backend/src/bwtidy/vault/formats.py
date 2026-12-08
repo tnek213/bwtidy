@@ -1,5 +1,5 @@
 """The tool note's templates and datatypes as the vault holds them, and how the vault's values
-match their datatypes (docs/spec.md, Templates and Datatypes).
+match their datatypes (docs/reference/ui.md, Templates and Datatypes).
 
 sections/matching.py scores an item it is handed. This module asks the cached tool note for the
 templates and datatypes, scores every item of the cache, and keeps each result by item id,

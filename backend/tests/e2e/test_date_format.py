@@ -1,6 +1,6 @@
-"""The display settings of the Settings page (docs/spec.md, Settings): the Change log follows the
-date and time format, which the backend keeps, so a reload shows it again, its date fields show and
-take the format, and a checkbox hides the tool note in the Vault grid.
+"""The display settings of the Settings page (docs/reference/ui.md, Settings): the Change log
+follows the date and time format, which the backend keeps, so a reload shows it again, its date
+fields show and take the format, and a checkbox hides the tool note in the Vault grid.
 
 The fixture puts the stored settings back. Nothing here touches the vault.
 """

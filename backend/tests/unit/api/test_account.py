@@ -1,4 +1,4 @@
-"""POST /api/account/delete-data and /api/account/delete (docs/spec.md, Settings, Deleting data).
+"""POST /api/account/delete-data and /api/account/delete (docs/reference/ui.md, Settings).
 
 The doubles are the ones of every unit test (AppEnv in tests/support/app_env.py and
 tests/conftest.py): a fake backup, a fake bw serve, a fast scrypt stand-in.

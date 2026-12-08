@@ -39,6 +39,14 @@ These places keep them:
   or a message.
 - `validation.py` never quotes a refused value in a validation error in
   either app. `logs.py` keeps other libraries at WARNING.
+- `api/datatypes.py` reads the body of its two check routes by hand, as a
+  value being checked can be a secret that FastAPI's own 422 would echo.
+- `vault/formats.py` keeps the format results in memory only, by item id and
+  column and never by a hash of a value. `vault/statistics.py` keeps lengths
+  and counts only, and no MCP tool reads either.
+- The frontend keeps a typed secret in the state of its dialog, never in a
+  React Query key or in storage. That holds for New item and for the values
+  a datatype check sends.
 - `bw/login.py` masks the password and the session key in the CLI's output.
   The CLI's output and what the user types into it are never logged.
 - Logs and backup errors name an attachment by its id and never by its file

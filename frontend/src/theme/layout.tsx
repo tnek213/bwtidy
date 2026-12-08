@@ -1,6 +1,6 @@
 import { type ReactNode, createContext, useCallback, useContext, useMemo, useState } from 'react'
 
-// One setting per browser that every account shares, next to the color mode (docs/spec.md, Settings).
+// One setting per browser that every account shares, next to the color mode (docs/reference/ui.md, Settings).
 export const LAYOUT_STORAGE_KEY = 'bwtidy.layout'
 
 export type Layout = 'normal' | 'compact'

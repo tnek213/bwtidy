@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from './api.ts'
 
-// GET /api/statistics (docs/spec.md, Statistics).
+// GET /api/statistics (docs/reference/ui.md, Statistics).
 export interface StatisticsLimits {
   maxPatternLen: number
   maxRepeat: number

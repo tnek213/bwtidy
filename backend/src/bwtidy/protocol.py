@@ -51,7 +51,7 @@ PENDING_MARKER = ".pending"
 WORKER_LOG = "worker.log"
 ## the files in app/: the SQLite file, the MCP token's hash, the CLI's login state and the file
 ## a worker writes to ask the gateway to delete the whole account directory when the worker
-## exits (docs/spec.md, Settings, Deleting data)
+## exits (docs/architecture/gateway.md)
 DB_FILE = "bwtidy.sqlite"
 TOKEN_FILE = "mcp-token.sha256"
 LOGIN_STATE_FILE = "bw-login-state"

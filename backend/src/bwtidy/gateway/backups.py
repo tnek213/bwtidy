@@ -120,7 +120,7 @@ class BackupsRoot:
         Never through a symlink. A directory with backups stays: they can be from before the
         account directory was deleted by hand, and the root is meant to outlive it. force
         deletes it even with backups in it, for an account its worker asked to delete
-        (docs/spec.md, Deleting data).
+        (docs/architecture/gateway.md).
         """
         host = self.root / host_dir
         path = host / email

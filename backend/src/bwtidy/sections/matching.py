@@ -1,5 +1,5 @@
-"""Templates (docs/spec.md, Templates) matched by duck typing. The template model, its parser and
-its changes are in sections/templates.py.
+"""Templates (docs/reference/ui.md, Templates) matched by duck typing. The template model, its
+parser and its changes are in sections/templates.py.
 
 A template is a name, an item type and a list of coordinates. An item matches when it has the
 template's type and a non-empty value for every required coordinate (one not optional). Among
@@ -11,11 +11,11 @@ fill score is the share of a template's required coordinates an item has filled,
 type, and it names the required coordinates the item lacks. Templates that score alike (same type
 and same coordinates, datatypes and optional flags) never differ: duplicate_warnings names them.
 
-A coordinate can name a datatype (docs/spec.md, Datatypes). It adds a term of 0 to 1 to the fill
-score: how well the value matches its format. An optional coordinate adds one only when the item
-has a value for it. This module scores items it is handed. The templates and datatypes of the
-tool note, and the results kept by item id, column and the datatype's pattern and flags (never a
-character of a value), are in vault/formats.py.
+A coordinate can name a datatype (docs/reference/ui.md, Datatypes). It adds a term of 0 to 1 to
+the fill score: how well the value matches its format. An optional coordinate adds one only when
+the item has a value for it. This module scores items it is handed. The templates and datatypes of
+the tool note, and the results kept by item id, column and the datatype's pattern and flags (never
+a character of a value), are in vault/formats.py.
 """
 
 import math

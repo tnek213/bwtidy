@@ -1,6 +1,6 @@
-"""Rename attachments in the cell menu of an attachments cell and its dialog (docs/spec.md, Grid,
-the cell menu), one shot per step of docs/how-to/rename-attachment.md: the menu, the dialog, the
-new name typed and the rename queued.
+"""Rename attachments in the cell menu of an attachments cell and its dialog, one shot per step
+of docs/how-to/rename-attachment.md: the menu, the dialog, the new name typed and the rename
+queued.
 
 The auto-commit waits the product's 180 s while the test runs, so the rename stays queued for
 its shot. The test then rejects it and sets the auto-commit back. The fixture vault_put_back puts

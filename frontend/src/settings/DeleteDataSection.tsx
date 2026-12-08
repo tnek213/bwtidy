@@ -186,7 +186,7 @@ function DeleteDialog({
   )
 }
 
-// The "Delete data" section at the bottom of the Settings page (docs/spec.md, Deleting data).
+// The "Delete data" section at the bottom of the Settings page (docs/reference/ui.md, Settings).
 export default function DeleteDataSection() {
   const session = useSession()
   const email = session.data?.bwLogin.email ?? ''

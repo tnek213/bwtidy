@@ -134,7 +134,7 @@ class Gateway:
 
     def forget_key(self, key: AccountKey) -> None:
         """Forget every routing cookie that points at the account, the way DELETE
-        /gateway/account forgets one (docs/spec.md, Deleting data)."""
+        /gateway/account forgets one (docs/architecture/gateway.md)."""
         for token in [token for token, routed in self._routes.items() if routed == key]:
             self._routes.pop(token, None)
 
@@ -272,7 +272,7 @@ class Gateway:
 
     def delete_on_request(self, key: AccountKey, path: Path) -> bool:
         """Delete the account the worker asked to delete, its backups directory with it even
-        with backups in it. True when it did (docs/spec.md, Deleting data). The caller holds the
+        with backups in it. True when it did (docs/architecture/gateway.md). The caller holds the
         account's lock.
 
         Only the worker's own marker, trusted the way the MCP token file is, makes the gateway

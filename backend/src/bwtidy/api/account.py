@@ -1,4 +1,4 @@
-"""Deleting the account's data, or the whole account (docs/spec.md, Settings, Deleting data).
+"""Deleting the account's data, or the whole account (docs/reference/ui.md, Settings).
 
 POST /api/account/delete-data removes the backups, the change log, the backup fingerprints and
 the decided queue entries of the logged in account. POST /api/account/delete does the same with

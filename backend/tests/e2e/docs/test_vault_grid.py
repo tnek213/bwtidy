@@ -1,4 +1,4 @@
-"""The unlocked vault grid, the screenshot of README.md (docs/spec.md, Grid)."""
+"""The unlocked vault grid, the screenshot of README.md (docs/reference/ui.md, Vault)."""
 
 from playwright.sync_api import Page, expect
 

@@ -24,7 +24,7 @@ interface DateFieldProps {
   onChange: (value: string) => void
 }
 
-// A day typed or picked in the chosen date format (docs/spec.md, Settings), held as YYYY-MM-DD.
+// A day typed or picked in the chosen date format (docs/reference/ui.md, Settings), held as YYYY-MM-DD.
 export default function DateField({ label, value, onChange }: DateFieldProps) {
   const format = useDateFormat()
   // What the field holds, a half typed day too, which the value cannot hold. It follows the value

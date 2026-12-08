@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from './api.ts'
 import { FAST_POLL_MS } from './queue.ts'
 
-// One datatype as it is stored in the tool note (docs/spec.md, Datatypes). A new one has no id yet.
+// One datatype as it is stored in the tool note (docs/reference/ui.md, Datatypes). A new one has no id yet.
 export interface DatatypeDraft {
   id?: string
   name: string

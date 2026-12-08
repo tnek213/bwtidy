@@ -457,7 +457,8 @@ class Accounts:
 
         Its directory under the backups root goes too, unless that holds backups. force deletes
         that directory even with backups in it, for an account its worker asked to delete
-        (docs/spec.md, Deleting data): only the gateway uses it, on the worker's own marker.
+        (docs/architecture/gateway.md, Accounts and their directories): only the gateway uses
+        it, on the worker's own marker.
         """
         if path.is_symlink() or path.parent.is_symlink() or path.parent.parent != self.root:
             raise AccountError("The account directory is not usable.")

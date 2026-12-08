@@ -1,4 +1,4 @@
-"""The New item dialog of the grid (docs/spec.md, Grid, and docs/reference/ui.md, New item).
+"""The New item dialog of the grid (docs/reference/ui.md, New item).
 
 Each test makes its own item and moves it to the trash again, so no other test sees it, and the
 file deletes them and the folder it made for good at its end (file_put_back). The template test

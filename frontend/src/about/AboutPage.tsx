@@ -60,7 +60,7 @@ function CreditList({ id, title, credits }: { id: string; title: string; credits
   )
 }
 
-// The About page (docs/spec.md, About): the version, the license, the source and the thanks.
+// The About page (docs/reference/ui.md, About): the version, the license, the source and the thanks.
 export default function AboutPage() {
   const version = useVersion()
 
