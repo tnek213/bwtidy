@@ -1,4 +1,4 @@
-"""The documentation site at /docs/ of the gateway, without a login (docs/spec.md, Gateway)."""
+"""The documentation site at /docs/ of the gateway, without a login."""
 
 import re
 import tomllib

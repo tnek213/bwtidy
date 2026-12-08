@@ -131,18 +131,39 @@ Check a change to the workflow with actionlint, as for the docs workflow below.
 
 ## The version
 
-The version (docs/spec.md has the rules) is written by hand in one place,
-`backend/pyproject.toml`, in Python's spelling (`1.0.0b1`).
-`frontend/package.json` repeats it in semver's spelling (`1.0.0-beta.1`), and
-the lock files carry generated copies: the package `bwtidy` in
-`backend/uv.lock` in Python's spelling, the top-level `version` and
-`packages[""].version` of `frontend/package-lock.json` in semver's.
+bwtidy follows Semantic Versioning 2.0.0 as MAJOR.MINOR.PATCH with the
+pre-releases `-alpha.N`, `-beta.N` and `-rc.N`. Everything a person sees spells
+the version that way. [Road to 1.0](../docs/explanation/road-to-1.0.md) has the
+stages and what each one promises.
+
+The version is written by hand in one place, `backend/pyproject.toml`, in
+Python's spelling (`1.0.0b1`). The backend reads it from the installed
+package's metadata. `semver` in `backend/src/bwtidy/version.py` spells it the
+semver way, which is the one conversion. `frontend/package.json` repeats it
+in semver's spelling (`1.0.0-beta.1`) though nothing reads it there. The lock
+files carry generated copies: the package `bwtidy` in `backend/uv.lock` in
+Python's spelling, the top-level `version` and `packages[""].version` of
+`frontend/package-lock.json` in semver's.
 `scripts/ci` fails when one of them differs from `backend/pyproject.toml`, and
 names the file and both versions. After a change to the version, `uv lock` in
 `backend/` and `demo/` (its lock holds the version of `bwtidy` too) and
 `npm install --package-lock-only` in `frontend/` write the copies in the lock
 files. `scripts/release prepare` does all of it for a release
-([To release](#to-release)).
+([To release](#to-release)). `scripts/ci` also fails when
+[the release notes](#the-release-notes) have no entry for the version.
+
+The image knows the commit it was built from as the committer date (YYMMDD)
+and the short hash, as in `261028 f2f4299`. The build arg `BWTIDY_COMMIT`
+carries it, as the build context has no `.git`, and the image shows none
+without it. `scripts/dev-vault up` adds `-dirty` for uncommitted changes.
+`/api/health` answers the version with the commit in parentheses, and the
+About page shows both.
+
+Every direct dependency (the `dependencies` of `frontend/package.json` and
+`backend/pyproject.toml` and what the docs site bundles) has a credit with its
+license under Thanks in `frontend/src/about/credits.ts`. A frontend test
+fails without it. `scripts/third-party` writes the About page's table of every
+package bwtidy ships, and `scripts/ci` fails while it is stale.
 
 bwtidy is in beta: feature complete for 1.0, with a stored format (the
 database, the bwtidy note, the backups, the settings) changing only with a

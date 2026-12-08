@@ -1,5 +1,5 @@
-"""The gateway's account directories and an account made anew (docs/spec.md, Gateway and
-Deleting data)."""
+"""The gateway's account directories and an account made anew (docs/architecture/gateway.md,
+Accounts and their directories)."""
 
 import subprocess
 import time
@@ -10,7 +10,7 @@ from support.api import COMMIT_TIMEOUT, app_api
 from support.elsewhere import DEV_VAULT
 from support.login import EMAIL
 
-## the gateway's directory of an account on https://vaultwarden (docs/spec.md, Gateway)
+## the gateway's directory of an account on https://vaultwarden
 ACCOUNT_DIR = "/data/accounts/vaultwarden/{email}"
 ## protocol.py's REQUEST_HEADER, which the account's deletion needs
 REQUEST_HEADER = {"X-Bwtidy-Request": "1"}

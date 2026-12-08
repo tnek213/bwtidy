@@ -10,7 +10,7 @@ from support.vault import Vault, same
 
 ## leaves a restore cannot bring back for an item it keeps the id of
 NOT_RESTORED = {"revisionDate", "passwordHistory"}
-## nor for an item it creates anew (passwordRevisionDate is no leaf, the spec says)
+## nor for an item it creates anew (passwordRevisionDate is no leaf)
 NOT_RECREATED = NOT_RESTORED | {"id", "creationDate", "attachments", "object"}
 
 

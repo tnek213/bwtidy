@@ -11,7 +11,7 @@ MIN_SECRET_LENGTH = 6
 
 
 def secret_values(item: dict[str, Any]) -> dict[str, str]:
-    """The item's secret values by coordinate (see Secret values in docs/spec.md)."""
+    """The item's secret values by coordinate (see docs/explanation/secrets.md)."""
     found = {}
     for leaf in ("login.password", "login.totp", "card.number", "card.code", "sshKey.privateKey"):
         group, key = leaf.split(".")

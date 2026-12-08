@@ -1,5 +1,5 @@
 """GET /api/backups/{name} downloads a backup, DELETE /api/backups/{name} deletes one
-(docs/spec.md, Backups)."""
+(docs/reference/ui.md, Change log)."""
 
 import asyncio
 import io

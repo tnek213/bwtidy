@@ -1,7 +1,7 @@
-"""The Layout setting of the Settings page (docs/spec.md, Settings): Compact shrinks the theme
-spacing to 5 px (so the Change log's page padding goes from 16 px to 10 px, 5/8) and makes the app
-bar's toolbar dense (lower). It is kept per browser in localStorage under bwtidy.layout, so a reload
-keeps it.
+"""The Layout setting of the Settings page (docs/reference/ui.md, Settings): Compact shrinks the
+theme spacing to 5 px (so the Change log's page padding goes from 16 px to 10 px, 5/8) and makes
+the app bar's toolbar dense (lower). It is kept per browser in localStorage under bwtidy.layout, so
+a reload keeps it.
 
 Each test gets a fresh browser context (conftest's context fixture: no localStorage from another
 test), and this test sets the layout back to Normal before it ends anyway. Nothing here touches the

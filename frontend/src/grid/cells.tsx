@@ -138,7 +138,7 @@ export interface RareFieldsCellParams {
   rareColumns: readonly GridColumn[]
 }
 
-// The rare columns the item uses as JSON, from the vault values (docs/spec.md, Grid).
+// The rare columns the item uses as JSON, from the vault values (docs/reference/ui.md, Cells).
 export function RareFieldsCell(props: CustomCellRendererProps<ShownRow, string> & RareFieldsCellParams) {
   const { data, rareColumns } = props
   const entries = data ? rareEntries(data, rareColumns) : []

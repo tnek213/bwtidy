@@ -36,6 +36,15 @@ Four directories hold what the pages share, and
 - `theme/` the color mode and the layout (Normal or Compact) as well as `Prose`,
   the paragraph with balanced lines.
 
+Running text in a page or dialog goes in `Prose`. It is at most 75 characters
+wide with balanced ragged-right lines and is never hyphenated or justified.
+A dialog's description gets the width without the balancing. Tables, the
+grid and forms keep their own width.
+
+`shared/noPasswordManager.ts` keeps password managers out of every input but
+the three login forms. A new input outside them uses it, and so does a cell
+editor of the grid.
+
 ## The routes of each part
 
 The browser sends every call to the gateway, which proxies it to the worker
@@ -46,36 +55,37 @@ off FastAPI's Swagger UI and ReDoc pages. Its `/openapi.json` describes the
 gateway's own routes.
 
 The table pairs frontend fetchers with the corresponding route modules. The
-last column links to the routes of each group. The tool note is a vault item
+last column links to where each group is described. The tool note is a vault item
 where bwtidy stores settings that travel with the vault.
 
-| Frontend | Backend | What the group does | Routes in the spec |
+| Frontend | Backend | What the group does | Where it is described |
 | --- | --- | --- | --- |
-| `api/account.ts` | `gateway/app.py` | the account the browser opens, before any worker runs | [Routes of the gateway itself](../spec.md#routes-of-the-gateway-itself) |
-| `api/version.ts` | `gateway/app.py` | the version, from the gateway's `/api/health` | [Routes of the gateway itself](../spec.md#routes-of-the-gateway-itself) |
-| `api/session.ts` | `api/session.py`, `api/bwlogin.py`, `api/mcp.py` | the unlock, the heartbeat and log out, the vault login from the web UI and the MCP switch and token | [Session and access](../spec.md#session-and-access), [The server, the switch and the token](../spec.md#the-server-the-switch-and-the-token) |
-| `api/grid.ts` | `api/grid.py` | the vault as a grid and the one route that answers a secret | [Grid](../spec.md#grid), [Secret values](../spec.md#secret-values) |
-| `api/queue.ts` | `api/queue.py` | the queue with the UI edits and the decisions | [The queue](../spec.md#the-queue), [UI edits and the auto-commit](../spec.md#ui-edits-and-the-auto-commit) |
-| `api/changeLog.ts` | `api/operations.py`, `api/backups.py` | the change log and the restore plans, and listing, downloading and deleting backups | [The Change log page](../spec.md#the-change-log-page), [Restoring a change log row](../spec.md#restoring-a-change-log-row) |
-| `api/templates.ts` | `api/templates.py` | the templates section and the matches, and the tool note's rename back and keep name | [Routes and `applyTemplate`](../spec.md#routes-and-applytemplate), [The `note` section](../spec.md#the-note-section) |
-| `api/datatypes.ts` | `api/datatypes.py` | the datatypes section and the live pattern checks | [Datatypes, The routes](../spec.md#the-routes) |
-| `api/generator.ts` | `api/generator.py` | the generator settings and an example value | [The `generator` section](../spec.md#the-generator-section) |
-| `api/statistics.ts` | `api/statistics.py` | the numbers of the Statistics page | [Statistics](../spec.md#statistics) |
-| `api/settings.ts` | `api/settings.py` | the display settings | [Settings](../spec.md#settings) |
-| `api/deleteData.ts` | `api/account.py` | deleting the account's data, or the whole account | [Deleting data](../spec.md#deleting-data) |
+| `api/account.ts` | `gateway/app.py` | the account the browser opens, before any worker runs | [What the gateway does](gateway.md#what-the-gateway-does) |
+| `api/version.ts` | `gateway/app.py` | the version, from the gateway's `/api/health` | [What the gateway does](gateway.md#what-the-gateway-does) |
+| `api/session.ts` | `api/session.py`, `api/bwlogin.py`, `api/mcp.py` | the unlock, the heartbeat and log out, the vault login from the web UI and the MCP switch and token | [Logging in](../explanation/login.md), [Connect an MCP client](../how-to/mcp.md) |
+| `api/grid.ts` | `api/grid.py` | the vault as a grid and the one route that answers a secret | [Vault](../reference/ui.md#vault), [Secret values and backups](../explanation/secrets.md) |
+| `api/queue.ts` | `api/queue.py` | the queue with the UI edits and the decisions | [Queue](../reference/ui.md#queue), [How edits are saved](../explanation/edits.md) |
+| `api/changeLog.ts` | `api/operations.py`, `api/backups.py` | the change log and the restore plans, and listing, downloading and deleting backups | [Change log](../reference/ui.md#change-log), [Restore](../reference/ui.md#restore) |
+| `api/templates.ts` | `api/templates.py` | the templates section and the matches, and the tool note's rename back and keep name | [Templates](../reference/ui.md#templates), [Renaming the note](../explanation/tool-note.md#renaming-the-note) |
+| `api/datatypes.ts` | `api/datatypes.py` | the datatypes section and the live pattern checks | [Datatypes](../reference/ui.md#datatypes) |
+| `api/generator.ts` | `api/generator.py` | the generator settings and an example value | [Settings](../reference/ui.md#settings) |
+| `api/statistics.ts` | `api/statistics.py` | the numbers of the Statistics page | [Statistics](../reference/ui.md#statistics) |
+| `api/settings.ts` | `api/settings.py` | the display settings | [Settings](../reference/ui.md#settings) |
+| `api/deleteData.ts` | `api/account.py` | deleting the account's data, or the whole account | [Settings](../reference/ui.md#settings), [Accounts and their directories](gateway.md#accounts-and-their-directories) |
 
 A few fetchers sit outside `api/` because only one page needs them.
 `grid/toFill.ts` calls `api/grid.py` for the
-[list of secret fields still to fill in](../spec.md#the-to-fill-list).
+[list of secret fields still to fill in](../explanation/tool-note.md#how-bwtidy-writes-it).
 `grid/normalize.ts` calls the same module for
-[near-duplicates](../spec.md#normalizing). `grid/formats.ts` calls
+[near-duplicates](../reference/ui.md#header-menu). `grid/formats.ts` calls
 `api/datatypes.py` to check a value against a saved datatype.
 `commit/autoCommit.ts` calls `api/queue.py` for the auto-commit status and
-settings and to commit now ([Auto-commit](../spec.md#auto-commit)).
+settings and to commit now
+([How edits are saved](../explanation/edits.md#the-queue-and-the-auto-commit)).
 `shared/account.ts` logs out through `api/session.py` and clears the routing
 cookie through `gateway/app.py`. `POST /api/operations` in
 `api/operations.py` is for scripts and test setup
-([Writes](../spec.md#writes)).
+([How a write flows](write-flow.md#the-other-ways-in)).
 
 ## The conventions of the API
 

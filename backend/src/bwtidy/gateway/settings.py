@@ -23,7 +23,7 @@ from bwtidy.protocol import ACCOUNTS_DIR, STATS_FILE
 
 DEFAULT_ACCOUNTS_DIR = Path(ACCOUNTS_DIR)
 ## the workers' socket directories, inside the accounts directory: its dot keeps it from ever
-## being a host directory (docs/spec.md, Socket directories)
+## being a host directory
 RUN_DIR = ".run"
 ## service uids below this are left to the host's own services, so no worker shares a uid with one
 DEFAULT_UID_BASE = 70000
@@ -31,8 +31,8 @@ DEFAULT_UID_BASE = 70000
 DEFAULT_START_TIMEOUT = 60.0
 ## the user info of a URL, also in an entry urlsplit cannot parse, kept out of every message
 USER_INFO_RE = re.compile(r"^([^/?#]*//)?[^/?#]*@")
-## new accounts waiting for their first login, and workers running or starting (docs/spec.md,
-## Gateway): anyone who reaches the gateway can create an account without credentials
+## new accounts waiting for their first login, and workers running or starting: anyone who
+## reaches the gateway can create an account without credentials
 DEFAULT_MAX_PENDING = 2
 DEFAULT_MAX_WORKERS = 8
 ## the gateway's own variables that a worker gets as they are, when the gateway has them
@@ -110,7 +110,7 @@ class GatewaySettings:
     max_pending: int = DEFAULT_MAX_PENDING
     max_workers: int = DEFAULT_MAX_WORKERS
     passed_on: dict[str, str] = field(default_factory=passed_on_from_env)
-    ## the usage stats (docs/spec.md, Usage stats), off unless BWTIDY_STATS=1. stats_db None
+    ## the usage stats, off unless BWTIDY_STATS=1. stats_db None
     ## means stats.db in the parent of accounts_dir, see stats_path
     stats: bool = False
     stats_db: Path | None = None

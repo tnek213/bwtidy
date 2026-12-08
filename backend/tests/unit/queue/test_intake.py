@@ -610,7 +610,7 @@ def test_a_create_item_whose_ciphertext_cannot_be_decrypted_fails_and_writes_not
     assert not in_logs
 
 
-## ---- a plain value never equals a secret value of the same item (docs/spec.md, Secret values)
+## ---- a plain value never equals a secret value of the same item (docs/explanation/secrets.md)
 
 SAME = "same-value-4242"
 

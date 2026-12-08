@@ -1,4 +1,4 @@
-"""The gateway's recorder of the usage stats (docs/spec.md, Usage stats).
+"""The gateway's recorder of the usage stats.
 
 The request path only hands a `Seen` to `Recorder.seen`, an append in RAM. Every FLUSH_EVERY
 seconds `run` turns what was seen into rows and writes them in one transaction in a thread,

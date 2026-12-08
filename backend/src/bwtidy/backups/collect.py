@@ -1,4 +1,4 @@
-"""Collecting a full backup of the vault through bw (see docs/spec.md, Backups).
+"""Collecting a full backup of the vault through bw (see docs/explanation/secrets.md, Backups).
 
 A backup is one zip, encrypted (crypto.write_encrypted) and written as <UTC timestamp>.zip.age.
 The exports come from the bw CLI with BW_SESSION in its environment, the raw listings from bw

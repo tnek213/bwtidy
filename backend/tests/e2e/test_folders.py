@@ -1,5 +1,5 @@
 """Manage folders in the Folder column's header menu: rename a folder, delete an empty one
-(docs/spec.md, Grid, Manage folders), and the Change log's Restore of the rename.
+(docs/reference/ui.md, Header menu), and the Change log's Restore of the rename.
 
 The folder Infra is renamed and renamed back by the Restore, the folder Spare is made empty as
 another device and deleted. The fixture vault_put_back puts both back when a step fails.

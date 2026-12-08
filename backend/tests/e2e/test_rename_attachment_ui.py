@@ -1,4 +1,4 @@
-"""Rename attachments in the cell menu of an attachments cell (docs/spec.md, Grid, the cell
+"""Rename attachments in the cell menu of an attachments cell (docs/reference/ui.md, Cell
 menu): the rename of the seeded attachment ca-notes.txt of Internal CA, committed by the
 auto-commit, and the Change log's Restore that gives the old name back. What MCP
 can do, the UI can do too. The fixture vault_put_back puts the item back

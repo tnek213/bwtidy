@@ -61,7 +61,7 @@ from tests.support.docs_shots import (
 )
 from tests.support.section_changes import datatype_changes, template_changes
 
-## the product's default (docs/spec.md, Auto-commit)
+## the product's default (docs/explanation/edits.md)
 DEFAULT_AUTO_COMMIT = {"afterSeconds": 180, "maxEntries": 20}
 COMMIT_MS = COMMIT_TIMEOUT * 1000
 

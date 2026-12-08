@@ -39,9 +39,6 @@ it.
   a proposal, so open an issue first.
 - [AGENTS.md](AGENTS.md) has the rules every change follows, for people and
   agents alike.
-- [docs/spec.md](docs/spec.md) holds the rules and reasons the user docs do
-  not state. You may update it with your change but do not have to. The
-  maintainer keeps it in step.
 
 Work only against the dev stack, never against a real vault.
 

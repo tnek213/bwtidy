@@ -1,4 +1,4 @@
-"""What a worker tells the gateway for the usage stats (docs/spec.md, Usage stats).
+"""What a worker tells the gateway for the usage stats.
 
 Only a worker the gateway started with stats on does this (STATS_REPORT_ENV). It answers
 STATS_NAMES_PATH, which the gateway never proxies, with its route templates, its tool names

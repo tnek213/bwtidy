@@ -1,5 +1,5 @@
-"""Display settings (docs/spec.md, Settings): how the UI shows dates and times, whether the
-Vault grid shows bwtidy's own note, and the N of its Rare fields column (docs/spec.md, Grid).
+"""Display settings (docs/reference/ui.md, Settings): how the UI shows dates and times, whether
+the Vault grid shows bwtidy's own note, and the N of its Rare fields column (Cells).
 
 Kept in the settings table, so the choices follow the account to every browser.
 GET and PUT /api/settings/display read and set them.

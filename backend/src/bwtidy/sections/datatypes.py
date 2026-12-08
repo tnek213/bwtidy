@@ -1,4 +1,4 @@
-"""The datatypes section (docs/spec.md, Datatypes): named formats a template coordinate can
+"""The datatypes section (docs/reference/ui.md, Datatypes): named formats a template coordinate can
 name by id, and their changes.
 """
 

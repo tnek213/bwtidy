@@ -1,4 +1,4 @@
-"""The gateway's settings (docs/spec.md, Gateway): what it reads from the environment and passes on
+"""The gateway's settings: what it reads from the environment and passes on
 to the workers."""
 
 import re

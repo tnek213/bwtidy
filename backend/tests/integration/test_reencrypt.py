@@ -1,5 +1,5 @@
 """The backups and the tool note across an upgrade and a master password change, against a real
-bw serve and Vaultwarden (docs/spec.md, The backup passwords).
+bw serve and Vaultwarden (docs/explanation/login.md, The backups after a master password change).
 
 The upgrade tests set the account up as an earlier version left it: the master password in
 plain in the note's field backup-password (written through the CLI, which also puts earlier

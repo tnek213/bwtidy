@@ -1,4 +1,4 @@
-"""The gateway's accounts (docs/spec.md, Gateway): the server and email checks, the account
+"""The gateway's accounts: the server and email checks, the account
 directories, their owners and the files the gateway reads in them."""
 
 import logging
@@ -101,7 +101,7 @@ def test_an_invalid_email_is_refused(env: GatewayEnv, email: str):
 
 @pytest.mark.parametrize("email", [".x@example.test", ".new-x@example.test"])
 def test_a_dotted_email_starts_no_worker_and_makes_no_directory(env: GatewayEnv, email: str):
-    """A name with a dot in front would hide among the temporary directories (spec, Gateway)."""
+    """A name with a dot in front would hide among the temporary directories."""
     response = env.open(email=email)
     assert response.status_code == 422, response.text
     assert response.json() == {"detail": "The email is not valid."}
@@ -285,7 +285,7 @@ def test_an_account_has_logged_in_once_it_has_its_database_and_no_pending_marker
 
 
 def test_first_run_holds_until_an_account_got_past_its_first_login(env: GatewayEnv):
-    """The notice of the login pages (docs/spec.md, The account form), derived, never stored."""
+    """The notice of the login pages (docs/reference/ui.md, Login pages), derived, never stored."""
     assert env.account(None)["firstRun"] is True
     token = env.started()
     path = env.directory()

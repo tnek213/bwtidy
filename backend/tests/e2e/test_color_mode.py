@@ -1,4 +1,4 @@
-"""The color mode menu in the app bar (docs/spec.md, Light and dark mode).
+"""The color mode menu in the app bar (docs/reference/ui.md, Color mode).
 
 The setting is System, Light or Dark. Light and Dark are a cookie readable by the page, System
 is no cookie and the browser's color scheme decides.

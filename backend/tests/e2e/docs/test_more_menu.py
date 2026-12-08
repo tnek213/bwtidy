@@ -1,4 +1,5 @@
-"""The More actions menu of the app bar and the About page it opens (docs/spec.md, More actions)."""
+"""The More actions menu of the app bar and the About page it opens (docs/reference/ui.md, More
+actions)."""
 
 from playwright.sync_api import Page, expect
 

@@ -1,4 +1,4 @@
-"""Whether the account's CLI is logged in, in a file the gateway reads (docs/spec.md, Gateway).
+"""Whether the account's CLI is logged in, in a file the gateway reads.
 
 A worker writes the file in its data directory whenever the CLI's login state changes, so the
 gateway can show the unlock or the Bitwarden login before any worker runs. The file holds one

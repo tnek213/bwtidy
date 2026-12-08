@@ -1,7 +1,7 @@
 """The check of a batch before anything is written: validate, with the check of each operation
 (_check_op) planned on a copy of the cached item, the conflicts of what the client showed, and
 ChangedDuringBatch, the conflict a write finds when it checks its item again right before the
-PUT (docs/spec.md, Writes).
+PUT (docs/explanation/edits.md, What a write does).
 
 A batch is checked in order: the tool note guard, each revisionDate against the chain of own
 writes, the folder, favorite flag, collections and attachment names the client showed, then

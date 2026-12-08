@@ -1,5 +1,5 @@
 """GET and PUT /api/settings/display, the date and time format, hiding the tool note and the N of
-the Rare fields column (docs/spec.md, Settings and Grid)."""
+the Rare fields column (docs/reference/ui.md, Settings and Cells)."""
 
 import pytest
 

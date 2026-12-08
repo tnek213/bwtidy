@@ -28,8 +28,8 @@ class Backup(BaseModel):
     name: str
     size: int
     time: datetime
-    ## it does not open with the master password of the session (docs/spec.md, The backup
-    ## passwords)
+    ## it does not open with the master password of the session (docs/explanation/login.md, The
+    ## backups after a master password change)
     old: bool = False
 
     @classmethod

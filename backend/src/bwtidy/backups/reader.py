@@ -1,6 +1,6 @@
 """A decrypted backup in RAM: BackupReader decrypts one with the session's password and keeps
 the last one read, BackupContents holds its raw listings by item id and its attachments on
-demand (docs/spec.md, Backups).
+demand.
 
 The reader keeps the last backup because the queue asks for the diff of a pending entry on
 every listing and a decrypt costs about a second of scrypt. Nothing here puts a value into an

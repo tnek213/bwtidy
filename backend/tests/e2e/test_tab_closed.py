@@ -1,5 +1,5 @@
 """A worker whose tab is closed ends its session and exits, also while bw serve answers nothing
-(docs/spec.md, Session and access and Worker mode).
+(docs/explanation/login.md).
 
 The test waits for the heartbeat timeout, so it takes about four minutes. The file puts the
 items back at its end (file_put_back): the edit the session's end gave up on is committed at the
@@ -23,8 +23,8 @@ ACCOUNT_DIR = "/data/accounts/vaultwarden/dev@bwtidy.test"
 ## the gateway of scripts/e2e sets no BWTIDY_HEARTBEAT_TIMEOUT, the default holds
 HEARTBEAT_TIMEOUT = 120
 ## the watcher's check interval, the session end's commit limit, the wait for the cancelled
-## commit, the wait for the background backup, the lock's limit and the stop of bw serve
-## (docs/spec.md, Worker mode), with a margin
+## commit, the wait for the background backup, the lock's limit and the stop of bw serve,
+## with a margin
 GONE_WITHIN = HEARTBEAT_TIMEOUT + 10 + 60 + 10 + 30 + 10 + 5 + 25
 ## long enough that nothing commits on its own while the test runs
 NEVER = 3600

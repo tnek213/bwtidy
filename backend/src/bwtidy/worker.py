@@ -1,4 +1,4 @@
-"""What a worker does beyond the single-user app (docs/spec.md, Worker mode).
+"""What a worker does beyond the single-user app.
 
 A worker serves one account for one session: it exits once that session ended, or when no
 session started within the idle time after its start. The pending marker tells the gateway

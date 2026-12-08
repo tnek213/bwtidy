@@ -1,4 +1,4 @@
-"""Auto-commit of queued UI edits (docs/spec.md, MCP and the queue).
+"""Auto-commit of queued UI edits (docs/explanation/edits.md).
 
 Every UI edit is a pending queue entry with source ui. This commits all of them as one approve
 (one backup, one call of the write path) once the oldest is afterSeconds old or maxEntries are

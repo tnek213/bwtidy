@@ -1,4 +1,4 @@
-"""A section save on the tool note's notes (docs/spec.md, Writes, setToolNoteSection): its
+"""A section save on the tool note's notes (docs/architecture/write-flow.md, The other ways in): its
 check and the notes as its write leaves them, for the write path and the queue alike.
 
 Each step asks the section's rules in SECTIONS. The write path needs a ValueError for a save

@@ -16,7 +16,7 @@ services:
     ## BWTIDY_MCP_HOSTS in .env
     ports:
       - "127.0.0.1:${BWTIDY_HOST_PORT:-8765}:8000"
-    ## empty values leave the gateway's own defaults (docs/spec.md, Gateway)
+    ## empty values leave the gateway's own defaults
     environment:
       BWTIDY_MCP_HOSTS: ${BWTIDY_MCP_HOSTS:-}
       BWTIDY_BW_BIN: ${BWTIDY_BW_BIN:-}
@@ -64,8 +64,8 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-    ## the gateway runs as root and starts one worker per account as that account's own uid
-    ## (docs/spec.md, Gateway). These capabilities are all it needs for that.
+    ## the gateway runs as root and starts one worker per account as that account's own uid.
+    ## These capabilities are all it needs for that.
     cap_drop:
       - ALL
     cap_add:
@@ -78,7 +78,7 @@ services:
     security_opt:
       - no-new-privileges:true
     ## a stop lets every worker commit and stop bw cleanly: above the gateway's 10 s for requests
-    ## in flight, its 120 s for the workers and bw serve's 5 s (docs/spec.md, Gateway)
+    ## in flight, its 120 s for the workers and bw serve's 5 s
     stop_grace_period: 150s
     ## the logs of a long running container never fill the disk
     logging:

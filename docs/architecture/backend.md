@@ -102,7 +102,9 @@ queue, where every edit becomes an entry that is checked on arrival and
 approved into the write path. `writes/` is the one write path.
 
 The session tier holds the session in `session.py` and the worker's life
-around it in `worker.py`.
+around it in `worker.py`. Every unlock or lock of `bw` voids the session keys
+handed out before it. So nothing but `session.py` unlocks or locks `bw` while
+a session runs, and the backups pass on its key.
 
 The vault model is the state and the vocabulary. `backups/` makes a backup,
 keeps them and reads one back. `vault/` keeps the account's state in RAM.

@@ -24,6 +24,46 @@ Custom fields and under a group for each item type that has fields of its own.
 `name` and `template` stay pinned on the left. A header's tooltip gives the full
 coordinate and how many items have a value in it.
 
+A column shows for every coordinate that some item has a value in.
+`favorite` and `reprompt` are always there, so you can set them on any item.
+A false value counts as empty and a masked secret counts as a value. That
+holds for the count in a header's tooltip and for Hide empty columns. The
+count is over the whole vault and not over the shown rows.
+
+`type` cannot be edited in a cell. [Convert to template…](#cell-menu) is the
+way to give an item another type.
+
+### Columns
+
+The built-in values have these columns.
+
+| Group | Columns |
+| --- | --- |
+| Item | `name` `type` `folder` `organization` `collections` `notes` `favorite` `reprompt` `attachments` `passkeys` `revisionDate` |
+| Login | `login.username` `login.password` `login.totp` `login.uris` |
+| Card | `card.cardholderName` `card.brand` `card.number` `card.expMonth` `card.expYear` `card.code` |
+| Identity | `identity.` followed by `title` `firstName` `middleName` `lastName` `address1` `address2` `address3` `city` `state` `postalCode` `country` `company` `email` `phone` `ssn` `username` `passportNumber` or `licenseNumber` |
+| SSH key | `sshKey.privateKey` `sshKey.publicKey` `sshKey.keyFingerprint` |
+
+- A custom field is `fields.NAME` with its name exactly as it is, spaces and
+  dots included. When an item has two fields of the same name the second is
+  `fields.NAME#2`. A name that itself ends in `#` and a number always shows
+  its count, as in `fields.key#2#1`.
+- `folder` holds the folder's name. `organization` holds the organization's
+  name and is empty for a personal item. `collections` holds a list of
+  collection names.
+- `login.uris` holds the list of URIs. Each URI keeps its match setting,
+  which the grid and the search leave out. MCP and the [Queue](#queue) show
+  it by its word (`domain` `host` `startsWith` `exact` `regex` or `never`).
+  A URI without one follows the default of the browser extension,
+  which is not in the vault.
+- `attachments`, `passkeys` and `revisionDate` are read-only. `attachments`
+  holds the file names in the item's order and `passkeys` the number of
+  passkeys. A merge does not move them.
+- An item's id, its dates of creation and deletion and its password history
+  have no column. Neither do the passkeys themselves or what an attachment
+  holds besides its file name. Every write keeps them as they are.
+
 ### Toolbar
 
 ![The toolbar above the grid with its buttons and filters and the number of items](../images/reference-toolbar.png)
@@ -37,8 +77,8 @@ coordinate and how many items have a value in it.
 - Own generator settings (N) shows only the items with a generator setting of
   their own. The chip is there while at least one item has one.
 - Search keeps the rows where every word is in some text cell, though never
-  in a secret one. It tints the cells that hold a word. Search looks at the
-  saved values and not at the queued ones.
+  in a secret one. It tints the cells that hold a word. Search and the
+  filters look at the saved values and not at the queued ones.
 - The Type and Folder filters keep the rows with the value you pick, and so
   do Organization and Collection. No folder and No collection keep the items
   without a folder or a collection. Personal keeps the items in your personal
@@ -54,7 +94,10 @@ coordinate and how many items have a value in it.
   [Cells](#cells)). It is off while Rare fields is off and turns on by itself
   once N is above 0.
 - Show queued changes shows the changes waiting in the queue as if they were
-  written. It is on by default.
+  written. It is on by default. When several entries change one cell the
+  newest one shows. A queued secret stays masked without an eye, as the vault
+  does not hold it yet. A field that only a queued change adds gets a column
+  of its own.
 - Columns opens the column chooser (see
   [Show or hide columns](../how-to/show-hide-columns.md)). Its Merge selected
   columns opens Merge columns for the two or more columns you selected for
@@ -69,10 +112,12 @@ coordinate and how many items have a value in it.
   place. `login.uris` and `collections` open a list dialog. `folder` offers a
   pick of the folders or a new one and `organization` opens a dialog. A secret
   opens a dialog that never shows the current value, and Show what I type
-  shows what you type.
+  shows what you type. A secret input skips spell check and autocorrect.
 - For the `organization` of a personal item you pick the organization and at
-  least one of its collections. An organization without collections cannot
-  take an item, so create a collection in another vault app first.
+  least one of its collections. The dialogs offer every organization and
+  collection of your vault, also those that hold no item yet. An organization
+  without collections shows disabled because it cannot take an item. Create
+  a collection in another vault app first.
 - For the `organization` of an organization item the only choice is Personal
   vault. bwtidy then makes a personal copy and moves the item to the trash.
   Its attachments are copied. Its passkeys and password history stay with
@@ -103,9 +148,12 @@ coordinate and how many items have a value in it.
   items use. They show as JSON in one cell (`{ "sudo": "", "vlan": "20" }`)
   with a secret value behind an eye. Set N in its header menu, where 0 (the
   default) turns it off. N is kept for the account. Custom fields can go in
-  and so can the fields under the item type groups. They are counted over the
-  whole vault, so a search or filter never changes which ones go in. The cell
-  cannot be edited.
+  and so can the fields under the item type groups. The columns of the Item
+  group never go in. They are counted over the whole vault without the
+  bwtidy note, so a search or filter never changes which ones go in. An item
+  uses a custom field when it has the field, also with an empty value. It
+  uses a field of its type only when that field holds a value. The cell shows
+  the saved values and not the queued ones, and it cannot be edited.
 - A double click on a column header's right edge fits the column to its
   content. The column grows to about 50 characters at most.
 
@@ -113,17 +161,24 @@ A cell's look tells you more:
 
 - An amber background means a change waits in the queue. Its tooltip names
   the entry and says when the auto-commit writes your own edits. A cell with
-  an agent's proposal cannot be edited until you approve or reject it.
+  an agent's proposal cannot be edited until you approve or reject it. A cell
+  with your own unsaved edit stays editable and starts from the queued value.
+  A later edit of that cell is checked against bwtidy's own write of the
+  earlier one, so it is no conflict.
 - Faded and struck through means the row is queued for the trash.
-- Light purple means the item changed elsewhere since you edited it. The cells
-  that changed are a little stronger. The marks stay until your next edit.
+- Light purple means the item changed elsewhere since you edited it. Nothing
+  of that edit is queued. The cells whose shown value changed are a little
+  stronger. A masked cell and `revisionDate` never get that mark. The marks
+  stay until your next edit.
 - Faint grey means the cell cannot hold a value (a login field on a card, say).
   The tooltip says why.
 - An orange outline means the cell is on your To fill in list. A double click
   fills it in.
 - A small round mark at the top right shows how well the value matches its
   datatype. It is filled for a full match and half filled for a partial one.
-  It stays empty when the value does not match at all.
+  It stays empty when the value does not match at all. The datatype is the
+  one of the column in the template that `template` shows. A cell with a
+  queued value has no mark, as the mark is about the saved value.
 - A tiny tune icon at the bottom left means the item has its own generator
   setting.
 - A corner in the warning color at the top left marks a text field in a
@@ -132,8 +187,9 @@ A cell's look tells you more:
 ### Cell menu
 
 Right click a cell to open its menu. The Cell part acts on the cell and the
-Row part on the item. Only the entries that fit the cell show. On the
-bwtidy note every entry is disabled.
+Row part on the item. Only the entries that fit the cell show. The row of the
+bwtidy note cannot be edited or ticked, and every entry of its menu is
+disabled.
 
 ![The cell menu of a login's password cell, with Cell and Row parts](../images/reference-cell-menu.png)
 
@@ -145,21 +201,34 @@ bwtidy note every entry is disabled.
 - Mark to fill in puts an empty secret cell on your To fill in list. Unmark
   takes a cell off it.
 - Generate new value replaces a password or hidden field with a generated
-  value after a question. The old value stays in the item's password history.
+  value after a question. It shows on the `login.password` of a login and on
+  a hidden custom field, never on a text or boolean field. The old value
+  stays in the item's password history. It uses the item's own generator
+  settings or else the default. An empty cell of a hidden column gets a new
+  hidden field.
 - Generator settings for this item sets the options of the password generator
   for this item alone. This helps with an app that cannot take long
-  passwords. Use the default turns them off again.
+  passwords. Use the default turns them off again. It shows on the same cells
+  as Generate new value.
 - Rename attachments shows on an attachments cell (see
   [Rename an attachment](../how-to/rename-attachment.md)).
 - Add field adds a custom field with a name and a value to the item. You
   pick Text or Hidden as its field type. When the item already has an empty
-  field of that name, that field keeps its type.
+  field of that name, that field keeps its type. A Hidden value for a field
+  that is text on the item is refused, so the value never shows in the open.
 - Convert to template… maps the item's values onto the coordinates of a
   template you pick. For another item type bwtidy creates a new item and moves
-  the old one to the trash.
+  the old one to the trash. A mapped custom field moves to its target and
+  mapped notes are emptied. The other custom fields come along as they are. A
+  field of the old type that you leave unmapped becomes a custom field named
+  after it, hidden when it was secret. So `login.password` becomes the hidden
+  field `password` and the URIs become one text field with one per line.
 - Merge into item… moves values of this item into another one. Each value goes
   into a column you pick or stays with Don't move. Then this item moves to the
-  trash. A list going into a list offers Add to the list or Replace. See
+  trash. A list going into a list offers Add to the list or Replace. Add to
+  the list keeps the target's URIs first and adds those it lacks, each with
+  its own match setting. An agent's merge always replaces. A new field keeps
+  the type of its source, so a hidden value stays hidden. See
   [Find and merge duplicate items](../how-to/merge-duplicates.md).
 - Move to trash moves the item to the trash after a question.
 
@@ -170,9 +239,13 @@ key and Shift+F10 on the header. This is the menu of a field column.
 
 ![The header menu of the custom field column Password](../images/reference-header-menu.png)
 
-- Rename field… renames the custom field in every item that has it. A name
-  that another field already has makes it a merge.
-- Merge into… merges the column into a target column you pick.
+- Rename field… renames the custom field in every item that has it. Each
+  field keeps its type and its place in the item. A name that another field
+  of the item already has makes it a merge.
+- Merge into… merges the column into a target column you pick. A built-in
+  field such as `login.username` can be the target for items whose type has
+  it. For another type that is a conversion, so use Convert to template…
+  instead.
 - Merge near duplicates… merges the column with the columns whose names
   differ only in case or spaces. It is there when such columns exist. A
   colored dot in their headers marks them, and the dot's Merge these does the
@@ -187,10 +260,21 @@ key and Shift+F10 on the header. This is the menu of a field column.
   count as one name). Delete deletes an empty folder, and a folder that holds
   items cannot be deleted even when they are in the trash or the archive. A
   folder with a rename or delete in the queue takes no other until it is
-  written.
+  written. An empty name is refused. So is a name equal to a secret value of
+  any item in the folder (the trash and the archive count too). A rename or
+  delete fails as a conflict when the folder got another name elsewhere or is
+  gone. Retry then works on the name the folder has.
 
 A merge that finds items with a value in more than one of the columns asks
-which value each of them keeps (Choose the values to keep).
+which value each of them keeps (Choose the values to keep). The values not
+kept are removed. A field that moves into a field the item lacks is renamed
+in place, so it keeps its type and its place. No merge moves a secret value
+into a column that is not secret.
+
+Your vault adds `NAME: VALUE` to an item's password history for every hidden
+field that an edit renames, changes or removes. It keeps the newest 5
+entries. A rename or merge of hidden fields can therefore push the oldest
+entries out of the history, and the backup still has them.
 
 ### Selection bar
 
@@ -219,9 +303,20 @@ Organization when you belong to one.
   is generated and nobody sees it until you reveal it in the grid.
 - From a template every required field needs a value that fits its
   datatype's format, or Create stays disabled. A field marked optional may stay
-  blank. For a field name pattern (like `user_*`) you name the field too.
+  blank. For a field name pattern (like `user_*`) you name the field too. Only
+  this dialog asks for it. A grid edit or an agent's proposal may leave a
+  template's field blank or off its format. A datatype that is broken or gone
+  blocks nothing.
 - An SSH key needs only its private key in OpenSSH or PEM format without a
-  passphrase. bwtidy fills in its public key and fingerprint.
+  passphrase. bwtidy fills in its public key and fingerprint. The same
+  happens whenever bwtidy writes an SSH key item with one of the two empty,
+  as after Convert to template. A value already there is kept. bwtidy reads
+  Ed25519 and RSA keys as well as ECDSA keys on P-256, P-384 and P-521. A key
+  with a passphrase or one bwtidy cannot read fails the write, and nothing of
+  the item is written.
+- A Folder that does not exist yet is created with the item.
+- A personal secure note named bwtidy is refused, since bwtidy would take it
+  for its own note.
 - Create queues the new item. It shows in the grid once it is written.
 
 ### Alerts
@@ -277,13 +372,19 @@ The template editor opens from New template and from Edit.
 ![The template editor of Device admin with its two coordinates](../images/reference-template-editor.png)
 
 - Name, Type and Description describe the template. Under Type the editor says
-  what the type is for and what it is not for.
+  what the type is for and what it is not for. The description holds at most
+  500 characters and plays no part in matching.
 - Add coordinate adds a row. Its Coordinate picks a built-in slot of the type
   or a field of the vault. New field… picks one the vault does not have yet
   and Field name pattern… a pattern like `user_*` for several fields at once.
 - A field or field name pattern also has a Field type of Text, Hidden or
-  Boolean. Every row but a Boolean one can take a Datatype. Optional means
-  the coordinate is not needed for a match and ✕ removes the row.
+  Boolean. A pattern is Text or Hidden. Every row but a Boolean one can take a
+  Datatype. Optional means the coordinate is not needed for a match and ✕
+  removes the row.
+- A coordinate can be in a template once, and a pattern once by its text
+  ignoring case. A template needs at least one coordinate that is not
+  optional. A template with no coordinates at all is matched by its type
+  alone.
 - Save saves the template. A coordinate that no item has gets a light warning
   background.
 - Save keeps the editor open with the reason for the name of another template,
@@ -295,6 +396,65 @@ The template editor opens from New template and from Edit.
 The values you copy most belong in the built-in login slots `login.username`,
 `login.password` and `login.totp`. The Bitwarden browser extension copies
 those straight from its item list, while a custom field needs the item opened.
+
+#### How items match
+
+An item matches a template when it has the template's type and a value in
+every required coordinate. Fields outside the template do not matter. bwtidy
+writes nothing into an item to mark its template.
+
+The fill score counts the type and each required coordinate as one point.
+Each coordinate with a datatype adds one more point for its format, which
+scores from 0 to 1 (see [Datatypes](#datatypes)). An optional coordinate adds
+only its format point and only when the item has a value for it. A format
+point is rounded down to two decimals, so a partial match never counts as a
+whole point. A missing value and a boolean field score 0.
+
+`Computer 3/4` in the `template` column is a near miss with 3 of 4 points.
+An item matches when it has every point, so a value off its format makes it
+a near miss too. A near miss has at least 2 points. The tooltip lists the
+coordinates without a value and the values off their format.
+
+When an item matches several templates the one with the most required
+coordinates wins. Next come the most coordinates with a datatype and then the
+most optional ones the item fills. The template listed first wins the last
+tie. Without a match the column shows the near miss with the highest score,
+and on a tie one of the item's type comes first.
+
+Two templates of one type with the same coordinates would score every item
+alike. The coordinate's datatype and whether it is optional count, while the
+order and the field types do not. The first one would take every match. The
+list warns about the later one, and so does the editor before you save it.
+
+#### Field name patterns
+
+A field name pattern such as `user_*` stands for the custom fields whose
+names fit it. `*` stands for any run of characters and the rest is literal.
+The pattern matches the whole name and ignores case and the spaces around
+it. It needs a `*` and at least one other character.
+
+The pattern looks at the item's custom fields that have a value. A field that
+a field coordinate of the template names belongs to that coordinate. A field
+that two patterns fit counts for the first one. A required pattern needs at
+least one field and an optional one needs none. It counts as one coordinate
+however many fields fit. Its format point is the lowest score of its fields.
+
+A pattern says that fields named like it exist and fit its datatype. It does
+not say that every custom field of the item follows it.
+
+#### Convert to template
+
+Convert to template… in the cell menu maps the item's values onto the
+template's coordinates. Values you do not map stay where they are. A mapped
+custom field is removed after its value moves and a mapped built-in field is
+cleared, though `name` stays. The dialog refuses a secret going into a
+coordinate that is not secret and one value going into two coordinates.
+
+Every field of the template that the item lacks is created empty with the
+template's field type, also an optional one. A pattern creates no field
+since it has no name. A required secret field left empty goes on your To fill
+in list. For another item type the conversion creates a new item and moves
+the old one to the trash.
 
 ### Datatypes
 
@@ -316,17 +476,48 @@ The datatype editor opens from New datatype and from Edit.
 - Regular expression holds the pattern. The help icon after "Supports" lists
   the syntax it takes.
 - Whole value means the pattern must match the whole value instead of any
-  part of it. Ignore case ignores letter case.
+  part of it. Ignore case ignores letter case. A `^` typed first and a `$`
+  typed last tick Whole value and leave the pattern. While Whole value is
+  ticked a single `^` or `$` at its end leaves the pattern too. With the box
+  unticked a single one stays and anchors that end only.
 - Under the pattern the editor shows its number of states and its largest
   repeat and its shortest match. A broken pattern shows the error at its
   column instead.
-- Examples and Counter-examples take one value per line. The examples must
-  match and the counter-examples must not. A tick or a cross marks each line
-  and turns red when the line is wrong. Hover it to see how far the line is
-  from a match. Make the values up because an agent can read them.
+- Examples and Counter-examples take at most 50 values each, one per line.
+  The examples must match fully and the counter-examples must not. A tick or
+  a cross marks each line and turns red when the line is wrong. Hover it to
+  see how far the line is from a match. Make the values up because an agent
+  can read them.
 - Try takes values to check and never saves them.
 - Save is on once the name is free and the pattern and the examples are
-  right.
+  right. Names are compared ignoring case and the spaces around them.
+
+#### How a value is scored
+
+A datatype checks the shape of a value and never its meaning, so the UI says
+"matches format" and never "valid". The score is 1 for a full match and
+otherwise depends on the distance. That is the least number of characters to
+insert, delete or replace to turn the value into a full match. The score is
+`1 - distance / length`, where the length is the value's length or else the
+pattern's shortest match when that is longer. It is rounded down to two
+decimals. `12a4` against `\d{4}` needs one replacement and scores 0.75.
+
+Without Whole value the characters before and after the matching part are
+free, so `\d{4}` matches `id 1234` fully. The length is then that part's. A
+value longer than the limit on the [Statistics](#statistics) page scores 0.
+For `login.uris` the lowest score of its URIs counts.
+
+A datatype fits `name`, `notes` and the text fields of the template's type,
+`login.uris` and custom fields of type Text or Hidden. A boolean field and a
+number take none. The hint under an editor shows the first position that
+differs and what the pattern expects there, never a character of a secret
+value. The hint is a warning only. A value off its format saves like any
+other, apart from in [New item](#new-item).
+
+A datatype that fails its checks when bwtidy loads it is broken. It scores
+nothing and counts as no datatype until you fix or delete it. A coordinate
+that names a deleted datatype counts as having none. bwtidy writes nothing
+about datatypes into your items, so deleting one leaves every item as it was.
 
 ## Queue
 
@@ -382,8 +573,16 @@ An entry starts with its summary. Under it come its number and its source
 changed cell with its Item and Column and its Before and After. Secret values
 are masked.
 
+The summary names the kind of change, the items and the columns but never a
+value. The table of a pending entry compares with the vault as it is now and
+says so when the entry no longer fits. A decided entry keeps the table it was
+decided on. A move to the trash shows as the column trash going from false to
+true. A new item has a row for each value it gets, and a generated password
+shows as `(generated)`.
+
 The Auto-commit box above the tabs sets when your edits are written. After
-seconds and Or at changes set the two limits and Save keeps them.
+seconds and Or at changes set the two limits and Save keeps them. After
+seconds takes 1 to 3600 and Or at changes takes 1 to 1000.
 
 A yellow box above the tabs shows when a pending or failed entry holds a
 secret value queued before your master password changed. Its button Earlier
@@ -409,7 +608,13 @@ On Failed:
 - Retry is missing on an entry whose commit was cut off, as its write may be
   done already. It is also missing on a merge that needs a choice
   per item and on an entry whose secret value is gone after a restart.
+- Retry of an entry whose item or folder is gone says so and leaves the entry
+  as it is.
 - Dismiss deletes the entry and its marks in the grid.
+
+A failed entry that you do not dismiss is deleted after 30 hours
+(`BWTIDY_FAILED_KEEP_HOURS` in
+[Configuration](configuration.md#set-in-env)).
 
 ## Change log
 
@@ -422,18 +627,23 @@ its backup. That backup is the vault as it was right before the write.
 - The filters narrow the rows by time with From and To and by Source and
   Operation. Field, Items and Result narrow them too. Clear filters empties
   them all. Items takes a part of an item's name and asks for more of it when
-  over 100 items fit. The page shows the newest 200 rows that match.
+  over 100 items fit. The page shows the newest 200 rows that match. With a
+  filter set it lists only the backups that a shown change names.
 - Diff report lists every operation on every field of the shown rows for Copy
   as text. It never holds a value.
 - The table shows Time and Source first. Operation follows (hover it for what
-  it did) and then Items, Result and Backup.
+  it did) and then Items, Result and Backup. Source is UI or MCP, or Mixed
+  for a write that held both. Operation shows a label and the kind beside it.
+  The kind is the word the MCP tools use too.
 - The name on a backup's own row downloads the encrypted file. Decrypt it with
   `age -d` and the master password (see [step 1 of the
   restore](../restore.md#1-decrypt-the-backup)).
-- Restore on a row puts its items back as that backup holds them. A dialog
-  first says what happens to each item. On a folder's row Restore gives the
-  folder its old name back or creates a deleted folder again. On an attachment
-  rename's row it gives the attachment its old name. The restore is a write
+- Restore on a row puts its items back as that backup holds them. It shows on
+  a change that was written and whose backup still exists, though never on a
+  change of the bwtidy note. A dialog first says what happens to each item.
+  On a folder's row Restore gives the folder its old name back or creates a
+  deleted folder again. On an attachment rename's row it gives the attachment
+  its old name. The restore is a write
   like any other with a backup first and a row of its own. That row says From
   backup NAME and links to the change it undid while that change is on the
   page.
@@ -451,11 +661,62 @@ its backup. That backup is the vault as it was right before the write.
   name with "(deleted)" after it.
 - Changes next to each other that share one backup show it in full on the
   topmost row and fainter on the rows under it. Restore works on each.
-- A small restore icon marks a change that a later restore undid. Its tooltip
-  says when and which fields of which items.
+- A small restore icon marks a change that a later restore undid. That is the
+  first later restore that put back one of its items from the change's own
+  backup or an older one. Its tooltip says when and which fields of which
+  items.
 - Delete on a backup row deletes that backup for good after a question. The
   newest backup cannot be deleted. Neither can one that a running write or a
   queue entry still needs, and the dialog says why.
+
+### Restore
+
+The Restore dialog of a change lists its items with what happens to each. That
+depends on where the item is in the backup and where it is now:
+
+| In the backup | Now | What Restore does |
+| --- | --- | --- |
+| active | active in the same organization or personal in both | put back as before |
+| active | in the trash | take out of the trash and put back as before |
+| active | gone | create anew (passkeys and password history are lost) |
+| active in an organization | active and personal | move back into the organization and put back as before |
+| active | active in another organization than in the backup | create anew in its old place and trash the current one (passkeys and password history are lost) |
+| in the trash | active | move to the trash |
+| in the trash | not active | leave as it is |
+| not there, as the change created it | active | move to the trash |
+| not there | not active | leave as it is |
+
+An item that is put back keeps the attachments it has now. An item created
+anew gets the attachments that the backup holds for it.
+
+An archived item counts as active and stays archived, so its text ends in
+"(it stays archived)". Without premium Bitwarden would take it out of the
+archive. So Restore refuses to put back an archived item until you take it
+out of the archive yourself. Moving it to the trash or leaving it is never
+refused.
+
+An item whose folder is gone goes into the first folder of the same name. A
+new folder of that name is created when there is none. A collection that is
+gone becomes the collection of the same name in the organization or is left
+out. An item that would end up in no collection keeps the ones it has now.
+One that has none fails.
+
+On a folder's row Restore leaves a folder that has its old name already. It
+also leaves a deleted folder when another folder has its name now. It is
+refused when the backup holds no such folder. It is also refused when the
+folder still exists and another folder has the old name now.
+
+Restore is refused before anything is written in these cases:
+
+- the bwtidy note is among the items (save its templates on the Types page
+  instead)
+- the backup is gone or does not open with your master password
+- the backup is damaged or lacks the listing of archived items, as one made
+  before bwtidy kept them does (see
+  [Migrate a backup made before archived items were kept](../restore.md#migrate-a-backup-made-before-archived-items-were-kept))
+- an item that was not active when you opened the dialog is active now
+- an archived item is in another organization than in the backup
+- the backup lacks an attachment of an item to create anew
 
 ## Settings
 
@@ -464,29 +725,48 @@ generator and Delete data. Display holds the first three settings below.
 
 ![The Display section of the Settings page with Date and time format, Layout and Hide bwtidy's own note](../images/reference-settings-display.png)
 
-- Date and time format sets how every date and time shows. The choice is
-  kept for the account. Each choice shows the current time in its format:
+- Date and time format sets how every date and time shows, in the browser's
+  time zone. The date fields of the filters follow it too. The choice is kept
+  for the account and follows it to every browser. Until it has loaded the UI
+  shows System. Each choice shows the current time in its format:
     - System (the browser's own format)
     - ISO 8601
     - Europe
     - Europe (dots)
     - USA
-- Layout is Normal or Compact, which fits more in a small window. It is kept
-  in this browser only.
+- Layout is Normal or Compact, which fits more in a small window. Compact
+  tightens the spacing and the app bar but keeps the grid's row height. The
+  layout is kept in this browser for every account.
 - Hide bwtidy's own note leaves the note that keeps your templates and
   settings out of the Vault grid (see
-  [The bwtidy note](../explanation/tool-note.md)).
+  [The bwtidy note](../explanation/tool-note.md)). The number of items and
+  Select all then leave it out too. It is off by default and kept for the
+  account.
 - Password generator picks Password or Passphrase with the options of
   Bitwarden's own generator. Example shows what it makes and Another example
   makes a new one. Save keeps the choice as the default. An item can have its
-  own from the cell menu.
-- Delete my data deletes every backup, the Change log and the decided queue
-  entries. The settings, the MCP token and the templates stay.
+  own from the cell menu. Without a default of yours it is a password of 24
+  characters with all four kinds. These are the limits:
+    - a password of 5 to 128 characters with at least one of A-Z, a-z, 0-9
+      and special
+    - a minimum of 0 to 9 for numbers and for special characters, where the
+      kinds you pick with their minimums must fit the length
+    - a passphrase of 3 to 20 words with a separator of one character or none
+- Delete my data deletes every backup (the newest one too), the Change log
+  and the decided queue entries. The settings, the MCP token and the
+  templates stay.
 - Delete my account deletes the same and also the settings and the MCP token.
   It then logs the CLI out and removes the account from bwtidy.
 
-Both Delete buttons ask you to type your email first. While edits are pending
-they ask whether to write them first or drop them.
+Both Delete buttons act on the open account alone and ask you to type your
+email first. While entries are pending they ask whether to write them first
+or drop them. Write first writes your unsaved edits like Commit now and
+deletes nothing when that write fails. Drop deletes the pending entries too.
+
+An agent's proposal is never written without your approval. With Write first
+Delete my data keeps the pending proposals, and also the backups that a
+pending restore proposal needs. Delete my account always drops them. While a
+write runs both buttons refuse and ask you to try again.
 
 ## Statistics
 
@@ -496,6 +776,11 @@ checks. bwtidy keeps these numbers in memory for this session only.
 
 ![The Limits table of the Statistics page](../images/reference-statistics-limits.png)
 
+Each account has its own numbers. They start empty at each login and a
+logout clears them. Every reload of the vault scores all values again and
+replaces the rows. The page never holds a value or a character of one, only
+lengths and counts. An agent cannot reach it through MCP.
+
 - Limits lists the limits of the checks:
     - the longest pattern
     - the largest repeat count
@@ -504,13 +789,15 @@ checks. bwtidy keeps these numbers in memory for this session only.
     - the longest value bwtidy checks
 - Datatypes gives the size of each datatype in States, Largest repeat and
   Shortest match. It counts the values the datatype scored and those that
-  were too long. The time of the slowest value and of the last reload in ms
-  come last.
-- Scored values lists the slowest values scored with a row per item and
-  column. It shows the value's length
-  (never the value) and its distance from the format. The largest repeat it
-  used comes next and then the steps and the time. The slowest come first and
-  a click on a header sorts by that column.
+  were too long, with each URI as one value. The time of the slowest value
+  and of the last reload in ms come last. A datatype's counts start over when
+  its pattern changes. A broken datatype is not listed.
+- Scored values lists the slowest 500 values scored with a row per item and
+  column. It shows the value's length (never the value) and its distance from
+  the format. The largest repeat it used comes next and then the steps and
+  the time. The slowest come first and a click on a header sorts by that
+  column. A `login.uris` cell has one row with its longest URI and the
+  summed steps and time. The values you try in an editor are not counted.
 
 ## About
 
@@ -548,8 +835,15 @@ form under it works as usual. After the first login of any account the note
 never shows again. It comes back only when every account is deleted, as on a
 fresh start.
 
+The account form fills in the server and email that you last typed in this
+browser, or else those of the account in use. Continue and Log in stay
+disabled while the server or the email is empty.
+
 The eye at the end of the master password field shows what you type until
-the form is sent. Under the unlock and the vault login the page names the
+the form is sent. Your password manager may fill in these three forms. Every
+other input of bwtidy edits vault data, so it asks password managers to stay
+out. Bitwarden, 1Password, LastPass and Dashlane honor that, and so does the
+browser's own manager. Under the unlock and the vault login the page names the
 account with Switch account to pick another one. The vault login shows
 the account's server and email read-only.
 
@@ -559,6 +853,7 @@ the account's server and email read-only.
 
 - bwtidy (the title) goes to the Vault.
 - The links to the four pages come next and the open page is underlined.
+  Its link does nothing when clicked.
   Queue's number counts the pending entries. Its tooltip says how many are
   your unsaved edits and how many are an agent's proposals.
 - Commit now writes your unsaved edits at once. It is there while you have
@@ -587,7 +882,9 @@ and [MCP tools](mcp-tools.md) lists what it can call.
 
 The color mode button opens a menu with the choices System, Light and Dark.
 Its icon is a monitor, a sun or a moon to match the choice. System follows the
-browser's color scheme. The choice is kept in this browser.
+browser's color scheme, also when it changes while the page is open. The
+choice is kept in this browser for every account. The login pages and the
+grid follow it too.
 
 ### Log out
 

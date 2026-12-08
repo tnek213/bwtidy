@@ -10,9 +10,9 @@ Python project in the top-level folder `demo/` (package `bwtidy_demo`). The
 normal image contains no demo code: the Dockerfile copies everything under
 `backend/src` into it, so the demo code lives outside `backend/`. bwtidy
 itself knows nothing of the demo. The demo wraps the gateway through the two
-parameters of `create_gateway_app` (docs/spec.md, Gateway, Extra routes and
-the exit hook): `routers` for its own pages and `on_worker_exit` to delete a
-visitor's account when its worker exits.
+parameters of `create_gateway_app` (docs/architecture/gateway.md): `routers`
+for its own pages and `on_worker_exit` to delete a visitor's account when its
+worker exits.
 
 ## Components and networks
 
@@ -1013,10 +1013,11 @@ print(urllib.request.urlopen(request).read().decode())"
 
 ## Usage stats
 
-The demo runs with bwtidy's opt-in usage stats on (docs/spec.md, Usage
-stats): `compose.demo.yaml` sets `BWTIDY_STATS=1` and keeps the file in a
-volume of its own, `BWTIDY_STATS_DB=/stats/stats.db` on the `stats` volume,
-since the root file system is read-only and the accounts are a tmpfs. The
+The demo runs with bwtidy's opt-in usage stats on
+(docs/reference/configuration.md, Usage stats): `compose.demo.yaml` sets
+`BWTIDY_STATS=1` and keeps the file in a volume of its own,
+`BWTIDY_STATS_DB=/stats/stats.db` on the `stats` volume, since the root file
+system is read-only and the accounts are a tmpfs. The
 stats are public by design: anyone can see whether the demo is used, which
 operations work and when it was full.
 

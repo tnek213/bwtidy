@@ -1,5 +1,5 @@
 """The plan of a restoreItems: what the write path does per item of a change log row, read from
-the decrypted backup and the vault as the cache holds it (docs/spec.md, Backups).
+the decrypted backup and the vault as the cache holds it (docs/reference/ui.md, Restore).
 
 plan_restore says per item: put the backup's item back over the current one (an archived one
 stays archived), take it out of the trash first, create it anew when the trash was emptied,
@@ -47,7 +47,7 @@ TOOL_NOTE_RESTORE = (
 )
 
 ## without premium bw's PUT takes an archived item out of the archive, and bw refuses to archive
-## it again, so the restore could not keep it archived (docs/spec.md, Restoring a change log row)
+## it again, so the restore could not keep it archived (docs/reference/ui.md, Restore)
 NO_PREMIUM_ARCHIVED = (
     "item {item_id} is archived and this account has no premium: Bitwarden would take it out "
     "of the archive and cannot archive it again, take it out of the archive first"
@@ -124,7 +124,7 @@ def plan_restore(
     """What the restore does per item id, against the backup and the vault as the cache holds it.
 
     An archived item counts as active and stays archived, one in the trash as in the trash
-    (docs/spec.md, Restoring a change log row). Raises ValueError for everything refused before
+    (docs/reference/ui.md, Restore). Raises ValueError for everything refused before
     anything is written: no item ids, an item active now that was not when the restore was
     planned (its revisionDate was never checked), an archived item whose organization changed
     since the backup, an archived item to put back that no listing has (an account without
@@ -179,8 +179,8 @@ def restored_by(
     """The change log entries, each with restoredBy: the first later restore that undid it.
 
     A restore puts whole items back as its backup holds them, so it undoes a change X of those
-    items when its backup is X's own backup or an older one (docs/spec.md, Restoring a change
-    log row). X is a written row that is not itself a restore, restores are db.restores().
+    items when its backup is X's own backup or an older one (docs/reference/ui.md, Change log).
+    X is a written row that is not itself a restore, restores are db.restores().
     restoredBy is {id, at, itemIds} with the items of X that the restore put back, else None.
     """
     for entry in entries:

@@ -1,4 +1,4 @@
-"""What the gateway reads of a request for the usage stats (docs/spec.md, Usage stats).
+"""What the gateway reads of a request for the usage stats.
 
 Only names that come from the code are ever kept: a UI path becomes the template of the worker
 route it matches, an MCP body gives its JSON-RPC methods and the names of the tools it calls,

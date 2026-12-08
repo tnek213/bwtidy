@@ -1,6 +1,6 @@
 """What the Queue page shows of an entry: its summary line and its diff, never a secret value.
 
-_shown masks every secret value in a diff (docs/spec.md, Secret values). The summaries of MCP
+_shown masks every secret value in a diff (docs/architecture/secrets.md). The summaries of MCP
 proposals are written by the tools themselves (mcp/propose_tools.py), only the UI entries, the
 restore plans and the section saves are summarized here.
 """

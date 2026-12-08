@@ -737,7 +737,7 @@ def test_a_note_named_by_the_cli_state_is_kept_without_an_export(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """The cache gets it through bw's CLI state, and the login keeps it so that the
-    fingerprint counts it (docs/spec.md, The tool note)."""
+    fingerprint counts it."""
     bw = without_premium({"id": "tool", "type": 2, "name": "bwtidy", "organizationId": None})
     write_cli_state(tmp_path, monkeypatch, bw.archived)
     export, calls = exporting()

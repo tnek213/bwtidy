@@ -138,7 +138,8 @@ To update, run `git pull` and then the same commands again.
 
 A reverse proxy (Caddy, nginx or Traefik) on the same host lets other
 machines reach bwtidy. It terminates TLS and forwards plain HTTP to
-`127.0.0.1:8765`.
+`127.0.0.1:8765`. Keep it reachable only from your own network or over a
+VPN, as anyone who reaches the page can start a login.
 
 ```mermaid alt="A browser and an MCP client connect over HTTPS to the reverse proxy at bwtidy.example. The proxy terminates TLS and forwards plain HTTP to the host's 127.0.0.1:8765. Docker passes that port on to the bwtidy container on the same host."
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "rankSpacing": 32, "nodeSpacing": 24}}}%%
@@ -183,7 +184,7 @@ both settings.
   writes `worker.log` in its account directory (see
   [Files and volumes](../reference/configuration.md#files-and-volumes)).
   When a worker exits before it answers, the gateway's log also holds the
-  last line the worker wrote.
+  last line the worker wrote. Neither log holds a value of your vault.
 
 The About page (More actions, About bwtidy) shows the version and the commit
 the running image was built from.

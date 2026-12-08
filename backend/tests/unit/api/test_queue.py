@@ -1,4 +1,4 @@
-"""GET /api/queue: the entries of the review queue and their diffs (docs/spec.md, Review queue)."""
+"""GET /api/queue: the entries of the review queue and their diffs (docs/reference/ui.md, Queue)."""
 
 from collections.abc import Iterator
 from pathlib import Path

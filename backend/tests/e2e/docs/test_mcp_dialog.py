@@ -1,4 +1,4 @@
-"""The dialog that shows a new MCP token (docs/spec.md, MCP token dialog) for docs/how-to/mcp.md.
+"""The dialog that shows a new MCP token for docs/how-to/mcp.md.
 
 The token shown is a dev token of the docs run. The dialog gives its text field data-shot-hide,
 so the shot hides it. The token is removed at the end, so the app is as seeded afterwards.

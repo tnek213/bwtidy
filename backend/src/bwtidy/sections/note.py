@@ -1,4 +1,4 @@
-"""The note section (docs/spec.md, The tool note): the name the tool note is expected to have,
+"""The note section (docs/explanation/tool-note.md): the name the tool note is expected to have,
 and its one change.
 
 Without the section, or with one that does not parse, the expected name is bwtidy, so a note

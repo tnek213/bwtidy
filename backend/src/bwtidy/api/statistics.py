@@ -1,4 +1,4 @@
-"""The numbers behind the Statistics page (docs/spec.md, Statistics)."""
+"""The numbers behind the Statistics page (docs/reference/ui.md, Statistics)."""
 
 from typing import Any
 

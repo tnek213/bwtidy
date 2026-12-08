@@ -1,5 +1,5 @@
-"""The Change log's filter bar narrows the rows by operation and by field (docs/spec.md, Grid,
-the Change log page).
+"""The Change log's filter bar narrows the rows by operation and by field (docs/reference/ui.md,
+Change log).
 
 Changes the username of Electricity company and moves Expense portal to the Home folder,
 file_put_back puts both back.

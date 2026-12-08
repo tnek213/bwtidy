@@ -1,4 +1,4 @@
-"""The usage stats summed up (docs/spec.md, Usage stats): what a page or `bwtidy stats` shows.
+"""The usage stats summed up: what a page or `bwtidy stats` shows.
 
 summary() never answers an account id, a frame or a fingerprint. The days whose events were
 rolled up count from daily, which has no accounts. errors() adds the frames, for the operator

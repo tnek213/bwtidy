@@ -1,6 +1,5 @@
 """The writes of one item or a few: a leaf, a move to a folder, the collections, a move into
-an organization, the trash, a field rename, a column or item merge, the URIs (docs/spec.md,
-Writes).
+an organization, the trash, a field rename, a column or item merge, the URIs.
 
 Each function applies one kind of operation: GET the full item through the path, which checks
 it against the batch's check and the chain of own writes, change only the touched leaves, PUT

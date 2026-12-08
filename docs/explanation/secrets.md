@@ -60,6 +60,16 @@ a plain value that equals one of the item's secret values. It also refuses a
 secret value that equals one of the item's plain values. The refusal names
 the two columns but never the value.
 
+Plain values are the name, the notes and the folder's name as well as the
+URIs and every other value that is not secret. The type and the organization
+do not count. Nor do the collections, the read-only columns and an empty
+value. A new folder name is checked against every item in the folder
+including those in the trash.
+
+The check covers the edits that wait in the queue for the item. It runs again
+when bwtidy writes the item, so a generated value is checked too. Values that
+are already equal in your vault stay. Only a write of one of them is refused.
+
 ## Where they never go
 
 Secret values never reach a log or an error message. They never reach an MCP
@@ -71,6 +81,10 @@ item's secret value. The key that encrypts them is itself encrypted with
 your master password. bwtidy decrypts the value only in memory. It does so to
 write the value and to compare it with a new plain value of the item. A failed
 edit loses its value at the next restart.
+
+A generated value goes from Bitwarden's generator straight into the item.
+Nobody sees it until you reveal it in the grid, and the Queue shows it as
+`(generated)`. The example that the generator settings show is never stored.
 
 Your master password is a secret too.
 [Logging in](login.md#what-the-master-password-is-used-for) says where it
@@ -97,8 +111,15 @@ A backup holds these parts:
 
 `RESTORE.md` is a copy of
 [Restore a vault from a backup](../restore.md), which also shows
-[every file of a backup](../restore.md#what-a-backup-holds). Its steps need
-nothing of bwtidy.
+[every file of a backup](../restore.md#what-a-backup-holds). Near its top
+it names the version of bwtidy that wrote the backup. Its steps need nothing
+of bwtidy.
+
+A backup is written only when it is complete. Every attachment listed on an
+item must be in it with the size the server lists. bwtidy also refuses a
+backup of a vault with no items or with an item of an organization it
+cannot list. A refused backup leaves no file, and the write it was for waits
+in the queue.
 
 The exports go from the CLI into memory and bwtidy builds the zip there. No
 plain copy of your vault touches the disk.
@@ -111,7 +132,9 @@ why. Renew premium or move or remove those attachments. What a backup holds
 does not change.
 
 bwtidy keeps the newest 40 backups that are at most 90 days old. It always
-keeps the newest 5 whatever their age.
+keeps the newest 5 whatever their age. A backup that a running write or a
+queue entry still needs stays until it is not needed, and it counts among
+the 40 meanwhile.
 [Configuration](../reference/configuration.md#set-in-env) shows how to change
 these numbers.
 

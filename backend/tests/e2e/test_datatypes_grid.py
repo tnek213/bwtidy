@@ -1,4 +1,4 @@
-"""Format matches in the grid (docs/spec.md, Grid and Datatypes).
+"""Format matches in the grid (docs/reference/ui.md, Cells and Datatypes).
 
 A template with a PIN datatype on a text field: an item with a conforming value matches it, a value
 off its format shows a live warning, still saves and makes the item a near miss with a bullet.

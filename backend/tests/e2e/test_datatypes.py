@@ -1,5 +1,5 @@
 """Datatypes in the Types page: the editor's live marks, the select in the template editor
-(docs/spec.md, Datatypes).
+(docs/reference/ui.md, Datatypes).
 
 The test ends by deleting its template and its datatype through the UI. The fixture puts both
 lists back whatever happened, and the values here are made up, none is a secret.

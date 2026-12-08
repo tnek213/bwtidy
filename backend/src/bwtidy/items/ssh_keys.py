@@ -3,7 +3,7 @@
 bw 2026.10.0 refuses an SSH key item (type 5) without all three of sshKey.privateKey,
 sshKey.publicKey and sshKey.keyFingerprint, and fills in none of them itself. MCP never
 gives a private key, so a key that comes in through a conversion or the grid's secret dialog
-gets the other two here, at write time (docs/spec.md, Writes).
+gets the other two here, at write time (docs/reference/ui.md, New item).
 
 Nothing here puts a character of a key into an error message or a log line.
 """

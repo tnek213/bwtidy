@@ -1,4 +1,4 @@
-"""The backups of each account under a root of their own (docs/spec.md, Gateway, Backups root).
+"""The backups of each account under a root of their own.
 
 With BWTIDY_BACKUPS_ROOT set, an account's backups live in ROOT/HOST/EMAIL, so the root can
 be any mount. The gateway makes that directory as root, owned by the account's uid, before the
@@ -120,7 +120,7 @@ class BackupsRoot:
         Never through a symlink. A directory with backups stays: they can be from before the
         account directory was deleted by hand, and the root is meant to outlive it. force
         deletes it even with backups in it, for an account its worker asked to delete
-        (docs/spec.md, Deleting data).
+        (docs/architecture/gateway.md).
         """
         host = self.root / host_dir
         path = host / email

@@ -1,5 +1,5 @@
 """The Settings page's Display section and the Log out dialog, for docs/reference/ui.md
-(docs/spec.md, Settings, Log out).
+(Settings, Log out).
 
 Every dialog is closed with Cancel, so the app is as seeded afterwards. The Settings page shows
 the time now, so its shot fixes it.

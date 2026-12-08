@@ -76,7 +76,7 @@ class Gateway:
             backups_root=settings.backups_root,
         )
         self.workers = Workers(settings, on_exit=self.worker_exited)
-        ## the usage stats, None unless BWTIDY_STATS=1 (docs/spec.md, Usage stats)
+        ## the usage stats, None unless BWTIDY_STATS=1
         self.recorder = (
             Recorder(
                 settings.stats_path, settings.version, capacity=self.capacity, extra=stats_extra
@@ -134,7 +134,7 @@ class Gateway:
 
     def forget_key(self, key: AccountKey) -> None:
         """Forget every routing cookie that points at the account, the way DELETE
-        /gateway/account forgets one (docs/spec.md, Deleting data)."""
+        /gateway/account forgets one (docs/architecture/gateway.md)."""
         for token in [token for token, routed in self._routes.items() if routed == key]:
             self._routes.pop(token, None)
 
@@ -202,7 +202,7 @@ class Gateway:
 
     def first_run(self) -> bool:
         """No account ever got past its first login, so the login pages show the notice for a
-        first start (docs/spec.md, The account form). Derived from the account directories,
+        first start (docs/reference/ui.md, Login pages). Derived from the account directories,
         nothing stores it.
         """
         return not self.accounts.any_logged_in()
@@ -272,7 +272,7 @@ class Gateway:
 
     def delete_on_request(self, key: AccountKey, path: Path) -> bool:
         """Delete the account the worker asked to delete, its backups directory with it even
-        with backups in it. True when it did (docs/spec.md, Deleting data). The caller holds the
+        with backups in it. True when it did (docs/architecture/gateway.md). The caller holds the
         account's lock.
 
         Only the worker's own marker, trusted the way the MCP token file is, makes the gateway
@@ -298,7 +298,7 @@ class Gateway:
             await self.run_exit_hook(worker)
 
     async def run_exit_hook(self, worker: Worker) -> None:
-        """The on_worker_exit hook, its failure logged and never raised (docs/spec.md, Gateway)."""
+        """The on_worker_exit hook, its failure logged and never raised."""
         if self._on_worker_exit is None:
             return
         try:
@@ -366,10 +366,10 @@ def create_gateway_app(
 ) -> FastAPI:
     """The gateway app. routers are included after the gateway's own routes and before the
     documentation site and the static files, so their paths win over those. on_worker_exit is
-    awaited with every worker that exited, after the gateway's own cleanup (docs/spec.md, Gateway).
+    awaited with every worker that exited, after the gateway's own cleanup.
     With the usage stats on, stats_account gives the label an account's events get instead of its
     opaque id, and stats_extra the JSON a capacity sample keeps in extra: both are for a wrapper
-    around the gateway (docs/spec.md, Usage stats).
+    around the gateway.
     """
     settings = settings or GatewaySettings.from_env()
     if settings.switch_uid and os.geteuid() != 0:

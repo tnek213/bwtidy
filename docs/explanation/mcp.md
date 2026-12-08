@@ -36,20 +36,29 @@ as these:
 - the folder, the organization and the collections
 - a login's username and its URIs with their match setting
 - the custom fields that are not hidden
-- the file name and size of each attachment
+- the file name of each attachment and the encrypted size Bitwarden lists
 
 It also sees which secret fields an item has set but never their values.
 [Which values are secret](secrets.md#which-values-are-secret) names those
-fields. Beyond the items it sees all of this:
+fields. Its search never matches a secret value. Beyond the items it sees
+all of this:
 
 - the folders and the collections
-- the templates and the datatypes they use on plain values
-- how well each item fits its template
+- the templates and the datatypes they use on plain values (a field that a
+  template gives the hidden type does not count as plain here)
+- how well each item fits its template, where a secret field counts only as
+  set or not set
 - the custom fields whose names are near duplicates
 - its own proposals and what became of them
 
+For a secret column the fit tells only whether the item has a value there.
+The agent gets no format score for it and no datatype that only secret
+columns use. So a pattern never tells it anything about a secret. The fit it
+sees can therefore be a full match where the grid shows a near miss.
+
 It never sees the [bwtidy note](tool-note.md) or what an attachment holds.
-The backups and the Change log are out of its reach too.
+The backups, the Change log and the [Statistics](../reference/ui.md#statistics)
+page are out of its reach too. No tool proposes a datatype.
 
 ## What it can propose
 
@@ -69,7 +78,11 @@ The agent can propose all of these changes:
 
 A new item's secret fields stay blank for you to fill in. A password or a
 hidden field can instead get a generated value that nobody sees until you
-reveal it in the grid.
+reveal it in the grid. An SSH key item needs its private key, so the agent
+cannot create one. It can propose to convert a note that holds the key.
+
+It cannot propose a datatype, a corrected value or a restore. Nor can it
+propose a new generated value for an item that exists.
 
 bwtidy checks each proposal against the vault as it arrives. The agent gets an
 error for one that does not fit.

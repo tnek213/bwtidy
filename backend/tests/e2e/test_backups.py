@@ -1,5 +1,5 @@
 """Backups are rows of the Change log: a click downloads one, Delete removes one
-(docs/spec.md, Backups and Grid, the Change log page).
+(docs/explanation/secrets.md, Backups, and docs/reference/ui.md, Change log).
 
 Uses Hardware store and Train tickets, which no other test touches, and puts their usernames
 back afterwards (usernames_put_back). A restore cannot do that here: the test deletes the

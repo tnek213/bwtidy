@@ -193,8 +193,8 @@ first.
 `seed` adds to the personal vault after the import: the files of
 `dev/attachments/` by the name of their item, and the items it moves to the
 trash. The demo's controller seeds each demo vault from the same files
-(dev/demo.md). All data is made up. The shape follows "The vault
-it is made for" in `docs/spec.md`.
+(dev/demo.md). All data is made up. The shape follows the vault bwtidy is
+made for, which `docs/explanation/overview.md` describes.
 
 Personal vault, 73 items imported:
 
@@ -265,7 +265,7 @@ items up by name.
 ## The gateway in the dev stack
 
 `scripts/dev-app`, `scripts/manual` and `scripts/e2e` run the gateway
-(docs/spec.md, Gateway), never the single-user backend. They first run
+(docs/architecture/gateway.md), never the single-user backend. They first run
 `uv sync --locked` in the container as uid 1000 (the venv `/home/app/venv` is that
 user's), then start `/home/app/venv/bin/bwtidy-gateway` as root
 (`scripts/dev-vault exec --root`) with `BWTIDY_ALLOWED_SERVERS=https://vaultwarden`

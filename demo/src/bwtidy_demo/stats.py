@@ -1,6 +1,6 @@
 """The demo's usage stats (dev/demo.md, Usage stats): what it adds to bwtidy's, and the panel.
 
-bwtidy's gateway records them (docs/spec.md, Usage stats). The demo labels each account's events
+bwtidy's gateway records them. The demo labels each account's events
 with its four-word vault id, and adds to every capacity sample what only the demo knows: the
 vaults started and the visitors turned away since the last sample, how long the starts took,
 and the controller's ready and building vaults and DEMO_MAX.

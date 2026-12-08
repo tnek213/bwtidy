@@ -1,4 +1,5 @@
-"""Normalizing (docs/spec.md): rename fields, merge columns and items, near-duplicate hints.
+"""Normalizing (docs/reference/ui.md, Header menu): rename fields, merge columns and items,
+near-duplicate hints.
 
 The functions here change a raw item dict in place, the same way set_leaf does, so the write
 path can run them on a copy of the cached item to validate and on the full GET to write.

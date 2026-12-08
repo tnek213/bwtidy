@@ -409,7 +409,7 @@ test('Switch account under the unlock shows the account form', async () => {
   expect(fetchMock).not.toHaveBeenCalledWith('/api/session', expect.objectContaining({ method: 'DELETE' }))
 })
 
-// The gateway's answer for the account when no worker runs (docs/spec.md, Gateway).
+// The gateway's answer for the account when no worker runs.
 function stopped(loggedIn: boolean) {
   return { account: { server: SERVER, email: EMAIL }, running: false, exists: true, pending: false, loggedIn }
 }

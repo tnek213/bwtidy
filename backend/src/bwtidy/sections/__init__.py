@@ -1,4 +1,4 @@
-"""The sections of the tool note's notes JSON (docs/spec.md, The tool note), one module each.
+"""The sections of the tool note's notes JSON (docs/explanation/tool-note.md), one module each.
 
 A save of a section holds changes (a set, a remove, a rename or a move of one entry), applied to
 the section as the note holds it at write time, so two saves never undo each other. Each

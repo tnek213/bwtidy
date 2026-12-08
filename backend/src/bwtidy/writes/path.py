@@ -1,6 +1,6 @@
-"""The one write path (docs/spec.md, Writes): sync, reload, check, back up, then write.
+"""The one write path (docs/architecture/write-flow.md): sync, reload, check, back up, then write.
 
-A batch of operations is one operation in the spec's sense: one sync, one check of every
+A batch of operations gets one sync, one check of every
 touched item (check.validate: its revisionDate and the values the grid showed of its folder,
 favorite flag and collections, see operations.shown), one backup, one more sync (the check
 again when it brought in another vault), then the writes one by one, each item checked once
@@ -155,7 +155,7 @@ def _with_derived(op: Operation, logged: list[str], derived: list[str]) -> list[
     return list(dict.fromkeys([*logged, *derived]))
 
 
-## the phases of an apply (docs/spec.md, the auto-commit status)
+## the phases of an apply, which the app bar's spinner shows (docs/explanation/edits.md)
 SYNCING = "syncing"
 BACKING_UP = "backingUp"
 WRITING = "writing"
@@ -671,7 +671,7 @@ class WritePath:
 
         bw serve's copy of an item is only as fresh as its last sync, and a change another
         client made after that is lost under the PUT when the server does not refuse it as out
-        of date (a folder, favorite or collections change, docs/spec.md Writes). Not before
+        of date (a folder, favorite or collections change, docs/explanation/edits.md). Not before
         every operation: right after bwtidy's own write a sync is always a full one, which
         makes a commit of 20 single edits about 6 times slower.
         """

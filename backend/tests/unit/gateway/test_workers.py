@@ -1,4 +1,4 @@
-"""The gateway's workers (docs/spec.md, Gateway): their start, environment, log, kill and cap, with
+"""The gateway's workers: their start, environment, log, kill and cap, with
 a fake worker on the socket."""
 
 import asyncio
@@ -535,7 +535,7 @@ def test_concurrent_opens_cannot_pass_the_worker_cap_together(capped: GatewayEnv
 
 
 def test_docker_waits_longer_than_a_clean_stop_takes():
-    ## docker kills every bw of the container at once after the grace period (docs/spec.md)
+    ## docker kills every bw of the container at once after the grace period
     assert STOP_TIMEOUT == 120.0
     needed = REQUEST_DRAIN + STOP_TIMEOUT + bwprocess.STOP_TIMEOUT
     root = Path(__file__).resolve().parents[4]

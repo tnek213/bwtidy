@@ -1,5 +1,5 @@
-"""Which master password each backup file is encrypted with, as generations (docs/spec.md,
-The backup passwords).
+"""Which master password each backup file is encrypted with, as generations
+(docs/explanation/login.md, The backups after a master password change).
 
 A generation is a random id that stands for one master password. A login that finds the master
 password changed starts a new one. Each backup file is recorded with the generation it was

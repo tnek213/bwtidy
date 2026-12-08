@@ -79,8 +79,8 @@ has not expired. Otherwise it says why.
 ## Look after the token
 
 The MCP token menu in the app bar shows when the token was made, when it
-expires and when it was last used. It also holds the two actions for the
-token:
+expires and when it was last used (to the minute). It also holds the two
+actions for the token:
 
 - Replace opens the same dialog as Create. Once you click Create there, the
   new token is made and the old one stops working at once. Update your

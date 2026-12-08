@@ -14,13 +14,19 @@ The note's text is one JSON object with a section for each feature:
 - `templates` holds your templates from the Types page.
 - `datatypes` holds the formats a template field can require.
 - `generator` holds the settings of the password generator, both the default
-  and those of single items.
+  and those of single items. The setting of an item that is gone or in the
+  trash is dropped at the next save of the section.
 - `toFill` holds the To fill in list. It names the secret fields left empty
   for you to fill in, with the day each item was added. A field gets on the
   list when a new item or a template leaves it empty or when you mark it.
 - `note` holds the name the note should have, as `{"name": "..."}`. Without
   it the name is `bwtidy`, so a note from an earlier bwtidy works as it is.
   [Renaming the note](#renaming-the-note) tells you more.
+
+bwtidy keeps a key it does not know as it is. Text that is not such an
+object (after an edit by hand, say) reads as no sections at all. The next
+save of a section then starts the text over, and the backup of that save
+holds the old text.
 
 The note holds no password. Anyone who sees your unlocked vault sees the
 note, so a password in it would be readable by them too. Earlier versions of
@@ -29,6 +35,8 @@ while they re-encrypted backups the older ones in `older-backup-passwords`.
 The first login of a newer version uses those fields once and removes them
 (see
 [The backups after a master password change](login.md#the-backups-after-a-master-password-change)).
+An older bwtidy that still runs against the same vault writes the field
+again at its login. The next login of a newer version then removes it again.
 Removing a hidden field puts its old value in the note's password history,
 and `bw serve` cannot take an entry out of it. So the same login then
 changes a throwaway hidden field `bwtidy-history-clear` to new random values
@@ -72,10 +80,25 @@ new one its generator setting and its To fill in entry move with it in the
 same write. Only the two buttons of [Renaming the note](#renaming-the-note)
 skip the queue and they take a backup too.
 
+A field goes on the To fill in list in these cases, for your own edits and
+for an agent's proposals you approve alike:
+
+- A new item from a template leaves a required secret field of the template
+  empty. An optional field and a field name pattern never go on the list.
+- A new login leaves its password empty because Generate a password is off.
+  A new card leaves its number and security code empty, and a new SSH key
+  its private key. The TOTP goes on the list only when a template requires
+  it.
+- Apply template adds a required secret field of the template empty.
+- You mark an empty secret cell.
+
 The To fill in list keeps itself current. Whenever bwtidy loads the vault it
 drops the fields that have a value now, whether you filled them in bwtidy or
-in any other vault app. It drops the items that are gone or in the trash
-too. When the list changed it queues the new list.
+in any other vault app. It also drops the items that are gone or in the
+trash and every field that is no longer secret on its item. When the list
+changed it queues the new list. A save of the list that failed is queued
+again at the next load. A stop of the container before the save loses the
+fields it would have added.
 
 ## How it is protected
 
