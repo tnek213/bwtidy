@@ -617,7 +617,8 @@ def test_only_the_ids_and_dates_are_new(raw: dict, imported: dict):
 
 
 def test_passkeys_and_password_history_come_back(raw: dict, imported: dict):
-    """Two things a convertItem loses (docs/spec.md, Writes), so worth naming outright."""
+    """Two things a convertItem loses (docs/explanation/edits.md, Trash, never delete), so
+    worth naming outright."""
     by_name = {i["name"]: (i, imported[item_id]) for item_id, i in raw.items()}
     old, new = by_name["Example Forge"]
     assert len(new["login"].get("fido2Credentials") or []) == 1

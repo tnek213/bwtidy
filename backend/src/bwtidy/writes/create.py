@@ -1,6 +1,6 @@
 """The writes that make a new item: createItem, and the conversions that create the new item
 from the old one, copy its attachments and trash the old one (convertItem, applyTemplate
-across types, moveToPersonal), with the values bw's generator gives (docs/spec.md, Writes).
+across types, moveToPersonal), with the values bw's generator gives.
 
 A generated value is asked of bw serve right before the create or PUT, with the item's setting
 or the default from the tool note (note.generator), and goes nowhere but into the item. An SSH

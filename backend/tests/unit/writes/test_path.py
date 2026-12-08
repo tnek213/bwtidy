@@ -641,7 +641,7 @@ def test_a_change_elsewhere_during_the_batch_is_a_conflict_after_the_sync_age(
 def test_a_change_elsewhere_within_the_sync_age_is_still_overwritten(
     env: AppEnv, make: MakeOp, item_id: str, change: dict[str, Any], column: str
 ):
-    """The window docs/spec.md Writes leaves open: bw serve's copy is younger than
+    """The window docs/explanation/edits.md leaves open: bw serve's copy is younger than
     SYNC_MAX_AGE, so the operation does not sync and the server takes its write."""
     ops = [env.set_leaf("card-1", "notes", "first"), make(env)]
 

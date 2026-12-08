@@ -64,7 +64,7 @@ def problem(error: ValidationError) -> str:
 
 
 class Change(Protocol):
-    """A change of one entry of a section (docs/spec.md, Writes), op says which."""
+    """A change of one entry of a section, op says which."""
 
     @property
     def op(self) -> str: ...

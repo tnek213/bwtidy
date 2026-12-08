@@ -75,7 +75,7 @@ settings and to commit now ([Auto-commit](../spec.md#auto-commit)).
 `shared/account.ts` logs out through `api/session.py` and clears the routing
 cookie through `gateway/app.py`. `POST /api/operations` in
 `api/operations.py` is for scripts and test setup
-([Writes](../spec.md#writes)).
+([How a write flows](write-flow.md#the-other-ways-in)).
 
 ## The conventions of the API
 

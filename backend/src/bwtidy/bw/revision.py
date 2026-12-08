@@ -1,4 +1,4 @@
-"""When two revisionDates name the same revision of an item (docs/spec.md, Writes)."""
+"""When two revisionDates name the same revision of an item."""
 
 import re
 from datetime import datetime

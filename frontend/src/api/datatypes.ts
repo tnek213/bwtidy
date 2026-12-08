@@ -83,7 +83,7 @@ export function useDatatypes(enabled = true) {
 // A datatype as a save sends it: wholeValue only when false, as a missing one means true.
 export type StoredDatatype = Omit<DatatypeDraft, 'wholeValue'> & { wholeValue?: false }
 
-// One change of the datatypes, known by id (docs/spec.md, setToolNoteSection). A new one has
+// One change of the datatypes, known by id. A new one has
 // no id: the backend gives it one when it queues the change.
 export type DatatypeChange =
   | { op: 'addDatatype'; datatype: StoredDatatype }

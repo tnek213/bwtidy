@@ -1,6 +1,5 @@
 """The folder writes: the folder of a move or a new item, created when the name is new, and
-renameFolder, deleteFolder and restoreFolder, which write a folder and no item (docs/spec.md,
-Writes).
+renameFolder, deleteFolder and restoreFolder, which write a folder and no item.
 
 A folder write is checked against bw serve's folders right before it, like an item: the name
 the client showed still the folder's, the new one free, no secret of an item in the folder

@@ -100,7 +100,7 @@ interface QueuedTemplates {
   templates: Template[]
 }
 
-// One change of the templates, known by name (docs/spec.md, setToolNoteSection). The backend
+// One change of the templates, known by name. The backend
 // applies it to the templates as they are when it is written, so two tabs never undo each other.
 export type TemplateChange =
   | { op: 'addTemplate'; template: Template }

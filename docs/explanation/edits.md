@@ -56,6 +56,13 @@ Each item gets one last check right before it is written. When an edit fails
 there the edits before it stay written and the ones after it wait in the
 queue for the next write.
 
+Your server checks too. It refuses a write on an older copy of an item, and
+bwtidy shows that as a conflict. bwtidy's own earlier writes never count as a
+change made elsewhere. So an edit you make while a write runs never conflicts
+with that write. A change made elsewhere in the last few seconds before an
+item is written can slip past these checks. That happens mostly to a change of
+its folder, favorite or collections. The write then overwrites it.
+
 Last, the write records its changes in the Change log and reloads the vault. It
 also starts the next backup in the background.
 

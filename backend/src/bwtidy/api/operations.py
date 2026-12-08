@@ -1,7 +1,7 @@
 """Write routes: POST /api/operations applies a batch through the write path, GET the log.
 
 GET /api/change-log answers the newest rows that match its filters, and says in a header
-whether more matched (docs/spec.md, Writes).
+whether more matched.
 
 GET /api/restore-plan says what restoring a change log row would do, item by item, and gives
 the restoreItems operation to queue for it (docs/reference/ui.md, Restore). A row of a folder

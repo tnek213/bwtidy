@@ -1,6 +1,6 @@
 """What the templates, datatypes and generator routes share for their section of the tool note:
 the changes of a request with their queue entry, and the section as the saves under way leave
-it (docs/spec.md, Writes, setToolNoteSection).
+it (docs/architecture/write-flow.md, The other ways in).
 
 A save holds changes of single entries, never the whole list, so two saves built on the same
 list (two tabs) both land.

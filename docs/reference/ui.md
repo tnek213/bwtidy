@@ -177,6 +177,8 @@ bwtidy note every entry is disabled.
   takes a cell off it.
 - Generate new value replaces a password or hidden field with a generated
   value after a question. The old value stays in the item's password history.
+  It uses the item's own generator settings or else the default. An empty cell
+  of a hidden column gets a new hidden field.
 - Generator settings for this item sets the options of the password generator
   for this item alone. This helps with an app that cannot take long
   passwords. Use the default turns them off again.
@@ -184,10 +186,15 @@ bwtidy note every entry is disabled.
   [Rename an attachment](../how-to/rename-attachment.md)).
 - Add field adds a custom field with a name and a value to the item. You
   pick Text or Hidden as its field type. When the item already has an empty
-  field of that name, that field keeps its type.
+  field of that name, that field keeps its type. A Hidden value for a field
+  that is text on the item is refused, so the value never shows in the open.
 - Convert to template… maps the item's values onto the coordinates of a
   template you pick. For another item type bwtidy creates a new item and moves
-  the old one to the trash.
+  the old one to the trash. A mapped custom field moves to its target and
+  mapped notes are emptied. The other custom fields come along as they are. A
+  field of the old type that you leave unmapped becomes a custom field named
+  after it, hidden when it was secret. So `login.password` becomes the hidden
+  field `password` and the URIs become one text field with one per line.
 - Merge into item… moves values of this item into another one. Each value goes
   into a column you pick or stays with Don't move. Then this item moves to the
   trash. A list going into a list offers Add to the list or Replace. See
@@ -218,7 +225,10 @@ key and Shift+F10 on the header. This is the menu of a field column.
   count as one name). Delete deletes an empty folder, and a folder that holds
   items cannot be deleted even when they are in the trash or the archive. A
   folder with a rename or delete in the queue takes no other until it is
-  written.
+  written. An empty name is refused. So is a name equal to a secret value of
+  any item in the folder (the trash and the archive count too). A rename or
+  delete fails as a conflict when the folder got another name elsewhere or is
+  gone. Retry then works on the name the folder has.
 
 A merge that finds items with a value in more than one of the columns asks
 which value each of them keeps (Choose the values to keep).
@@ -252,7 +262,15 @@ Organization when you belong to one.
   datatype's format, or Create stays disabled. A field marked optional may stay
   blank. For a field name pattern (like `user_*`) you name the field too.
 - An SSH key needs only its private key in OpenSSH or PEM format without a
-  passphrase. bwtidy fills in its public key and fingerprint.
+  passphrase. bwtidy fills in its public key and fingerprint. The same
+  happens whenever bwtidy writes an SSH key item with one of the two empty,
+  as after Convert to template. A value already there is kept. bwtidy reads
+  Ed25519 and RSA keys as well as ECDSA keys on P-256, P-384 and P-521. A key
+  with a passphrase or one bwtidy cannot read fails the write, and nothing of
+  the item is written.
+- A Folder that does not exist yet is created with the item.
+- A personal secure note named bwtidy is refused, since bwtidy would take it
+  for its own note.
 - Create queues the new item. It shows in the grid once it is written.
 
 ### Alerts
@@ -457,7 +475,8 @@ its backup. That backup is the vault as it was right before the write.
 - Diff report lists every operation on every field of the shown rows for Copy
   as text. It never holds a value.
 - The table shows Time and Source first. Operation follows (hover it for what
-  it did) and then Items, Result and Backup.
+  it did) and then Items, Result and Backup. Source is UI or MCP, or Mixed
+  for a write that held both.
 - The name on a backup's own row downloads the encrypted file. Decrypt it with
   `age -d` and the master password (see [step 1 of the
   restore](../restore.md#1-decrypt-the-backup)).

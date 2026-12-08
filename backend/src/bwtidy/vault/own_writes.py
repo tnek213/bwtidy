@@ -23,7 +23,7 @@ class OwnWrites:
     """What the write path wrote this session, followed by the checks of later writes.
 
     revisions remembers, for every item the write path wrote this session, the revisionDate
-    before each write and the one bw serve answered after it (docs/spec.md, Writes). A check
+    before each write and the one bw serve answered after it. A check
     of an edit based on a "before" is made against the "after" instead, following the chain,
     so an edit queued while bwtidy committed never conflicts with bwtidy's own commit. Only
     revisionDates from the write path's own PUT answers ever go in here. A revisionDate is

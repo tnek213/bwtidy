@@ -1,11 +1,11 @@
 """SQLite under the data directory: the change log and the review queue. Never a secret.
 
-A change log row (docs/spec.md, Writes) holds the time, the source (ui or mcp), the operation
+A change log row holds the time, the source (ui or mcp), the operation
 kind, the ids of the affected items, the ids of the items the operation created, the
 coordinates it wrote (`login.username`, `fields.<name>`), the id of the folder a folder kind
 renamed, deleted or restored, the ids of the attachment a rename replaced and of its copy, the
 result and the backup taken before the operation.
-Coordinates go in, though a custom field's name is vault content (docs/spec.md, Writes).
+Coordinates go in, though a custom field's name is vault content.
 Values and error messages never go in, because either could carry a value.
 
 A queue row (docs/spec.md, MCP and the queue) holds an operation as JSON, its summary, its
