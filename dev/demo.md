@@ -1060,16 +1060,20 @@ HTML itself, so it works without JavaScript:
   the first to the last event would measure how long the tab was open. Every
   MCP call is an action. A demo with an event in the last 5 minutes may still
   be running and is left out.
-- A chart of the active demo sessions per hour over the last 14 days, with
-  the capacity (`DEMO_MAX`) as a dashed line and a marker in each hour when a
-  visitor was turned away. uPlot draws it from `/demo/stats.json`, and a table
-  of the same hours follows it for screen readers, collapsed by default.
-  The legend wraps to fit the chart and shows the selected hour in UTC.
+- A bar per UTC day of the last 14 days with today included. Each bar is the
+  most demo sessions active at once that day. The capacity (`DEMO_MAX`) runs
+  across the bars as a dashed line with a marker on each day a visitor was
+  turned away. A day without a sample has no bar. uPlot draws it from
+  `/demo/stats.json`, and a table of the same days follows it for screen
+  readers, collapsed by default. The legend wraps to fit the chart and shows
+  the selected day in UTC.
 - A table of the operations by channel (Web UI, MCP) with their succeeded and
-  failed counts, and the errors: per operation the exception's type and how
+  refused counts, and the errors: per operation the exception's type and how
   often, never its frames. Both tables show plain Web UI operation names
-  with the route in the tooltip. MCP rows use tool or method names. A tool
-  call refused because MCP is off counts as failed.
+  with the route in the tooltip. MCP rows use tool or method names. Refused
+  counts every answer that was not OK. So a tool call refused because MCP is
+  off counts there. An unexpected error counts there too and also shows under
+  Errors.
 - The closed **Extra** section shows today's counts and totals for start
   page views and demos started. The chart and its table group those counts
   by UTC week from Monday to Sunday. Weeks without traffic show zero. Views
@@ -1079,7 +1083,7 @@ HTML itself, so it works without JavaScript:
 `GET /demo/stats.json` answers what the panel shows. It adds a `demo` key to
 `summary(conn, 200)` with the demo totals, `today` and `active_time` (`demos`,
 `min`, `median`, `average` and `max` in whole seconds, all `null` before a
-demo has ended) alongside the `hours` and `traffic` for the charts. The HTML
+demo has ended) alongside the `days` and `traffic` for the charts. The HTML
 and JSON use the same summary cached for 60 seconds. Neither holds a vault id,
 a visitor's own timeline, a frame or a fingerprint. A read that fails shows
 "The usage numbers cannot be shown right now." on the start page and answers

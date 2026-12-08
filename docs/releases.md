@@ -20,6 +20,12 @@ Changes on main that are not yet in a versioned Docker image.
   ([#423](https://github.com/tnek213/bwtidy/pull/423))
 - Read a calmer beta caution: each release upgrades in place from the one before
   ([#426](https://github.com/tnek213/bwtidy/pull/426))
+- Read Refused instead of Failed in the demo's usage table, as the operations
+  it counts there are mostly refusals and not errors
+  ([#444](https://github.com/tnek213/bwtidy/pull/444))
+- See the busiest moment of each day in the demo's usage chart, a bar per UTC
+  day in place of a thin line per hour
+  ([#445](https://github.com/tnek213/bwtidy/pull/445))
 - See on the demo's start page how long the last demos were actively used:
   the shortest, the median, the average and the longest time
   ([#446](https://github.com/tnek213/bwtidy/pull/446))
