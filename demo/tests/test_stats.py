@@ -58,7 +58,7 @@ class StatusController(FakeController):
 
 @contextlib.contextmanager
 def stats_env(
-    tmp_path: Path, controller: FakeController | None = None, on: bool = True
+    tmp_path: Path, controller: FakeController | None = None, on: bool = True, **demo: Any
 ) -> Generator[Env]:
     from fastapi.testclient import TestClient
 
@@ -66,7 +66,7 @@ def stats_env(
     extra = {"stats": True, "stats_db": tmp_path / "stats.db"} if on else {}
     app = create_demo_app(
         gateway_settings(tmp_path, **extra),
-        demo_settings(),
+        demo_settings(**demo),
         transport=httpx.MockTransport(controller.handle),
     )
     with TestClient(app) as client:
@@ -238,15 +238,27 @@ def test_stats_json_holds_no_vault_id_or_password(env: Env):
         assert value not in answer.text
 
 
+def test_the_active_time_shows_no_vault_id(env: Env):
+    env.demo.usage._now = lambda: NOW
+    write_events(env, demo_events())
+    answer = env.request("GET", "/demo/stats.json")
+    assert answer.json()["demo"]["active_time"]["demos"] == 4
+    page = env.request("GET", "/demo").text
+    for vault in DEMO_IDS:
+        for part in vault.split("-"):
+            assert part not in answer.text
+            assert part not in page
+
+
 def test_stats_json_and_the_page_read_the_database_once_a_minute(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ):
     reads: list[datetime] = []
     real = stats.read_usage
 
-    def counted(path: Path, now: datetime) -> dict[str, Any]:
+    def counted(path: Path, now: datetime, demos: int) -> dict[str, Any]:
         reads.append(now)
-        return real(path, now)
+        return real(path, now, demos)
 
     monkeypatch.setattr(stats, "read_usage", counted)
     clock = [1000.0]
@@ -264,7 +276,7 @@ def test_stats_json_and_the_page_read_the_database_once_a_minute(
 
 
 def test_a_stats_failure_fails_no_visitor(env: Env, monkeypatch: pytest.MonkeyPatch, caplog):
-    def broken(path: Path, now: datetime) -> dict[str, Any]:
+    def broken(path: Path, now: datetime, demos: int) -> dict[str, Any]:
         raise sqlite3.OperationalError("disk I/O error")
 
     monkeypatch.setattr(stats, "read_usage", broken)
@@ -461,6 +473,136 @@ def test_the_chart_legend_wraps_without_the_stats_table_rules(env: Env):
     assert "\n      th," not in page
     script = (STATIC / "usage.js").read_text()
     assert "new Date(v * 1000).toISOString().slice(0, 10)" in script
+
+
+## --- the time demos were actively used
+
+NOW = MIDNIGHT + timedelta(hours=12)
+DEMO_IDS = (
+    "cobalt-lantern-meadow-sparrow",
+    "velvet-harbor-thistle-comet",
+    "quartz-willow-ember-falcon",
+    "tundra-orchid-pebble-nimbus",
+    "saffron-glacier-ribbon-otter",
+)
+
+
+def event(account: str, at: datetime, operation: str, channel: str = "ui") -> db.Event:
+    return db.Event(db.stamp(at), account, channel, operation, True, 200, 10, "test")
+
+
+def write_events(env: Env, events: list[db.Event]) -> None:
+    conn = db.open_stats(env.root / "stats.db")
+    try:
+        db.write(conn, events, [], [])
+    finally:
+        conn.close()
+
+
+def demo(account: str, start: datetime, used: int, polls_after: int = 40) -> list[db.Event]:
+    """A demo actively used for this many seconds, then left open with its tab polling."""
+    events = [
+        event(account, start, "GET /api/session"),
+        event(account, start + timedelta(seconds=1), "GET /api/grid"),
+        event(account, start + timedelta(seconds=used // 2), "list_items", "mcp"),
+        event(account, start + timedelta(seconds=used), "PATCH /api/items/{item_id}"),
+    ]
+    last = start + timedelta(seconds=used)
+    for tick in range(1, polls_after + 1):
+        events.append(event(account, last + timedelta(seconds=10 * tick), "GET /api/queue"))
+        events.append(
+            event(account, last + timedelta(seconds=10 * tick + 1), "GET /api/queue/auto-commit")
+        )
+        if tick % 3 == 0:
+            events.append(
+                event(
+                    account, last + timedelta(seconds=10 * tick + 2), "POST /api/session/heartbeat"
+                )
+            )
+    return events
+
+
+def demo_events() -> list[db.Event]:
+    """Three demos used 12 s, 250 s and 1865 s that ended an hour or more ago, one that only
+    polled (0 s) and one still running."""
+    return [
+        *demo(DEMO_IDS[0], NOW - timedelta(hours=5), 12),
+        *demo(DEMO_IDS[1], NOW - timedelta(hours=4), 250),
+        *demo(DEMO_IDS[2], NOW - timedelta(hours=3), 1865),
+        event(DEMO_IDS[3], NOW - timedelta(hours=2), "GET /api/session"),
+        event(DEMO_IDS[3], NOW - timedelta(hours=2, seconds=-30), "POST /api/session/heartbeat"),
+        event(DEMO_IDS[3], NOW - timedelta(hours=2, seconds=-40), "GET /api/queue"),
+        event(DEMO_IDS[4], NOW - timedelta(minutes=30), "GET /api/grid"),
+        event(DEMO_IDS[4], NOW - timedelta(minutes=1), "POST /api/session/heartbeat"),
+    ]
+
+
+def active_time(env: Env) -> dict[str, Any]:
+    return env.request("GET", "/demo/stats.json").json()["demo"]["active_time"]
+
+
+def test_the_time_actively_used_leaves_out_the_polls(env: Env):
+    env.demo.usage._now = lambda: NOW
+    write_events(env, [e for e in demo_events() if e.account in DEMO_IDS[:3]])
+    assert active_time(env) == {"demos": 3, "min": 12, "median": 250, "average": 709, "max": 1865}
+    usage = section(env.request("GET", "/demo").text)
+    assert (
+        "Last 3 demos, time actively used: 0:12 at least, 4:10 median,"
+        " 11:49 on average and 31:05 at most." in usage
+    )
+    assert "In the last 200 days" in usage
+
+
+def test_a_demo_with_only_background_events_counts_as_0_s(env: Env):
+    env.demo.usage._now = lambda: NOW
+    write_events(env, demo_events())
+    ## the one still running (an event 1 minute ago) is left out
+    assert active_time(env) == {"demos": 4, "min": 0, "median": 131, "average": 532, "max": 1865}
+    usage = section(env.request("GET", "/demo").text)
+    assert "Last 4 demos, time actively used: 0:00 at least, 2:11 median," in usage
+
+
+def test_a_demo_with_an_event_a_minute_ago_is_left_out(env: Env):
+    env.demo.usage._now = lambda: NOW
+    write_events(env, [e for e in demo_events() if e.account == DEMO_IDS[4]])
+    assert active_time(env)["demos"] == 0
+    ## its newest event is a minute old, so it counts once that is 5 minutes
+    env.demo.usage._now = lambda: NOW + timedelta(minutes=3, seconds=59)
+    env.demo.usage._at = None
+    assert active_time(env)["demos"] == 0
+    env.demo.usage._now = lambda: NOW + timedelta(minutes=4)
+    env.demo.usage._at = None
+    assert active_time(env) == {"demos": 1, "min": 0, "median": 0, "average": 0, "max": 0}
+    ## a long demo shows its hours
+    assert stats.clock(1865) == "31:05"
+    assert stats.clock(3600 + 61) == "1:01:01"
+
+
+def test_only_the_demos_that_ended_last_count(tmp_path: Path):
+    with stats_env(tmp_path, stats_demos=2) as env:
+        env.demo.usage._now = lambda: NOW
+        write_events(env, [e for e in demo_events() if e.account in DEMO_IDS[:3]])
+        assert active_time(env) == {
+            "demos": 2,
+            "min": 250,
+            "median": 1058,
+            "average": 1058,
+            "max": 1865,
+        }
+        usage = section(env.request("GET", "/demo").text)
+    assert "Last 2 demos, time actively used: 4:10 at least, 17:38 median," in usage
+
+
+def test_no_ended_demo_says_so(env: Env):
+    env.demo.usage._now = lambda: NOW
+    assert active_time(env) == {
+        "demos": 0,
+        "min": None,
+        "median": None,
+        "average": None,
+        "max": None,
+    }
+    assert "No demo has ended yet." in section(env.request("GET", "/demo").text)
 
 
 def test_the_start_page_keeps_its_notes_with_the_usage(env: Env):

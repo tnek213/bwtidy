@@ -26,6 +26,9 @@ Changes on main that are not yet in a versioned Docker image.
 - See the busiest moment of each day in the demo's usage chart, a bar per UTC
   day in place of a thin line per hour
   ([#445](https://github.com/tnek213/bwtidy/pull/445))
+- See on the demo's start page how long the last demos were actively used:
+  the shortest, the median, the average and the longest time
+  ([#446](https://github.com/tnek213/bwtidy/pull/446))
 
 ## 1.0.0-beta.8
 

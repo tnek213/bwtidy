@@ -36,7 +36,14 @@ from typing import Any
 
 import httpx2 as httpx
 import uvicorn
-from bwtidy.config import IDLE_TIMEOUT, Policy, SettingsError, env_seconds, env_text
+from bwtidy.config import (
+    IDLE_TIMEOUT,
+    Policy,
+    SettingsError,
+    env_count,
+    env_seconds,
+    env_text,
+)
 from bwtidy.gateway.accounts import (
     TEMPORARY_PREFIX,
     AccountError,
@@ -84,6 +91,8 @@ ACCOUNT_PATH = "/gateway/account"
 MCP_TOKEN_PATH = "/api/mcp/token"
 ## a demo ends after this many seconds, whatever its activity (DEMO_SESSION_MAX)
 SESSION_MAX = 2700.0
+## the most demos DEMO_STATS_DEMOS may name
+STATS_DEMOS_MAX = 1000
 ## how often the hard maximum is checked
 MAX_POLL = 10.0
 ## the server side login: how often its output is polled, how long it may take in all and how
@@ -149,6 +158,8 @@ class DemoSettings:
     ## the demo's Vaultwarden, normalized: the only server BWTIDY_ALLOWED_SERVERS may hold
     server: str = SERVER
     session_max: float = SESSION_MAX
+    ## how many of the demos that ended last the usage's active time covers
+    stats_demos: int = stats.DEMOS
     max_poll: float = MAX_POLL
     ## the workers' idle timeout, for the start page's text
     idle_timeout: float = IDLE_TIMEOUT
@@ -182,6 +193,7 @@ class DemoSettings:
             controller_token=token,
             server=server,
             session_max=env_seconds("DEMO_SESSION_MAX", SESSION_MAX),
+            stats_demos=env_count("DEMO_STATS_DEMOS", stats.DEMOS, most=STATS_DEMOS_MAX),
             idle_timeout=Policy.from_env().idle_timeout,
             public_host=(env_text("BWTIDY_MCP_HOSTS") or "").split(",")[0].strip(),
         )
@@ -416,7 +428,9 @@ class Demo:
         ## the usage stats, None unless BWTIDY_STATS=1 (dev/demo.md, Usage stats)
         self.counters = stats.Counters()
         self.usage = (
-            stats.UsageCache(gateway_settings.stats_path) if gateway_settings.stats else None
+            stats.UsageCache(gateway_settings.stats_path, settings.stats_demos)
+            if gateway_settings.stats
+            else None
         )
         self._transport = transport
         self._client: httpx.AsyncClient | None = None

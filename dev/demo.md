@@ -278,6 +278,7 @@ unusable one stops it at the start with a message naming it:
 | `DEMO_SECRETS`        | `/secrets`            | the secrets volume, its `controller-token` must be readable and not empty      |
 | `DEMO_SERVER`         | `https://vaultwarden` | the demo's Vaultwarden. `BWTIDY_ALLOWED_SERVERS` must hold it and nothing else |
 | `DEMO_SESSION_MAX`    | `2700`                | the hard maximum of a demo, in seconds                                         |
+| `DEMO_STATS_DEMOS`    | `30`                  | the ended demos the Usage section's active time covers, a whole number to 1000 |
 
 `BWTIDY_STATIC_DIR` is required too: the banner is inserted into its
 `index.html`. The secrets volume's variable is `DEMO_SECRETS`, the name
@@ -941,6 +942,7 @@ default. A `.env` beside the compose file or the environment changes it:
 | `DEMO_POOL_READY`, `DEMO_MAX`                                            | 2, 6                              | the pool and the visitors at once                                                  |
 | `DEMO_MAX_PENDING`                                                       | 2                                 | starts in flight (`BWTIDY_MAX_PENDING`)                                            |
 | `DEMO_SESSION_IDLE`, `DEMO_SESSION_MAX`                                  | 900, 2700                         | seconds, the idle end and the hard maximum                                         |
+| `DEMO_STATS_DEMOS`                                                       | 30                                | the ended demos the Usage section's active time covers (the wrapper)               |
 | `DEMO_START_RATE`, `DEMO_START_BURST`, `DEMO_MCP_RATE`, `DEMO_MCP_BURST` | `6r/m`, 5, `10r/s`, 40            | the edge's limits per address                                                      |
 | `DEMO_VAULTWARDEN_DATA_SIZE`, `DEMO_ACCOUNTS_SIZE`                       | `256m`, `512m`                    | the two tmpfs the visitors fill                                                    |
 
@@ -1045,6 +1047,19 @@ HTML itself, so it works without JavaScript:
 - The plain numbers of the last 200 days and of today (from midnight UTC):
   the demo vaults used, the UI operations, the MCP calls and the share that
   succeeded. Below them the visitors turned away and how long a start took.
+- How long the last `DEMO_STATS_DEMOS` (30) demos that ended were actively
+  used: the shortest, the median, the average and the longest time, as M:SS
+  or H:MM:SS, with the count of demos found (fewer early on). A demo counts
+  from its first event to its last event that is not background traffic, and
+  one with only background events counts as 0 seconds. Before the first demo
+  ends the line says "No demo has ended yet."
+- Background traffic is what the frontend sends on a timer, not on a click:
+  the heartbeat, `GET /api/session`, the queue and auto-commit polls and the
+  Bitwarden login's output poll (`BACKGROUND` in `bwtidy_demo/stats.py`). A
+  tab left open keeps sending them until the idle timeout ends the demo, so
+  the first to the last event would measure how long the tab was open. Every
+  MCP call is an action. A demo with an event in the last 5 minutes may still
+  be running and is left out.
 - A bar per UTC day of the last 14 days with today included. Each bar is the
   most demo sessions active at once that day. The capacity (`DEMO_MAX`) runs
   across the bars as a dashed line with a marker on each day a visitor was
@@ -1066,13 +1081,14 @@ HTML itself, so it works without JavaScript:
   capacity samples.
 
 `GET /demo/stats.json` answers what the panel shows. It adds a `demo` key to
-`summary(conn, 200)` with the demo totals and `today` alongside the `days`
-and `traffic` for the charts. The HTML and JSON use the same summary cached
-for 60 seconds. Neither holds a vault id, a visitor's own
-timeline, a frame or a fingerprint. A read that fails shows "The usage numbers
-cannot be shown right now." on the start page and answers 503, a start still
-works. With `BWTIDY_STATS` off the page has no Usage section and the route
-answers 404.
+`summary(conn, 200)` with the demo totals, `today` and `active_time` (`demos`,
+`min`, `median`, `average` and `max` in whole seconds, all `null` before a
+demo has ended) alongside the `days` and `traffic` for the charts. The HTML
+and JSON use the same summary cached for 60 seconds. Neither holds a vault id,
+a visitor's own timeline, a frame or a fingerprint. A read that fails shows
+"The usage numbers cannot be shown right now." on the start page and answers
+503, a start still works. With `BWTIDY_STATS` off the page has no Usage
+section and the route answers 404.
 
 uPlot (MIT) is vendored in `bwtidy_demo/static/uplot/`, the two files of its
 npm package as they are, with `VENDORED.md` naming the version, the source and
