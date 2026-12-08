@@ -16,9 +16,17 @@ These places keep them:
   out. `mcp/server.py` answers only while a session is unlocked and MCP is on,
   and it reports an error by its type only.
 - `queue/intake.py` refuses an agent's secret and stores a silent refusal
-  without its value. It encrypts every queued secret through
-  `vault/hidden.py`. `queue/agent.py` reports a failure to the agent as one
-  fixed word.
+  without its value. A silent refusal answers the agent exactly as an
+  accepted proposal does, so no answer, error or timing confirms a guessed
+  secret. It encrypts every queued secret through `vault/hidden.py`. It
+  encrypts the summary of every agent proposal too, as it may hold a guess.
+  `queue/agent.py` reports a failure to the agent as one fixed word.
+- `vault/hidden.py` keeps the identity for queued secrets in SQLite only
+  encrypted with the master password. The identity is in RAM only while the
+  session runs.
+- `db.py` deletes a hidden value (a dismissed or old failed entry, or one
+  gone after a restart) with `secure_delete`, so its ciphertext does not
+  linger in freed pages.
 - `queue/view.py` masks secrets in every diff.
 - `writes/rules.py` keeps a secret out of plain columns. It checks in
   `validate` in batch order and on a new item, and at write time on the item

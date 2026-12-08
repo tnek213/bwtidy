@@ -155,7 +155,7 @@ def _with_derived(op: Operation, logged: list[str], derived: list[str]) -> list[
     return list(dict.fromkeys([*logged, *derived]))
 
 
-## the phases of an apply (docs/spec.md, the auto-commit status)
+## the phases of an apply, which the app bar's spinner shows (docs/explanation/edits.md)
 SYNCING = "syncing"
 BACKING_UP = "backingUp"
 WRITING = "writing"

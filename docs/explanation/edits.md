@@ -9,16 +9,29 @@ vault and how you undo one.
 ## The queue and the auto-commit
 
 An edit shows in the grid at once on an amber background, and the app bar
-shows Commit now. The auto-commit writes all waiting edits together 180
-seconds after the oldest one or as soon as 20 wait. You change both numbers
-in the Auto-commit box on the Queue page. Commit now writes the waiting edits
-at once. A save on the Types page or of the generator settings skips the wait
-and is written right away.
+shows Commit now. Nothing in the web UI waits for a write. A dialog closes as
+soon as its edit is queued. An edit that does not fit the vault is refused
+right away with its reason, and nothing of it is queued.
+
+The auto-commit writes all waiting edits together 180 seconds after the
+oldest one or as soon as 20 wait. You change both numbers in the Auto-commit
+box on the Queue page. Commit now writes the waiting edits at once, or right
+after a write that already runs. A save on the Types page or of the generator
+settings skips the wait and is written right away.
+
+The amber background stays until the write is done and the grid has
+reloaded. So a cell never flips back to its old value while it is written.
+Edits you make during a write wait for the next one.
+
+A write without a backup or without a reachable vault cannot run and leaves
+the edits in the queue. The red message names the reason and the auto-commit
+tries again 30 seconds later.
 
 When you log out or switch account, bwtidy tries to write the waiting edits
-first. The same happens when your session times out. An edit that could not
-be written then stays in the queue and the next unlock tries it again at
-once.
+first. The same happens when your session times out. That write gives up
+after 60 seconds. An edit that could not be written then stays in the queue
+and the next unlock tries it again at once. The same goes for edits that
+wait when bwtidy restarts.
 
 An agent's proposals wait in the same queue. The auto-commit never takes
 them, so they are written only when you approve them (see
@@ -120,8 +133,15 @@ says what Restore does on each kind of row.
 ## When a write fails
 
 An edit that fails its checks is not written. A red message names the item
-and the reason. The grid marks what changed elsewhere and the Queue page
-lists the edit under Failed.
+and the reason. It shows on whatever page is open, once in each browser. It
+also shows for an edit that failed while no tab was open. The grid marks
+what changed elsewhere and tints the cells of the other failed edits until
+you close the message. The Queue page lists the edit under Failed.
+
+A write can also be cut off, when bwtidy stops or hits an unexpected error.
+The edit it was writing then fails as cut off, and its change may or may not
+be in the vault. After a stop the edits it had not reached wait in the queue
+again. After an unexpected error they fail as cut off too.
 
 There you can retry the edit or dismiss it. Retry writes it again. When the
 item changed elsewhere Retry asks you first. The backup keeps that other

@@ -1,4 +1,4 @@
-"""Queued hidden values (docs/spec.md, MCP and the queue): age-encrypted while they wait.
+"""Queued hidden values (docs/architecture/secrets.md): age-encrypted while they wait.
 
 A UI edit of a secret column is queued like any other edit, but SQLite never holds a plain
 secret. So the value is encrypted to an age X25519 identity before it is stored, and decrypted

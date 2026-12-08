@@ -1,4 +1,4 @@
-"""The MCP toggle and the MCP token: a logged in user sets them up (docs/spec.md)."""
+"""The MCP toggle and the MCP token: a logged in user sets them up (docs/how-to/mcp.md)."""
 
 import logging
 from datetime import datetime

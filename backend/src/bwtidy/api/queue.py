@@ -1,4 +1,4 @@
-"""Queue routes (docs/spec.md, MCP and the queue): list, approve, reject, dismiss, retry, queue UI
+"""Queue routes (docs/reference/ui.md, Queue): list, approve, reject, dismiss, retry, queue UI
 edits.
 
 POST /api/queue queues the UI's operations, which the auto-commit then commits on its own.

@@ -8,7 +8,7 @@ import { type ApproveOutcome, type QueueEntry, queueQueryKey } from '../api/queu
 import { failureReason, UI_SOURCE } from '../shared/queueText.ts'
 
 // Every UI edit goes into the queue as a "ui" entry, and the backend commits
-// the pending ones on its own (docs/spec.md, Auto-commit). This module follows
+// the pending ones on its own (docs/explanation/edits.md). This module follows
 // that: the status, Commit now, the reload after a commit and its failures.
 
 export interface AutoCommitSettings {

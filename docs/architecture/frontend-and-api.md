@@ -53,9 +53,9 @@ where bwtidy stores settings that travel with the vault.
 | --- | --- | --- | --- |
 | `api/account.ts` | `gateway/app.py` | the account the browser opens, before any worker runs | [What the gateway does](gateway.md#what-the-gateway-does) |
 | `api/version.ts` | `gateway/app.py` | the version, from the gateway's `/api/health` | [What the gateway does](gateway.md#what-the-gateway-does) |
-| `api/session.ts` | `api/session.py`, `api/bwlogin.py`, `api/mcp.py` | the unlock, the heartbeat and log out, the vault login from the web UI and the MCP switch and token | [Logging in](../explanation/login.md), [The server, the switch and the token](../spec.md#the-server-the-switch-and-the-token) |
+| `api/session.ts` | `api/session.py`, `api/bwlogin.py`, `api/mcp.py` | the unlock, the heartbeat and log out, the vault login from the web UI and the MCP switch and token | [Logging in](../explanation/login.md), [Connect an MCP client](../how-to/mcp.md) |
 | `api/grid.ts` | `api/grid.py` | the vault as a grid and the one route that answers a secret | [Grid](../spec.md#grid), [Secret values and backups](../explanation/secrets.md) |
-| `api/queue.ts` | `api/queue.py` | the queue with the UI edits and the decisions | [The queue](../spec.md#the-queue), [UI edits and the auto-commit](../spec.md#ui-edits-and-the-auto-commit) |
+| `api/queue.ts` | `api/queue.py` | the queue with the UI edits and the decisions | [Queue](../reference/ui.md#queue), [How edits are saved](../explanation/edits.md) |
 | `api/changeLog.ts` | `api/operations.py`, `api/backups.py` | the change log and the restore plans, and listing, downloading and deleting backups | [The Change log page](../spec.md#the-change-log-page), [Restore](../reference/ui.md#restore) |
 | `api/templates.ts` | `api/templates.py` | the templates section and the matches, and the tool note's rename back and keep name | [Routes and `applyTemplate`](../spec.md#routes-and-applytemplate), [Renaming the note](../explanation/tool-note.md#renaming-the-note) |
 | `api/datatypes.ts` | `api/datatypes.py` | the datatypes section and the live pattern checks | [Datatypes, The routes](../spec.md#the-routes) |
@@ -71,7 +71,8 @@ A few fetchers sit outside `api/` because only one page needs them.
 [near-duplicates](../spec.md#normalizing). `grid/formats.ts` calls
 `api/datatypes.py` to check a value against a saved datatype.
 `commit/autoCommit.ts` calls `api/queue.py` for the auto-commit status and
-settings and to commit now ([Auto-commit](../spec.md#auto-commit)).
+settings and to commit now
+([How edits are saved](../explanation/edits.md#the-queue-and-the-auto-commit)).
 `shared/account.ts` logs out through `api/session.py` and clears the routing
 cookie through `gateway/app.py`. `POST /api/operations` in
 `api/operations.py` is for scripts and test setup

@@ -8,7 +8,7 @@ result and the backup taken before the operation.
 Coordinates go in, though a custom field's name is vault content.
 Values and error messages never go in, because either could carry a value.
 
-A queue row (docs/spec.md, MCP and the queue) holds an operation as JSON, its summary, its
+A queue row (docs/explanation/edits.md) holds an operation as JSON, its summary, its
 source and status, and once decided the result and the diff that was shown. The queue checks
 that neither carries a secret value before it stores them: a UI edit of a secret column has
 its value replaced by an age ciphertext (value_encrypted says so), and edits_tool_note marks
@@ -160,11 +160,11 @@ def open_current(conn: sqlite3.Connection, path: Path) -> None:
 
 ## the id of the bwtidy note, so a note renamed elsewhere is still found
 TOOL_NOTE_ID = "tool_note_id"
-## auto-commit of queued UI edits (docs/spec.md, MCP and the queue)
+## auto-commit of queued UI edits (docs/explanation/edits.md)
 AUTO_COMMIT_AFTER_SECONDS = "auto_commit_after_seconds"
 AUTO_COMMIT_MAX_ENTRIES = "auto_commit_max_entries"
 ## the age identity queued hidden values are encrypted to, stored encrypted with the master
-## password (docs/spec.md, MCP and the queue, Hidden values)
+## password (docs/explanation/secrets.md, Where they never go)
 HIDDEN_IDENTITY = "hidden_identity"
 HIDDEN_IDENTITIES_RECOVERED = "hidden_identities_recovered"
 ## written with a new primary identity so an interrupted login still starts a new generation
@@ -622,7 +622,7 @@ class Database:
         and diff_json are left as they are when None.
 
         A decision shows the agent every silent refusal decided before this second as rejected
-        from now on, like one the user rejected (docs/spec.md, MCP and the queue, Silent refusal).
+        from now on, like one the user rejected (docs/explanation/mcp.md, What it can propose).
         """
         now = _now()
         conn = self._connection()

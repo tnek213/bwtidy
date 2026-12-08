@@ -431,8 +431,16 @@ An entry starts with its summary. Under it come its number and its source
 changed cell with its Item and Column and its Before and After. Secret values
 are masked.
 
+The summary names the kind of change, the items and the columns but never a
+value. The table of a pending entry compares with the vault as it is now and
+says so when the entry no longer fits. A decided entry keeps the table it was
+decided on. A move to the trash shows as the column trash going from false to
+true. A new item has a row for each value it gets, and a generated password
+shows as `(generated)`.
+
 The Auto-commit box above the tabs sets when your edits are written. After
-seconds and Or at changes set the two limits and Save keeps them.
+seconds and Or at changes set the two limits and Save keeps them. After
+seconds takes 1 to 3600 and Or at changes takes 1 to 1000.
 
 A yellow box above the tabs shows when a pending or failed entry holds a
 secret value queued before your master password changed. Its button Earlier
@@ -458,7 +466,13 @@ On Failed:
 - Retry is missing on an entry whose commit was cut off, as its write may be
   done already. It is also missing on a merge that needs a choice
   per item and on an entry whose secret value is gone after a restart.
+- Retry of an entry whose item or folder is gone says so and leaves the entry
+  as it is.
 - Dismiss deletes the entry and its marks in the grid.
+
+A failed entry that you do not dismiss is deleted after 30 hours
+(`BWTIDY_FAILED_KEEP_HOURS` in
+[Configuration](configuration.md#set-in-env)).
 
 ## Change log
 
@@ -671,6 +685,7 @@ the account's server and email read-only.
 
 - bwtidy (the title) goes to the Vault.
 - The links to the four pages come next and the open page is underlined.
+  Its link does nothing when clicked.
   Queue's number counts the pending entries. Its tooltip says how many are
   your unsaved edits and how many are an agent's proposals.
 - Commit now writes your unsaved edits at once. It is there while you have

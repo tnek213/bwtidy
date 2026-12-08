@@ -1,4 +1,4 @@
-"""The identity for queued hidden values (docs/spec.md, Hidden values): one kept aside when the
+"""The identity for queued hidden values (docs/architecture/secrets.md): one kept aside when the
 master password changed, opened later by an earlier master password."""
 
 import asyncio

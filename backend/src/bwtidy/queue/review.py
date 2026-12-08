@@ -1,4 +1,4 @@
-"""The review queue (docs/spec.md, MCP and the queue): every write waits here first.
+"""The review queue (docs/architecture/write-flow.md): every write waits here first.
 
 An entry holds one operation of the write path (the models are in operations.py). enqueue
 checks it against the vault in RAM right away, so the caller hears about a malformed or stale
