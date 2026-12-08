@@ -76,7 +76,7 @@ class SessionEnded(Exception):
 
 
 class WorkerExits(Exception):
-    """The worker is on its way out and starts no new session (docs/spec.md, Worker mode)."""
+    """The worker is on its way out and starts no new session."""
 
 
 class TooManyTries(Exception):
@@ -100,7 +100,7 @@ class SessionHooks:
     ## given BACKUP_STOP_LIMIT: stops a running background backup and drops the decrypted one
     on_ended: Callable[[float], Awaitable[None]]
     ## once a session ended and bw serve is locked, but not when a new login replaces the
-    ## session: a worker exits there (docs/spec.md, Worker mode)
+    ## session: a worker exits there
     after_end: Callable[[], None]
 
 
@@ -506,7 +506,7 @@ class SessionManager:
     async def _end(self, reason: str, replaced: bool = False) -> None:
         """End the running session: the work before the end, then the wipe and the lock.
 
-        Every step logs a line (docs/spec.md, Worker mode), so a session's end that stops
+        Every step logs a line, so a session's end that stops
         somewhere shows where.
         """
         if self._token is None:

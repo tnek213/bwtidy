@@ -100,7 +100,7 @@ class Settings:
     backup_dir: Path
     ## what /api/health answers: the package version and the commit the image was built from
     version: str = field(default_factory=version_text)
-    ## worker mode (docs/spec.md, Worker mode): every one of these is off unless set
+    ## worker mode: every one of these is off unless set
     socket: Path | None = None
     bw_socket: Path | None = None
     account_server: str | None = None

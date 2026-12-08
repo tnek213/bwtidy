@@ -1,4 +1,4 @@
-"""The usage stats file (docs/spec.md, Schema versions and Usage stats): its migrations, the
+"""The usage stats file: its migrations, the
 refusal of a newer file and the retention."""
 
 import os

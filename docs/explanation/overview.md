@@ -7,6 +7,11 @@ Only the Bitwarden CLI talks to your server. bwtidy works with a vault on a
 Bitwarden or Vaultwarden server, which these docs call your vault and your
 server.
 
+bwtidy is made for a personal vault of a few hundred items whose custom field
+names have grown inconsistent. Some items may be shared through an
+organization's collections. The whole vault fits in memory, so bwtidy loads it
+in one listing.
+
 ```mermaid alt="The browser and an MCP client with its token reach the gateway inside the bwtidy container over HTTP. The gateway runs as root and passes each request on to the worker of its account. Each worker runs as its account's own uid with a Bitwarden CLI of its own, and only the Bitwarden CLI talks to your server outside the container."
 %%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "rankSpacing": 32, "nodeSpacing": 24}}}%%
 flowchart LR

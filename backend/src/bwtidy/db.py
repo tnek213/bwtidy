@@ -29,7 +29,7 @@ the UI shows dates and times. Never a password or a plain value.
 A backup_fingerprints row holds a backup's file name and the fingerprint of the vault it
 holds (docs/spec.md, Backups), removed when the retention deletes the backup.
 
-The file holds its schema version (docs/spec.md, Schema versions). The schema has one version,
+The file holds its schema version. The schema has one version,
 SCHEMA_VERSION: a new file gets it, a worker opens only a file at it.
 """
 
@@ -45,8 +45,8 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-## the one schema, version 1. A file holds its version in SQLite's PRAGMA user_version
-## (docs/spec.md, Schema versions). The last line of change_log is spelled the way SQLite
+## the one schema, version 1. A file holds its version in SQLite's PRAGMA user_version.
+## The last line of change_log is spelled the way SQLite
 ## records a column added with ALTER TABLE, so every file's sqlite_master holds the same text.
 SCHEMA = (
     """

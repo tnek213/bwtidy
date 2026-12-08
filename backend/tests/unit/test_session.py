@@ -1147,7 +1147,7 @@ def test_a_session_end_waits_for_the_background_backups_bw_and_sends_it_no_sigte
     caplog: pytest.LogCaptureFixture,
 ):
     """A bw cut off in its write can leave the CLI's lock file behind, which holds up the next
-    POST /lock for 10 s (see Worker mode)."""
+    POST /lock for 10 s."""
     env = with_login
     caplog.set_level(logging.INFO)
     marks_at_lock: list[str] = []

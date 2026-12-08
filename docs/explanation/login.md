@@ -32,13 +32,14 @@ stateDiagram-v2
 
 ## The account
 
-An account is a server and an email. The account form only picks
-the account. It starts nothing and asks for no password. The browser
-remembers the account, so the next time you skip the form. A new account
-gets its own directory at its first vault login and keeps it only when
-that login and the first unlock succeed. bwtidy refuses a server that does
-not resolve to a public address unless `BWTIDY_ALLOWED_SERVERS` allows it (see
-[Configuration](../reference/configuration.md#set-in-env)).
+An account is a server and an email. The server is the https address of a
+host, with its port when that is not 443. It has no path. The account form
+only picks the account. It starts nothing and asks for no password. The
+browser remembers the account, so the next time you skip the form. A new
+account gets its own directory at its first vault login and keeps it only
+when that login and the first unlock succeed. bwtidy refuses a server that
+does not resolve to a public address unless `BWTIDY_ALLOWED_SERVERS` allows
+it (see [Configuration](../reference/configuration.md#set-in-env)).
 
 ## The Bitwarden CLI login
 

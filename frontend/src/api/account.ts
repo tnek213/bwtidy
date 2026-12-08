@@ -1,7 +1,7 @@
 import { type QueryClient, useQuery } from '@tanstack/react-query'
 import { ApiError, apiFetch } from './api.ts'
 
-// The gateway (docs/spec.md, Gateway) runs one worker per Bitwarden account. The browser
+// The gateway runs one worker per Bitwarden account. The browser
 // picks its account here before anything under /api/ answers.
 
 export interface Account {
@@ -9,7 +9,7 @@ export interface Account {
   email: string
 }
 
-// What the gateway knows of the browser's account before a worker runs (docs/spec.md, Gateway).
+// What the gateway knows of the browser's account before a worker runs.
 interface GatewayState {
   account: Account | null
   // A worker runs and answers. Only an unlock or a Bitwarden login starts one.

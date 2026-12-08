@@ -1,4 +1,4 @@
-"""The backups of each account under a root of their own (docs/spec.md, Gateway, Backups root).
+"""The backups of each account under a root of their own.
 
 With BWTIDY_BACKUPS_ROOT set, an account's backups live in ROOT/HOST/EMAIL, so the root can
 be any mount. The gateway makes that directory as root, owned by the account's uid, before the

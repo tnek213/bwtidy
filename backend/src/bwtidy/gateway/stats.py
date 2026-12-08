@@ -1,4 +1,4 @@
-"""The usage stats next to the proxy (docs/spec.md, Usage stats), only with BWTIDY_STATS=1.
+"""The usage stats next to the proxy, only with BWTIDY_STATS=1.
 
 `StatsMiddleware` wraps the proxy: for each request that reaches a worker it notes the status,
 the time it took and, for an MCP POST, a copy of the body both ways up to BODY_LIMIT, and hands

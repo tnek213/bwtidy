@@ -28,7 +28,7 @@ COPY_SOURCE = (
     f" && cp -R /src/backend/src/bwtidy {SOURCE_COPY}/ && chmod -R a+rX,go-w {SOURCE_COPY}"
     f" && {RESTORE_COPY}"
 )
-## as root, so each account's worker runs as its own uid (docs/spec.md, Gateway). The gateway
+## as root, so each account's worker runs as its own uid. The gateway
 ## passes PYTHONPATH and PYTHONDONTWRITEBYTECODE on, so no worker imports from the worktree.
 BACKEND = (
     f"{COPY_SOURCE} && cd /src/backend && export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1"

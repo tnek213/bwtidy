@@ -1,4 +1,4 @@
-"""Account keys and account directories (docs/spec.md, Gateway).
+"""Account keys and account directories.
 
 An account is a server and an email. Its directory is ACCOUNTS_DIR/HOST/EMAIL, owned by the
 account's own uid, and the directory tree is the account list. A directory is made under a
@@ -268,7 +268,7 @@ class Accounts:
 
         The rules of the MCP token file: a regular file, not itself a symlink, owned by the
         account's uid, and small, so a worker cannot ask the gateway to delete anything on
-        anything but its own marker (docs/spec.md, Gateway).
+        anything but its own marker.
         """
         return account_file(path, DELETE_MARKER, MAX_DELETE_MARKER) is not None
 

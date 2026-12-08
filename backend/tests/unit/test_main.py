@@ -1,4 +1,4 @@
-"""The app create_app builds (docs/spec.md, Worker mode): its health, the frontend beside the API,
+"""The app create_app builds: its health, the frontend beside the API,
 the Secure cookie, bw serve on a unix socket and the stop."""
 
 import asyncio

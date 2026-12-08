@@ -76,7 +76,7 @@ class Gateway:
             backups_root=settings.backups_root,
         )
         self.workers = Workers(settings, on_exit=self.worker_exited)
-        ## the usage stats, None unless BWTIDY_STATS=1 (docs/spec.md, Usage stats)
+        ## the usage stats, None unless BWTIDY_STATS=1
         self.recorder = (
             Recorder(
                 settings.stats_path, settings.version, capacity=self.capacity, extra=stats_extra
@@ -298,7 +298,7 @@ class Gateway:
             await self.run_exit_hook(worker)
 
     async def run_exit_hook(self, worker: Worker) -> None:
-        """The on_worker_exit hook, its failure logged and never raised (docs/spec.md, Gateway)."""
+        """The on_worker_exit hook, its failure logged and never raised."""
         if self._on_worker_exit is None:
             return
         try:
@@ -366,10 +366,10 @@ def create_gateway_app(
 ) -> FastAPI:
     """The gateway app. routers are included after the gateway's own routes and before the
     documentation site and the static files, so their paths win over those. on_worker_exit is
-    awaited with every worker that exited, after the gateway's own cleanup (docs/spec.md, Gateway).
+    awaited with every worker that exited, after the gateway's own cleanup.
     With the usage stats on, stats_account gives the label an account's events get instead of its
     opaque id, and stats_extra the JSON a capacity sample keeps in extra: both are for a wrapper
-    around the gateway (docs/spec.md, Usage stats).
+    around the gateway.
     """
     settings = settings or GatewaySettings.from_env()
     if settings.switch_uid and os.geteuid() != 0:

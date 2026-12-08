@@ -418,8 +418,8 @@ imported by module (`support.cli`: `BwCli` and the dev credentials,
   login, so a session key taken before the block is stale (`Elsewhere` reads
   the current one).
 
-`test_gateway.py` starts the real gateway (docs/spec.md, Gateway) on a
-free port and logs two accounts in through it, each worker as its own uid.
+`test_gateway.py` starts the real gateway on a free port and logs two
+accounts in through it, each worker as its own uid.
 Its tests run twice, with the usage stats off and on (`stats-off` and
 `stats-on` in their ids). That needs root in the container, so the test skips in
 a plain run:

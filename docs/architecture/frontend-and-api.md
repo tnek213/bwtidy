@@ -51,8 +51,8 @@ where bwtidy stores settings that travel with the vault.
 
 | Frontend | Backend | What the group does | Routes in the spec |
 | --- | --- | --- | --- |
-| `api/account.ts` | `gateway/app.py` | the account the browser opens, before any worker runs | [Routes of the gateway itself](../spec.md#routes-of-the-gateway-itself) |
-| `api/version.ts` | `gateway/app.py` | the version, from the gateway's `/api/health` | [Routes of the gateway itself](../spec.md#routes-of-the-gateway-itself) |
+| `api/account.ts` | `gateway/app.py` | the account the browser opens, before any worker runs | [What the gateway does](gateway.md#what-the-gateway-does) |
+| `api/version.ts` | `gateway/app.py` | the version, from the gateway's `/api/health` | [What the gateway does](gateway.md#what-the-gateway-does) |
 | `api/session.ts` | `api/session.py`, `api/bwlogin.py`, `api/mcp.py` | the unlock, the heartbeat and log out, the vault login from the web UI and the MCP switch and token | [Session and access](../spec.md#session-and-access), [The server, the switch and the token](../spec.md#the-server-the-switch-and-the-token) |
 | `api/grid.ts` | `api/grid.py` | the vault as a grid and the one route that answers a secret | [Grid](../spec.md#grid), [Secret values](../spec.md#secret-values) |
 | `api/queue.ts` | `api/queue.py` | the queue with the UI edits and the decisions | [The queue](../spec.md#the-queue), [UI edits and the auto-commit](../spec.md#ui-edits-and-the-auto-commit) |

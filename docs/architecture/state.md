@@ -18,20 +18,22 @@ existing data is a change of the architecture
   `stats.db` (`stats/db.py`), which lies next to the accounts directory
   unless `BWTIDY_STATS_DB` names another place. The file survives restarts
   and updates through its migrations.
-- SQLite in `app/bwtidy.sqlite` (`db.py`) survives a restart and a deploy. At
-  a worker's start the queue fails what a killed commit left approved and
-  deletes the hidden values of failed entries (`queue/entries.py`). Pending UI
-  entries are due at the next unlock.
+- SQLite in `app/bwtidy.sqlite` (`db.py`) survives a restart and a deploy.
+  Its schema has one version in `PRAGMA user_version`, and a worker refuses
+  to start on a file of any other version and leaves it unchanged. At a
+  worker's start the queue fails what a killed commit left approved and
+  deletes the hidden values of failed entries (`queue/entries.py`). Pending
+  UI entries are due at the next unlock.
 - The tool note travels with the vault. Its notes JSON holds the sections
   `templates` and `datatypes` as well as `generator` and `toFill` (one module
   each in `sections/`). It holds no password.
-- The account directory `/data/accounts/HOST/EMAIL/` ([spec.md, Account
-  directory](../spec.md#account-directory)) is made at the account's first
-  vault login. It holds `app/` with the SQLite file and `mcp-token.sha256`
-  as well as `bw-login-state` and the delete marker. Next to it lie the CLI
-  state `bw/` as well as `home/` and `worker.log`. The sockets lie in the
-  account's socket directory under `/data/accounts/.run/`, which the gateway
-  empties at its start.
+- The account directory `/data/accounts/HOST/EMAIL/`
+  ([Files and volumes](../reference/configuration.md#files-and-volumes)) is
+  made at the account's first vault login. It holds `app/` with the SQLite
+  file and `mcp-token.sha256` as well as `bw-login-state` and the delete
+  marker. Next to it lie the CLI state `bw/` as well as `home/` and
+  `worker.log`. The sockets lie in the account's socket directory under
+  `/data/accounts/.run/`, which the gateway empties at its start.
 - The backups `*.zip.age` live under the backups root in
   `/backups/HOST/EMAIL/` with `compose.yaml`. Otherwise they live in
   `app/backups/` of the account directory, or where `BWTIDY_BACKUPS_DIR`
@@ -55,7 +57,7 @@ existing data is a change of the architecture
       `GatewaySettings` reads `BWTIDY_COOKIE_NOTICE` and the account API
       exposes it to the frontend. The browser's account resolution waits
       for consent before it writes to localStorage or opens an account.
-      See [Browser consent](../spec.md#browser-consent).
+      See [Cookie notice](../reference/configuration.md#cookie-notice).
 
     Drafts and typed secrets stay in their component.
 

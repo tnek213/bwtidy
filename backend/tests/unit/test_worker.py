@@ -1,4 +1,4 @@
-"""The worker's lifetime (docs/spec.md, Worker mode): the exit after a session, the idle exit and
+"""The worker's lifetime: the exit after a session, the idle exit and
 the pending marker."""
 
 import asyncio

@@ -1,9 +1,9 @@
-"""The gateway against the real bw and Vaultwarden, as root (docs/spec.md, Gateway).
+"""The gateway against the real bw and Vaultwarden, as root.
 
 Two accounts log in through the gateway, each worker runs as its own uid, and nothing of one
 account is reachable from the other. The backups are under a root of their own
 (BWTIDY_BACKUPS_ROOT). The tests run twice, with the usage stats off and on
-(BWTIDY_STATS, docs/spec.md, Usage stats), and behave the same. Runs as root only, since the
+(BWTIDY_STATS), and behave the same. Runs as root only, since the
 gateway switches uids: scripts/integration --root tests/integration/test_gateway.py. Without
 root the tests skip.
 """
@@ -150,7 +150,7 @@ class GatewayProcess:
         return self.accounts_dir / "vaultwarden" / email
 
     def run(self, email: str) -> Path:
-        """The account's socket directory (docs/spec.md, Socket directories)."""
+        """The account's socket directory."""
         key = AccountKey(server=SERVER, email=email, host_dir="vaultwarden")
         return self.accounts_dir / RUN_DIR / key.run_name
 
@@ -656,7 +656,7 @@ def stats_rows(path: Path, query: str) -> list[tuple[Any, ...]]:
 def test_the_usage_stats_keep_names_only_and_only_when_on(gateway: GatewayProcess):
     """Off, there is no file. On, the file is the gateway's, the requests of the tests above
     count by their route templates and tool names, and nothing of the accounts or their
-    vaults is in it (docs/spec.md, Usage stats)."""
+    vaults is in it."""
     path = gateway.stats_db
     if not gateway.stats:
         assert not path.exists()
@@ -712,7 +712,7 @@ def uid_pids(uid: int) -> list[int]:
 
 
 def test_a_worker_the_gateway_has_to_kill_takes_its_bw_serve_with_it(bw_cli: BwCli):
-    """The kill goes to the worker's process group (docs/spec.md, Gateway): no bw serve with the
+    """The kill goes to the worker's process group: no bw serve with the
     unlocked vault lives on as the account's uid.
 
     The worker is frozen with SIGSTOP, so its SIGTERM at the gateway's shutdown does nothing

@@ -1,4 +1,4 @@
-"""The account form in front of the gateway (docs/spec.md, Session and access and Gateway).
+"""The account form in front of the gateway (docs/spec.md, Session and access).
 
 The restore account of the dev stack is the new account here: its directory is removed
 before the module, so it is new also on a run with --no-reset. Its vault holds nothing of the

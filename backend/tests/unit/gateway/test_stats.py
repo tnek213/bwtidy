@@ -1,4 +1,4 @@
-"""The usage stats next to the proxy (docs/spec.md, Usage stats): what one request that reaches a
+"""The usage stats next to the proxy: what one request that reaches a
 worker leaves in stats.db, and that nothing a person typed ever does."""
 
 import hashlib

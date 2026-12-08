@@ -151,6 +151,10 @@ A browser with the extension
 accepts the notice by itself, as its user has said they do not want to answer
 cookie notices. Turn the extension off for bwtidy's site to see the choice.
 
+Until you accept, the page opens no account and the gateway refuses the
+browser's requests with "Accept cookies to continue." MCP clients are not
+affected.
+
 Set `BWTIDY_COOKIE_NOTICE=0` in `.env` to skip this step. bwtidy then uses
 its login cookies and remembers your choices without asking.
 
@@ -242,10 +246,12 @@ These are the paths in the container.
     └── EMAIL/                    one account's data, owned by its uid (mode 0700)
         ├── app/
         │   ├── bwtidy.sqlite     the queue, the Change log and the settings
-        │   └── mcp-token.sha256  the hash of the MCP token
+        │   ├── mcp-token.sha256  the hash of the MCP token
+        │   └── bw-login-state    whether the Bitwarden CLI is logged in
         ├── bw/                   the Bitwarden CLI's login and state
         ├── home/                 the worker's home directory
-        └── worker.log            the account worker's log
+        ├── worker.log            the account worker's log
+        └── .pending              a new account until its first unlock
 /backups/                         the volume bwtidy-backups, or the directory BWTIDY_BACKUPS names
 └── HOST/
     └── EMAIL/

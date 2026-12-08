@@ -207,7 +207,7 @@ def make_env(tmp_path: Path, **worker: Any) -> Iterator[CliEnv]:
         yield env
 
 
-## the session's end gives up on a bw serve that never answers (docs/spec.md, Worker mode)
+## the session's end gives up on a bw serve that never answers
 SHORT_LIMIT = 0.5
 ## how long a test waits for what the limits bound, far above them
 BOUND = 10.0
