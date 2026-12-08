@@ -27,7 +27,7 @@ up. -->
   a bug or docs fix ([Before you start on a
   feature](../CONTRIBUTING.md#before-you-start-on-a-feature)).
 - [ ] `scripts/ci` passes ([Where to start](../CONTRIBUTING.md#where-to-start)).
-- [ ] The docs and `docs/spec.md` are updated where behavior changed ([Where to
+- [ ] The docs are updated where behavior changed ([Where to
   start](../CONTRIBUTING.md#where-to-start)).
 - [ ] The commit messages follow the style ([Commits](../CONTRIBUTING.md#commits)).
 - [ ] A user-visible change has its bullet under Unreleased in docs/releases.md

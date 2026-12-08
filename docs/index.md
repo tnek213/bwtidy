@@ -175,8 +175,6 @@ the first starts from the vault as the one before it left it.
 - [Contributing](contributing.md) says how to report a bug or ask for a
   change. It also covers how to improve the docs, make a pull request and
   report a security issue.
-- [The spec](spec.md) holds the rules and reasons that these pages do not
-  state.
 - [The architecture](architecture.md) maps the code and its layers and says
   what each layer may import. It also shows who writes each kind of data and
   how a write flows.

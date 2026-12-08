@@ -1,12 +1,15 @@
 # bwtidy
 
-[docs/spec.md](docs/spec.md) holds the rules of the product and their reasons,
-where the user docs do not state them. Read it before changing behavior. When a
-feature changes what the spec says, update the spec in the same commit.
+The docs are the specification of bwtidy. The user docs under `docs/` say how
+bwtidy behaves, the [architecture](docs/architecture.md) pages the decisions
+that shape the code, and the code its own contracts (payloads, file formats,
+schema columns, constants). Read the page that covers a behavior before
+changing it, and update it in the same commit. Where a rule is unclear from the
+docs, improve the docs.
 
-That last rule is for the maintainer's agents. Human contributors may leave the
-spec to the maintainer, so an agent reviewing a contributor's pull request does
-not ask for spec changes.
+That rule is for the maintainer's agents. Human contributors may leave the docs
+to the maintainer, so an agent reviewing a contributor's pull request does not
+ask for docs changes.
 
 ## Layout
 
@@ -28,7 +31,6 @@ not ask for spec changes.
   [Writing docs](#writing-docs)).
 - `docs/` the user docs, from `docs/index.md` into four folders: `tutorial/`,
   `how-to/`, `reference/` and `explanation/`. Beside them:
-    - `docs/spec.md`, described above
     - [docs/architecture.md](docs/architecture.md), how it is built, with a
       page per topic in `docs/architecture/` (read it before changing
       structure)
@@ -88,10 +90,7 @@ stack by default. `scripts/dev-vault down` stops every stack of the worktree
   `scripts/e2e` runs these browser tests against a fresh dev vault (see
   dev/testing.md).
 - A change to what a user sees updates the page under `docs/` that covers it
-  (reference, how-to or explanation) in the same commit. `docs/spec.md`
-  changes with it only where a rule, a contract or a reason it holds changes.
-  What a user sees is described in the user docs alone, and the spec links
-  there.
+  (reference, how-to or explanation) in the same commit.
 - A change to `demo/`, to `compose.demo.yaml` or to what the gateway routes
   reruns `scripts/demo-stack test`. It runs the demo's stack test
   (`demo/tests/stack`) against the demo stack of `compose.demo.yaml` (see
@@ -341,12 +340,12 @@ in `docs/index.md`.
 - Treat the GitHub repo (<https://github.com/tnek213/bwtidy>) as public. Every
   link to the source, the license or another repo file points into this repo,
   never elsewhere (gnu.org, fsf.org, a copy of the text).
-- Stored data (the SQLite schema in `db.py`, the tool note's sections, the
+- Stored data (the SQLite schema in `db.py`, the bwtidy note's sections, the
   backup layout, the settings keys) has one current format, the one the code
-  writes. The code reads no other.
+  writes and reads. The code reads no other.
 - Name no person in the repo apart from the copyright lines (README.md's
   License section, the About page, the authors in `backend/pyproject.toml`).
-  A rule carries its reason, never its date, its history or who made it.
+  A rule carries no date, no history and no author, and needs no reason.
 - Examples use placeholder hosts such as <https://bwtidy.example>.
 - Commit messages follow the style in
   [CONTRIBUTING.md](CONTRIBUTING.md#commits). An agent writes the subject

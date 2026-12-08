@@ -266,8 +266,8 @@ class BackupKeeper:
         self, earlier: str, stopped: Callable[[], bool] | None = None
     ) -> EarlierPasswordResult:
         """Try an earlier master password on the old backups, the most recent first, and
-        re-encrypt each one it opens with the session's master password (docs/spec.md, The
-        backup passwords).
+        re-encrypt each one it opens with the session's master password (docs/explanation/login.md,
+        The backups after a master password change).
 
         One file at a time under the backup lock, so no backup, retention or Delete runs on it
         meanwhile, and each replaced atomically with the scrypt work in a thread. A run cut off
