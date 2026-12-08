@@ -1045,11 +1045,13 @@ HTML itself, so it works without JavaScript:
 - The plain numbers of the last 200 days and of today (from midnight UTC):
   the demo vaults used, the UI operations, the MCP calls and the share that
   succeeded. Below them the visitors turned away and how long a start took.
-- A chart of the active demo sessions per hour over the last 14 days, with
-  the capacity (`DEMO_MAX`) as a dashed line and a marker in each hour when a
-  visitor was turned away. uPlot draws it from `/demo/stats.json`, and a table
-  of the same hours follows it for screen readers, collapsed by default.
-  The legend wraps to fit the chart and shows the selected hour in UTC.
+- A bar per UTC day of the last 14 days with today included. Each bar is the
+  most demo sessions active at once that day. The capacity (`DEMO_MAX`) runs
+  across the bars as a dashed line with a marker on each day a visitor was
+  turned away. A day without a sample has no bar. uPlot draws it from
+  `/demo/stats.json`, and a table of the same days follows it for screen
+  readers, collapsed by default. The legend wraps to fit the chart and shows
+  the selected day in UTC.
 - A table of the operations by channel (Web UI, MCP) with their succeeded and
   failed counts, and the errors: per operation the exception's type and how
   often, never its frames. Both tables show plain Web UI operation names
@@ -1062,7 +1064,7 @@ HTML itself, so it works without JavaScript:
   capacity samples.
 
 `GET /demo/stats.json` answers what the panel shows. It adds a `demo` key to
-`summary(conn, 200)` with the demo totals and `today` alongside the `hours`
+`summary(conn, 200)` with the demo totals and `today` alongside the `days`
 and `traffic` for the charts. The HTML and JSON use the same summary cached
 for 60 seconds. Neither holds a vault id, a visitor's own
 timeline, a frame or a fingerprint. A read that fails shows "The usage numbers

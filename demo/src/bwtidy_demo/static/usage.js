@@ -5,41 +5,64 @@
   if (!box || typeof uPlot === "undefined" || !window.fetch) {
     return;
   }
-  var HOUR = 3600;
+  var DAY = 86400;
 
   function color(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   }
 
-  // every hour of the chart's days, null where no sample was taken, so a gap stays a gap
+  function dayLabel(t) {
+    var date = new Date(t * 1000);
+    return date.getUTCMonth() + 1 + "/" + date.getUTCDate();
+  }
+
+  // every UTC day of the chart, today included, null where no sample was taken, so no bar
   function series(demo) {
-    var end = Math.floor(Date.now() / 1000 / HOUR) * HOUR;
-    var start = end - demo.chart_days * 24 * HOUR;
-    var byHour = {};
-    demo.hours.forEach(function (hour) {
-      byHour[Date.parse(hour.hour) / 1000] = hour;
+    var end = Math.floor(Date.now() / 1000 / DAY) * DAY;
+    var start = end - (demo.chart_days - 1) * DAY;
+    var byDay = {};
+    demo.days.forEach(function (day) {
+      byDay[Date.parse(day.day + "T00:00:00Z") / 1000] = day;
     });
     var x = [];
     var active = [];
     var capacity = [];
     var away = [];
     var counts = [];
-    for (var t = start; t <= end; t += HOUR) {
-      var hour = byHour[t];
+    var sampled = [];
+    var known = null;
+    for (var t = start; t <= end; t += DAY) {
+      var day = byDay[t];
       x.push(t);
-      active.push(hour ? hour.active : null);
-      capacity.push(hour ? hour.capacity : null);
-      // a marker on the capacity line in each hour with a visitor turned away
-      away.push(hour && hour.turned_away > 0 ? hour.capacity : null);
-      counts.push(hour ? hour.turned_away : null);
+      active.push(day ? day.active : null);
+      if (day) {
+        known = day.capacity;
+      }
+      capacity.push(known);
+      // a marker on the capacity line on each day with a visitor turned away
+      away.push(day && day.turned_away > 0 ? day.capacity : null);
+      counts.push(day ? day.turned_away : null);
+      sampled.push(Boolean(day));
     }
-    return { data: [x, active, capacity, away], counts: counts };
+    // the days before the first sample take its capacity, so the line runs across the chart
+    var first = capacity.find(function (value) {
+      return value != null;
+    });
+    for (var i = 0; first != null && capacity[i] == null; i++) {
+      capacity[i] = first;
+    }
+    return {
+      data: [x, active, capacity, away],
+      counts: counts,
+      sampled: sampled,
+      start: start,
+      end: end,
+    };
   }
 
-  function options(width, counts) {
+  function base(width) {
     var muted = color("--muted");
     var line = color("--line");
-    var awayColor = color("--chart-away");
     var axis = {
       stroke: muted,
       grid: { stroke: line, width: 1 },
@@ -69,35 +92,68 @@
           },
         }),
       ],
-      series: [
-        {
-          label: "Hour (UTC)",
-          value: function (u, v) {
-            return v == null
-              ? ""
-              : new Date(v * 1000).toISOString().slice(0, 16).replace("T", " ");
-          },
-        },
-        { label: "Active sessions", stroke: color("--chart-active"), width: 2 },
-        { label: "Capacity", stroke: muted, width: 1.5, dash: [6, 4] },
-        {
-          label: "Turned away",
-          stroke: awayColor,
-          width: 0,
-          paths: function () {
-            return null;
-          },
-          points: { show: true, size: 9, fill: awayColor, stroke: awayColor },
-          value: function (u, v, seriesIndex, index) {
-            return index == null || counts[index] == null ? "" : String(counts[index]);
-          },
-        },
-      ],
     };
   }
 
+  function options(width, found) {
+    var opts = base(width);
+    var muted = color("--muted");
+    var activeColor = color("--chart-active");
+    var awayColor = color("--chart-away");
+    // half a day of room on each side, so the first and the last bar show whole
+    opts.scales.x = { time: true, range: [found.start - DAY / 2, found.end + DAY / 2] };
+    opts.axes[0] = Object.assign({}, opts.axes[0], {
+      incrs: [DAY, 2 * DAY, 3 * DAY, 7 * DAY, 14 * DAY],
+      space: 40,
+      values: function (u, ticks) {
+        return ticks.map(dayLabel);
+      },
+    });
+    function sampledValue(u, v, seriesIndex, index) {
+      return index == null || !found.sampled[index] || v == null ? "" : String(v);
+    }
+    opts.series = [
+      {
+        label: "Day (UTC)",
+        value: function (u, v) {
+          return v == null ? "" : new Date(v * 1000).toISOString().slice(0, 10);
+        },
+      },
+      {
+        label: "Most at once",
+        stroke: activeColor,
+        fill: activeColor,
+        width: 0,
+        paths: uPlot.paths.bars({ size: [0.6, 32] }),
+        points: { show: false },
+        value: sampledValue,
+      },
+      {
+        label: "Capacity",
+        stroke: muted,
+        width: 1.5,
+        dash: [6, 4],
+        points: { show: false },
+        value: sampledValue,
+      },
+      {
+        label: "Turned away",
+        stroke: awayColor,
+        width: 0,
+        paths: function () {
+          return null;
+        },
+        points: { show: true, size: 9, fill: awayColor, stroke: awayColor },
+        value: function (u, v, seriesIndex, index) {
+          return index == null || found.counts[index] == null ? "" : String(found.counts[index]);
+        },
+      },
+    ];
+    return opts;
+  }
+
   function trafficOptions(width, weeks) {
-    var opts = options(width, []);
+    var opts = base(width);
     function bar(label, name, align) {
       var fill = color(name);
       return {
@@ -173,7 +229,7 @@
       if (usage && usage.demo) {
         var found = series(usage.demo);
         draw(box, found.data, function (width) {
-          return options(width, found.counts);
+          return options(width, found);
         });
         var weeks = usage.demo.traffic.weeks;
         var traffic = document.getElementById("traffic-chart");
