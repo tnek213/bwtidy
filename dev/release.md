@@ -222,8 +222,11 @@ The entry of a version:
   `### Other changes` and no other `###` heading. No other heading level is
   used inside an entry.
 - Breaking changes: anything that can stop an existing setup after an upgrade,
-  such as a stored format that needs a migration, a setting that is now refused
-  or a removed option. The bullet says what to do.
+  such as a setting that is now refused or a removed option. Every release
+  upgrades in place from the one before (betas included). A user pulls the
+  image and starts it and stored data migrates itself. So a change avoids a
+  breaking change. One that cannot be avoided is rare and its bullet says what
+  to do.
 - Security: only a fixed vulnerability or exposure, where readers should
   update. A new protection (a scan, a provenance attestation, hardening) is an
   ordinary bullet.
