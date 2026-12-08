@@ -936,4 +936,5 @@ A screen reader hears the marks a cell shows in color once the cell has the
 focus, such as a change waiting in the queue or a field on your To fill in
 list. It hears a revealed value and Hidden in place of the dots of a masked
 one. A write that starts or ends is said aloud, and so are new proposals from
-an agent.
+an agent. Every write that ends is said, also a quick one such as an approve on
+the [Queue](#queue) page.

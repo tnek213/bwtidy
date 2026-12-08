@@ -29,6 +29,9 @@ Changes on main that are not yet in a versioned Docker image.
 - See on the demo's start page how long the last demos were actively used:
   the shortest, the median, the average and the longest time
   ([#446](https://github.com/tnek213/bwtidy/pull/446))
+- Hear "The write is done." with a screen reader after every write that ends,
+  also a quick approve on the Queue page
+  ([#447](https://github.com/tnek213/bwtidy/pull/447))
 
 ## 1.0.0-beta.8
 
