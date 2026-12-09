@@ -16,6 +16,8 @@ Changes on main that are not yet in a versioned Docker image.
   empty and does every step after decrypting and unzipping, in place of the six
   programs the restore page had you save
   ([#462](https://github.com/tnek213/bwtidy/pull/462))
+- Run an image with Debian's security fixes for glibc, on a newer base image
+  that has them ([#458](https://github.com/tnek213/bwtidy/pull/458))
 
 ## 1.0.0-beta.9
 
