@@ -233,6 +233,18 @@ one item whose names differ only in case unzip into one file, and Expand-Archive
 reports that the file exists. The script finds such files and reads these
 attachments from `backup.zip` instead, with their own names and bytes.
 
+Windows also does not allow some file names that a vault app on Linux or macOS
+can upload. Unzipping on Windows changes or skips the files of such names:
+
+- a name with any of `:` `*` `?` `"` `<` `>` `|` `\`
+- a name that ends in a dot or a space
+- a device name such as `CON` or `NUL.txt`
+
+The script reads these attachments from `backup.zip` too. The Bitwarden CLI
+names an attachment after its file, so the script cannot upload them from
+Windows. It lists them instead. Copy the restore directory to Linux or macOS
+and run the script again there to upload them.
+
 Keep the original encrypted backup too. If the unzipped backup has no script,
 copy `docs/restore.py` from a current bwtidy checkout into the restore
 directory.

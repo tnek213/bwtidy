@@ -41,6 +41,12 @@ PROGRESS = "restore-progress.json"
 UPLOAD = "upload"
 # the decrypted backup as docs/restore.md names it, kept in the restore directory
 ARCHIVE = "backup.zip"
+# characters Windows does not allow in a file name, besides the control characters
+NOT_ON_WINDOWS = '<>:"/\\|?*'
+# names Windows keeps for devices, with any extension
+DEVICES = {"CON", "PRN", "AUX", "NUL"} | {p + str(n) for p in ("COM", "LPT") for n in range(1, 10)}
+# what Python's zipfile writes in place of each of these characters on Windows
+WINDOWS_UNZIP = str.maketrans(':<>|"?*', "_______")
 # what bw answers for an attachment of a personal item when the account has no premium
 PREMIUM = b"Premium status is required"
 AUTH_PROMPTS = (
@@ -1093,29 +1099,46 @@ def upload_attachments(bw, backup, old, pairs):
     failed = 0
     premium = 0
     unpacked = 0
+    foreign = 0
+    archive = os.path.isfile(backup.path(ARCHIVE))
     for item in old:
         target = pairs.get(item["id"])
         there = [a["fileName"] for a in (target or {}).get("attachments") or []]
         listed = list(members(item))
-        shared = shared_files(backup, item["id"], [member for _, _, member in listed])
+        names = [member for _, _, member in listed]
+        shared = shared_files(backup, item["id"], names)
+        renamed = renamed_on_windows(names)
+        # unzipped on Windows, the file of such a name is missing or holds another's bytes
+        mangled = os.name == "nt" or any(
+            not os.path.isfile(backup.path("item-attachments", item["id"], name))
+            for name in renamed
+        )
         for attachment, file_name, member in listed:
             said = "attachment " + attachment + " of backup item " + item["id"]
             source = backup.path("item-attachments", item["id"], member)
+            from_archive = member in shared or (member in renamed and (archive or mangled))
             if target is None:
                 failed += 1
                 problem(said + ": no imported item fits it, not uploaded")
             elif file_name in there:
                 there.remove(file_name)
                 there_already += 1
-            elif member in shared and not os.path.isfile(backup.path(ARCHIVE)):
+            elif os.name == "nt" and not windows_allows(file_name):
+                failed += 1
+                foreign += 1
+                problem(said + ": Windows does not allow its file name, not uploaded")
+            elif from_archive and not archive:
                 failed += 1
                 unpacked += 1
-                problem(said + ": shares its file with another attachment, not uploaded")
-            elif member not in shared and not os.path.isfile(source):
+                if member in shared:
+                    problem(said + ": shares its file with another attachment, not uploaded")
+                else:
+                    problem(said + ": its file name changes when unzipped, not uploaded")
+            elif not from_archive and not os.path.isfile(source):
                 failed += 1
                 problem(said + ": no file in the backup, not uploaded")
             else:
-                content = packed(backup, item["id"], member) if member in shared else None
+                content = packed(backup, item["id"], member) if from_archive else None
                 outcome = upload(bw, backup, source, attachment, file_name, target["id"], content)
                 if outcome == "ok":
                     uploaded += 1
@@ -1134,9 +1157,13 @@ def upload_attachments(bw, backup, old, pairs):
         )
     if unpacked:
         result(
-            "This file system ignores case, so attachments whose names differ only in case "
-            "unzip into one file. Put " + ARCHIVE + " in the restore directory, the script "
-            "reads them from it."
+            "Some attachments do not unzip under their own names here. Put " + ARCHIVE + " in "
+            "the restore directory, the script reads them from it."
+        )
+    if foreign:
+        result(
+            "bw names an attachment after its file, and Windows does not allow these names. "
+            "Copy the restore directory to Linux or macOS and run the script again there."
         )
     if failed:
         result("Run the script again once the cause is fixed, it uploads only what is missing.")
@@ -1156,6 +1183,31 @@ def shared_files(backup, item_id, names):
             if both and os.path.samefile(path, paths[other]):
                 shared.update((names[index], names[other]))
     return shared
+
+
+def windows_allows(name):
+    """Whether Windows allows the file name, so that unzipping there keeps it."""
+    if any(char in NOT_ON_WINDOWS or ord(char) < 32 for char in name):
+        return False
+    if name.endswith((".", " ")):
+        return False
+    return name.split(".")[0].rstrip(" ").upper() not in DEVICES
+
+
+def renamed_on_windows(names):
+    """The names among the item's files that Windows does not allow, and those that unzip
+    there into the same file as one of them.
+
+    Python's zipfile on Windows writes a_b.txt for a:b.txt and notes for notes., over any
+    file of that name, and Expand-Archive refuses such a name or writes it elsewhere.
+    """
+
+    def unzipped(name):
+        return name.translate(WINDOWS_UNZIP).rstrip(" .").casefold()
+
+    odd = {name for name in names if not windows_allows(name)}
+    spots = {unzipped(name) for name in odd}
+    return odd | {name for name in names if unzipped(name) in spots}
 
 
 def packed(backup, item_id, member):
