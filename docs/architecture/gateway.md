@@ -46,7 +46,7 @@ where it stopped.
 The gateway decides where a request goes by its path and then by its routing
 cookie or its MCP token.
 
-```graphviz alt="The gateway answers a health check, its own account routes, the routers a wrapper passes in, the documentation site and the static files itself. A request to /mcp or below goes to the worker of the account whose unexpired token it carries when that worker runs, or else gets a 401 or a 503. A request under /api/ needs a routing cookie that names an account, or it gets 401 No account. An unlock or a vault login first makes sure the account's worker runs and answers, starting or replacing it, and may be refused with 401, 422, 429 or 503. Any other request goes to the running worker, or gets 401 No account when none runs."
+```graphviz alt="The gateway answers a health check, its own account routes, the routers a wrapper passes in, the documentation site and the static files itself. A request to /mcp or below goes to the worker of the account whose unexpired token it carries when that worker runs, or else gets a 401 or a 503. A request under /api/ needs a routing cookie that names an account, or it gets 401 No account. While the cookie notice waits for the browser's consent it gets 403. An unlock or a vault login first makes sure the account's worker runs and answers, starting or replacing it, and may be refused with 401, 422, 429 or 503. Any other request goes to the running worker, or gets 401 No account when none runs."
 digraph {
   nodesep=0.35
   ranksep=0.35
@@ -59,6 +59,7 @@ digraph {
   token [label="Does the bearer token\nmatch an unexpired token?"]
   mcprun [label="Does that account's\nworker run?"]
   cookie [label="Does the routing cookie\nname an account?"]
+  consent [label="Is consent missing while\nthe cookie notice is on?"]
   click [label="Is it POST /api/session\nor POST /api/bw-login?"]
   start [label="Make sure the worker runs:\nstart it or replace one\non its way out"]
   running [label="Does its worker run?"]
@@ -68,6 +69,7 @@ digraph {
   mcp503 [label="503 locked"]
   noaccount [label="401 No account"]
   refused [label="401, 422, 429 or 503"]
+  noconsent [label="403"]
   request -> path
   path -> own [label=" /api/health, /gateway/,\n /docs and the rest"]
   path -> token [label=" /mcp and below"]
@@ -77,7 +79,9 @@ digraph {
   mcprun -> mcp503 [label=" no"]
   mcprun -> worker [label=" yes"]
   cookie -> noaccount [label=" no"]
-  cookie -> click [label=" yes"]
+  cookie -> consent [label=" yes"]
+  consent -> noconsent [label=" yes"]
+  consent -> click [label=" no"]
   click -> start [label=" yes"]
   click -> running [label=" no"]
   start -> refused [label=" refused"]

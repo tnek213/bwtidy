@@ -43,15 +43,35 @@ A new thing goes where this page says, so it fits the layers
 - A dialog is a file in the directory of its page. A dialog of the grid is a
   file in `grid/dialogs/` named for the dialog, with a case in the
   `GridDialog` or `NormalizeDialog` switch of `grid/dialogs/index.tsx`.
-- A setting of the deployment is an environment variable read in `config.py`
-  or `gateway/settings.py` and named in `example.env`. Where a setting of the
-  user lives depends on what it belongs to. One that travels with the vault
-  lives in the tool note as a section (like the generator's). One that belongs
-  to the account on this machine lives in the SQLite settings table (like the
-  auto-commit numbers and the date format). One that belongs to the browser
-  lives in a cookie or localStorage (like the color mode).
+- A setting goes where [the picture below](#where-a-setting-goes) leads.
 - A test goes where [Tests](#tests) says. A helper that two test files share
   goes into a support module and never into a test.
+
+### Where a setting goes
+
+```graphviz alt="A setting of the deployment is an environment variable read in config.py or gateway/settings.py and named in example.env. A setting of the user lives in the tool note as a section when it travels with the vault, like the generator's. It lives in the SQLite settings table when it belongs to the account on this machine, like the auto-commit numbers and the date format. It lives in a cookie or localStorage when it belongs to the browser, like the color mode."
+digraph {
+  nodesep=0.3
+  ranksep=0.4
+  fontname="sans-serif"
+  node [fontname="sans-serif" fontsize=13 shape=box style="rounded,filled" fillcolor="#ffffff" color="#5c6bc0" margin="0.12,0.06"]
+  edge [fontname="sans-serif" fontsize=12 color="#455a64"]
+  setting [label="A new setting" fillcolor="#e8eaf6"]
+  whose [label="Whose setting is it?"]
+  belongs [label="What does it belong to?"]
+  node [fillcolor="#f1f8e9" color="#558b2f"]
+  env [label="An environment variable\nread in config.py or\ngateway/settings.py,\nnamed in example.env"]
+  note [label="A section of the\ntool note, like\nthe generator's"]
+  sqlite [label="The SQLite settings\ntable, like the\nauto-commit numbers\nand the date format"]
+  browser [label="A cookie or\nlocalStorage, like\nthe color mode"]
+  setting -> whose
+  whose -> env [label=" the deployment's"]
+  whose -> belongs [label=" the user's"]
+  belongs -> note [label=" the vault"]
+  belongs -> sqlite [label=" the account on\n this machine"]
+  belongs -> browser [label=" the browser"]
+}
+```
 
 ## Tests
 
