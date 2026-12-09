@@ -119,8 +119,10 @@ Changes to the gateway, dev stack or shared test support select both full
 suites. Backend changes outside the table also select both. A changed test
 file selects itself. A removed test or changes to its suite's fixtures or
 helpers select that full suite. Changes to the docs site select its browser
-test. Update the table when you add a test file or change the routes it
-covers. A repo test checks that the table names every file in both suites.
+test. Changes to `compose.yaml`, `compose.vault-only.yaml` or `vault-only/`
+select `test_vault_only_compose.py`. Update the table when you add a test
+file or change the routes it covers. A repo test checks that the table names
+every file in both suites.
 
 The normal tier runs complete test files in the e2e suite's usual order.
 When both suites run and enough stacks fit, they use separate stacks at the
@@ -512,6 +514,14 @@ with its time in UTC, only what `bw serve` itself prints to stderr has none.
 To place a frozen login, read `POST /api/session for ACCOUNT starts` and
 `answered STATUS` in the gateway's log and the `Login: STEP` lines in
 `worker.log`: the step after the last line is the one that hangs.
+
+`test_vault_only_compose.py` drives no grid. It runs in this suite because
+it starts containers on the host. It builds the image's target `app` from the
+worktree and starts `compose.yaml` with `compose.vault-only.yaml` in a
+compose project of its own. The stack's Vaultwarden is the only vault host.
+It logs the dev account in through that bwtidy and checks that no other host
+is reachable from its container. It removes the project and the image at the
+end.
 
 ### Writing an e2e test
 
