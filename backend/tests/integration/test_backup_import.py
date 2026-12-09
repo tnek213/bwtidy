@@ -494,7 +494,8 @@ def import_exports(backup: Backup, restore: Restore) -> None:
         personal.extract("data.json", backup.root)
     restore.run("import", "bitwardenjson", str(backup.root / "data.json"))
     org_ids = restore.org_ids()
-    progress = script_module(backup).Progress(str(backup.root))
+    script = script_module(backup)
+    progress = script.Progress(str(backup.root), script.destination(restore.json("status")))
     progress.reset()
     progress.mark("personal")
     for org in backup.json("raw/organizations.json"):
@@ -864,6 +865,19 @@ def test_the_count_shows_as_many_items_and_attachments_as_the_backup(raw: dict, 
     assert f"  The account: {numbers}" in first_run.lines
     assert f"  The backup:  {numbers}" in first_run.lines
     assert "  They match" in first_run.lines
+
+
+def test_the_restore_checks_an_unlocked_session_against_the_selected_account(
+    backup: Backup, restore: Restore
+):
+    assert restore.cli.appdata is not None
+    state = Path(restore.cli.appdata) / "data.json"
+    before = state.read_bytes()
+    run = run_restore(backup, restore, *OPTIONS, "--email", "other@example.test", code=1)
+    assert "The unlocked session is for a different account or server." in run.stderr
+    assert "Importing the exports" not in run.lines
+    assert state.read_bytes() == before
+    assert not list(backup.root.glob("bw-session.*"))
 
 
 def test_a_full_account_makes_the_script_warn_and_stop(

@@ -69,11 +69,11 @@ backups of the same time.
 
 ## Get Python and age
 
-You need `age` (or `rage`) and Python 3.8 or later. These commands install
-both and check their versions. The
-[age page](https://github.com/FiloSottile/age#installation) lists the other
-ways to get `age`, and <https://www.python.org/downloads/> has Python for
-every system.
+You need `age` and Python 3.8 or later. Use the commands for your system.
+The [age installation guide](https://github.com/FiloSottile/age#installation)
+lists other ways to get `age`.
+[Python downloads](https://www.python.org/downloads/) has installers for
+Windows and macOS.
 
 Linux:
 
@@ -93,8 +93,8 @@ macOS:
 ```sh
 # age from Homebrew (https://brew.sh)
 brew install age
-# python3 from the Xcode command line tools, or take the installer from python.org
-xcode-select --install
+# Python from Homebrew
+brew install python
 # check age
 age --version
 # check Python
@@ -110,11 +110,13 @@ winget install --id FiloSottile.age
 winget install 9NQ7512CXL7T -e --accept-package-agreements --disable-interactivity
 # check age in a new PowerShell window
 age --version
+# install Python from a new PowerShell window
+py install 3
 # check Python
 py --version
 ```
 
-## Decrypt and unzip the backup
+## Decrypt the backup
 
 Pick the newest backup from before the loss. bwtidy keeps each one as
 `HOST/EMAIL/<UTC timestamp>.zip.age` under its backups mount. `HOST` is the
@@ -123,54 +125,52 @@ account's email in lowercase. The mount is `/backups` in the container,
 which is the volume `bwtidy-backups` or the host directory that
 `BWTIDY_BACKUPS` names. A copy from a backup tool works the same.
 
-The decrypted files hold every secret in plain text. These commands therefore
-make the restore directory in RAM on Linux (`/dev/shm`) and in the temporary
-folder on macOS and Windows. Replace the example path and `FILE.zip.age` with
-those of your backup, and keep the quotes around the Windows path. `age` asks
-for the passphrase. Python unzips the backup, so you need no unzip tool. The
-script offers to delete the directory at the end.
+The decrypted files hold every secret in plain text. On Linux the commands
+use `/dev/shm` when it is writable. That keeps the files in RAM. On other
+systems they use the temporary folder. Replace the quoted example path with
+the path of your backup. `age` asks for the passphrase. The script offers to
+delete the restore directory at the end.
+
+For a backup made before archived items were kept, pause after decryption.
+Follow the migration instructions below before unzipping it.
 
 Linux:
 
 ```sh
-# the restore directory in RAM
-cd "$(mktemp -d /dev/shm/bwtidy-restore.XXXXXX)"
-# a copy of your backup
-cp /path/to/FILE.zip.age .
-# decrypt it with your master password
-age -d -o backup.zip FILE.zip.age
-# unzip it
-python3 -m zipfile -e backup.zip .
+# use RAM when available
+base=${TMPDIR:-/tmp}
+# choose /dev/shm when writable
+[ ! -w /dev/shm ] || base=/dev/shm
+# create the restore directory
+D=$(mktemp -d "$base/bwtidy-restore.XXXXXX") &&
+# enter it
+cd "$D" &&
+# decrypt your backup
+age -d -o backup.zip "/path/to/FILE.zip.age"
 ```
 
 macOS:
 
 ```sh
-# the restore directory in the temporary folder
-cd "$(mktemp -d "${TMPDIR:-/tmp}/bwtidy-restore.XXXXXX")"
-# a copy of your backup
-cp /path/to/FILE.zip.age .
-# decrypt it with your master password
-age -d -o backup.zip FILE.zip.age
-# unzip it
-python3 -m zipfile -e backup.zip .
+# create the restore directory in the temporary folder
+D=$(mktemp -d "${TMPDIR:-/tmp}/bwtidy-restore.XXXXXX") &&
+# enter it
+cd "$D" &&
+# decrypt your backup
+age -d -o backup.zip "/path/to/FILE.zip.age"
 ```
 
 Windows:
 
 ```powershell
-# a new name for the restore directory in the temporary folder
+# choose a new name in the temporary folder
 $D = Join-Path $env:TEMP ("bwtidy-restore." + [IO.Path]::GetRandomFileName())
-# the restore directory
+# create the restore directory
 New-Item -ItemType Directory -Path $D -ErrorAction Stop | Out-Null
-# go there
+# enter it
 Set-Location -LiteralPath $D -ErrorAction Stop
-# a copy of your backup
-Copy-Item -LiteralPath "C:\path\to\FILE.zip.age" -Destination .
-# decrypt it with your master password
-age -d -o backup.zip FILE.zip.age
-# unzip it
-Expand-Archive -LiteralPath backup.zip -DestinationPath .
+# decrypt your backup
+age -d -o backup.zip "C:\path\to\FILE.zip.age"
 ```
 
 ### Migrate a backup made before archived items were kept
@@ -190,9 +190,7 @@ to the copy. Any archived items missing from the original backup are still
 missing from the copy.
 
 For the vault restore, unzip the migrated file in place of `backup.zip`. Both
-ZIPs contain plaintext vault data. A backup that old holds no `restore.py`.
-Put the `docs/restore.py` of the repository at your bwtidy version into the
-restore directory.
+ZIPs contain plaintext vault data.
 
 To restore from bwtidy's change history, encrypt the migrated ZIP with your
 current vault password.
@@ -203,6 +201,36 @@ age -p -o migrated.zip.age migrated.zip
 
 Keep the original encrypted backup outside the active backup directory. Put
 the new encrypted file there under the backup name recorded in change history.
+
+## Unzip the backup
+
+Once decryption succeeds, unzip `backup.zip` in the restore directory.
+
+Linux:
+
+```sh
+# unzip the backup
+python3 -m zipfile -e backup.zip .
+```
+
+macOS:
+
+```sh
+# unzip the backup
+python3 -m zipfile -e backup.zip .
+```
+
+Windows:
+
+```powershell
+# unzip the backup
+Expand-Archive -LiteralPath backup.zip -DestinationPath .
+```
+
+Once unzipping succeeds you can delete `backup.zip` from the restore
+directory. Keep the original encrypted backup. If the unzipped backup has
+no script, copy `docs/restore.py` from a current bwtidy checkout into the
+restore directory.
 
 ## Run the script
 
@@ -242,8 +270,8 @@ py restore.py
 ```
 
 The script prints one line for each step as it starts and a short result with
-counts. It never prints a value of an item or a password. A line that starts
-with `!` is a problem, and the line after it says what to do.
+counts. A line that starts with `!` is a problem. The script shows legacy
+password fields only on request.
 
 It first checks for the Bitwarden CLI (`bw`) and tells you how to install it
 when it is missing. It keeps bw's state in `bw-state` in the restore directory,
@@ -251,6 +279,11 @@ apart from any CLI state on the machine. Then it asks for your server
 (`https://vault.bitwarden.com` unless you self-host) and the email of the
 account you restore into. bw asks for the master password and any code of
 two-step login. For a new device bitwarden.com mails you a one-time code.
+
+If you pass an unlocked session through `BW_SESSION` and
+`BITWARDENCLI_APPDATA_DIR`, its account must match any server or email you
+pass on the command line. The script uses a temporary copy of CLI state
+from outside the restore directory.
 
 The script checks that the account and its organizations are empty. When the
 account holds something it says how much and imports only after you answer
@@ -271,9 +304,17 @@ At the end it counts the items and attachments of the account and of the
 backup and says whether they match. It also offers to log bw out and to delete
 the restore directory with every decrypted file.
 
-Run the script again after fixing a problem. A second run adds only what is
-missing and says so. Every question also has an option, which
-`python3 restore.py --help` lists.
+Run the script again in the same directory and with the same account after
+fixing a problem. It skips completed imports and retries missing
+attachments and organization item settings. To restore into a different
+account, unzip the backup into a new directory. Run `python3 restore.py --help`
+or `py restore.py --help` on Windows to see the options.
+
+If the script cannot pair an item, use the backup item id from the message
+to find it in `raw/items.json`, `raw/archived.json` or `raw/trash.json`.
+Open those files in a private editor. Compare the item to candidates in
+the web vault. Its files are in the subdirectory of `item-attachments`
+named for that id. Restore the original file name before uploading a file.
 
 Then log bwtidy in to the restored account. If the account changed, first use
 Log out in bwtidy with "Also log out of Bitwarden" checked.

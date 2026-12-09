@@ -32,6 +32,8 @@ with open(path, encoding="utf-8") as file:
 args = [a for a in sys.argv[1:] if a != "--nointeraction"]
 with open(path + ".calls", "a", encoding="utf-8") as log:
     log.write(json.dumps(args) + "\\n")
+with open(path + ".appdata", "a", encoding="utf-8") as log:
+    log.write(os.environ["BITWARDENCLI_APPDATA_DIR"] + "\\n")
 store = vault["store"]
 
 
@@ -58,11 +60,13 @@ locked = ("sync", "list", "get", "import", "create", "edit")
 if args[0] in locked and os.environ.get("BW_SESSION") != vault["session"]:
     fail("Vault is locked.")
 if args == ["--version"]:
-    print("2026.11.1")
+    print(vault.get("version", "2026.11.1"))
 elif args[0] == "status":
     out({{"status": vault["status"], "serverUrl": vault.get("server"),
-          "userEmail": vault.get("email")}})
+          "userEmail": vault.get("email"), "userId": vault.get("user_id")}})
 elif args[0] == "sync":
+    if vault.get("sync_error"):
+        fail(vault["sync_error"])
     print("Syncing complete.")
 elif args[0] == "config":
     vault["server"] = args[2]
@@ -72,6 +76,8 @@ elif args[0] == "logout":
     save()
 elif args[0] in ("login", "unlock"):
     sys.stderr.write("? Master password: [input is hidden]\\n")
+    if vault.get("login_error"):
+        fail(vault["login_error"])
     if args[0] == "login":
         vault["email"] = args[1]
     vault["status"] = "unlocked"

@@ -6,6 +6,8 @@ tests run it against a fake bw. What it does against a real account is test_back
 """
 
 import ast
+import io
+import json
 import os
 import re
 import shutil
@@ -212,7 +214,9 @@ def test_a_run_with_every_option_reads_nothing_and_restores_the_backup(
     assert "  They match" in lines
     [mail] = [i for i in account.items() if i["name"] == "Mail"]
     assert [a["fileName"] for a in mail["attachments"]] == ["codes.txt"]
-    ## the run keeps its own CLI state out of BITWARDENCLI_APPDATA_DIR of the session it got
+    appdata = Path(f"{account.path}.appdata").read_text().splitlines()
+    assert all(Path(path).parent == backup for path in appdata)
+    assert not list(backup.glob("bw-session.*"))
     assert ["logout"] not in account.calls()
 
 
@@ -345,15 +349,145 @@ def test_the_script_logs_in_with_its_own_cli_state(backup: Path, account: FakeAc
 
 
 def test_a_failing_bw_is_shown_without_what_it_echoes(backup: Path, account: FakeAccount):
-    account.set(upload_error=f"Error for {SESSION} with {'A' * 60}")
+    account.set(upload_error=f"Error for {SESSION} and {SECRET} with {'A' * 60}")
     done = run_script(backup, account, *QUIET)
     assert done.returncode == 0, done.stderr
     line, differ = problems(done)
-    assert line.startswith("attachment att-1 of backup item old-login: bw could not upload it:")
+    assert line == "attachment att-1 of backup item old-login: bw could not upload it"
     assert differ.startswith("They differ.")
-    assert "[session key]" in line
-    assert SESSION not in done.stdout
-    assert "A" * 40 not in done.stdout
+    assert SESSION not in done.stdout + done.stderr
+    assert "A" * 40 not in done.stdout + done.stderr
+    assert SECRET not in done.stdout + done.stderr
+
+
+@pytest.mark.parametrize(
+    ("option", "value"), [("--email", "other@example.test"), ("--server", "https://other.example")]
+)
+def test_an_unlocked_session_must_match_the_requested_destination(
+    backup: Path, account: FakeAccount, option: str, value: str
+):
+    account.set(email="vault@example.test", server="https://vault.example")
+    done = run_script(backup, account, option, value, *QUIET)
+    assert done.returncode == 1
+    assert "The unlocked session is for a different account or server." in done.stderr
+    assert account.calls() == [["--version"], ["status"]]
+
+
+def test_restore_progress_is_tied_to_the_destination(backup: Path, account: FakeAccount):
+    account.set(email="vault@example.test", user_id="account-1")
+    first = run_script(backup, account, *QUIET)
+    assert first.returncode == 0, first.stderr
+    account.set(email="other@example.test", user_id="account-2")
+    done = run_script(backup, account, *QUIET)
+    assert done.returncode == 1
+    assert "This directory has restore progress for a different account." in done.stderr
+    assert sum(c[0] == "import" for c in account.calls()) == 1
+
+
+def test_a_failed_sync_uses_a_fixed_diagnostic(backup: Path, account: FakeAccount):
+    account.set(version=SECRET, sync_error=f"Error for {SESSION} and {SECRET}")
+    done = run_script(backup, account, *QUIET)
+    assert done.returncode == 1
+    assert done.stderr.startswith("bw sync failed.")
+    assert SESSION not in done.stdout + done.stderr
+    assert SECRET not in done.stdout + done.stderr
+
+
+def test_authentication_displays_prompts_with_no_cli_diagnostics(
+    backup: Path, account: FakeAccount
+):
+    account.set(status="unauthenticated", login_error=f"Error for {SESSION} and {SECRET}")
+    done = run_script(
+        backup,
+        account,
+        "--server",
+        "https://vault.example",
+        "--email",
+        "me@bwtidy.example",
+        *QUIET,
+        session=False,
+    )
+    assert done.returncode == 1
+    assert done.stderr.startswith("Master password:\nbw login did not succeed.")
+    assert SESSION not in done.stdout + done.stderr
+    assert SECRET not in done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("pointer", ["❯", ">"])
+def test_the_prompt_screen_displays_each_two_step_prompt_without_the_entered_code(capsys, pointer):
+    module = load_script()
+    module.relay_prompts(io.BytesIO(b"? Master password:"))
+    menu = f"? Two-step login method:\r\n{pointer} Authenticator App\r\n  Email\r\n"
+    module.relay_prompts(io.BytesIO(menu.encode()))
+    module.relay_prompts(io.BytesIO(b"\x1b[2K? Two-step login code: 123456"))
+    module.relay_prompts(
+        io.BytesIO(b"? New device verification required. Enter OTP sent to login email: 123456")
+    )
+    assert capsys.readouterr().err.splitlines() == [
+        "Master password:",
+        "Use the arrow keys and Enter. Selected: Authenticator App",
+        "Two-step login code:",
+        "New device verification required. Enter OTP sent to login email:",
+    ]
+
+
+def test_invalid_options_and_invalid_backup_files_do_not_print_input(
+    backup: Path, account: FakeAccount
+):
+    invalid_option = run_script(backup, account, "--unknown", SECRET)
+    assert invalid_option.returncode == 2
+    assert SECRET not in invalid_option.stderr
+    (backup / "raw" / "archived.json").write_text(json.dumps({SECRET: True}))
+    invalid_backup = run_script(backup, account, *QUIET)
+    assert invalid_backup.returncode == 1
+    assert "could not read or write" in invalid_backup.stderr
+    assert SECRET not in invalid_backup.stderr
+
+
+def test_duplicate_organization_names_stop_even_without_organization_exports(
+    backup: Path, account: FakeAccount
+):
+    account.set(
+        organizations=[{"id": "org-one", "name": "Same"}, {"id": "org-two", "name": "Same"}]
+    )
+    done = run_script(backup, account, *QUIET)
+    assert done.returncode == 1
+    assert "organizations of the same name" in done.stderr
+    assert not any(c[0] == "import" for c in account.calls())
+
+
+def test_pairing_uses_content_before_the_unique_fallback():
+    module = load_script()
+    names = module.Names([], [], [])
+    exact = {**NOTE, "id": "old-exact"}
+    fallback = {**NOTE, "id": "old-fallback", "notes": "original"}
+    imported_exact = {**exact, "id": "new-exact"}
+    imported_fallback = {**fallback, "id": "new-fallback", "notes": "normalized"}
+    new = [imported_exact, imported_fallback]
+    assert module.pair([fallback, exact], new, names, names) == {
+        "old-exact": imported_exact,
+        "old-fallback": imported_fallback,
+    }
+    assert module.pair([fallback], new, names, names) == {}
+
+
+def test_one_missing_duplicate_attachment_is_retried_with_its_original_name(
+    tmp_path: Path, account: FakeAccount
+):
+    directory = tmp_path / "duplicate"
+    attachments = ACTIVE["attachments"]
+    assert isinstance(attachments, list)
+    item = {**ACTIVE, "attachments": [*attachments, {"id": "att-2", "fileName": "codes.txt"}]}
+    write_backup(directory, [item], files=FILES)
+    first = run_script(directory, account, *QUIET)
+    assert first.returncode == 0, first.stderr
+    assert "att-2 of backup item old-login: no file in the backup" in first.stdout
+    (directory / "item-attachments" / "old-login" / "att-2-codes.txt").write_bytes(b"second")
+    after = run_script(directory, account, *QUIET)
+    assert after.returncode == 0, after.stderr
+    assert "1 uploaded, 1 already there" in after.stdout
+    [restored] = account.items()
+    assert [attachment["fileName"] for attachment in restored["attachments"]] == ["codes.txt"] * 2
 
 
 ## --- an account that is not empty
@@ -479,14 +613,26 @@ def test_the_page_unzips_with_python_or_expand_archive():
     commands = [line for _, block in SHELL.findall(TEXT) for line in block.splitlines()]
     assert not [line for line in commands if line.split()[:1] in (["jq"], ["unzip"])]
     assert commands.count("python3 -m zipfile -e backup.zip .") == 2
-    assert "Expand-Archive -LiteralPath backup.zip -DestinationPath ." in commands
+    assert any("Expand-Archive -LiteralPath backup.zip -DestinationPath ." in c for c in commands)
 
 
 def test_the_page_decrypts_into_ram_on_linux():
     linux, macos, _ = next(g for g in GROUPS if "age -d" in g[0])
-    assert "/dev/shm/" in linux
+    assert "[ ! -w /dev/shm ] || base=/dev/shm" in linux
     ## macOS has no /dev/shm
     assert "/dev/shm" not in macos
+
+
+def test_the_page_installs_a_python_runtime_on_windows():
+    assert "py install 3" in GROUPS[0][2]
+
+
+def test_the_page_places_unzip_after_the_decryption_and_migration_steps():
+    assert TEXT.index("age -d -o backup.zip") < TEXT.index("### Migrate a backup")
+    assert TEXT.index("### Migrate a backup") < TEXT.index("## Unzip the backup")
+    assert "Once decryption succeeds, unzip" in TEXT
+    assert "copy `docs/restore.py` from a current bwtidy checkout" in TEXT
+    assert "Open those files in a private editor." in TEXT
 
 
 def test_the_powershell_blocks_avoid_unsupported_commands_and_redirection():

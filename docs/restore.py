@@ -25,7 +25,10 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
 import zipfile
+from contextlib import ExitStack
 
 WRITTEN_FOR = "Written for bwtidy COMMIT."
 MIN_PYTHON = (3, 8)
@@ -37,7 +40,15 @@ CLI_STATE = "bw-state"
 PROGRESS = "restore-progress.json"
 UPLOAD = "upload"
 # what bw answers for an attachment of a personal item when the account has no premium
-PREMIUM = "Premium status is required"
+PREMIUM = b"Premium status is required"
+AUTH_PROMPTS = (
+    "Master password:",
+    "Two-step login code:",
+    "New device verification required. Enter OTP sent to login email:",
+)
+METHOD_PROMPT = "Two-step login method:"
+AUTH_METHODS = ("Authenticator App", "Email", "Yubico OTP Security Key", "Cancel")
+TERMINAL_ESCAPE = re.compile(rb"\x1b\[[0-?]*[ -/]*[@-~]")
 # what an import makes anew, and what the key compares by name instead
 LEFT_OUT = {
     "id",
@@ -107,22 +118,31 @@ def main(argv=None):
         print("The bwtidy restore script. " + WRITTEN_FOR)
         bw_path = check_tools(directory)
         backup = read_backup(directory)
-        bw = log_in(bw_path, directory, options)
-        progress = Progress(directory)
-        check_account(bw, progress, options)
-        orgs = check_organizations(bw, backup, progress, options)
-        import_exports(bw, backup, orgs, progress)
-        trash = progress.done("trash")
-        restore_items(bw, backup, orgs, trash)
-        if import_trash(bw, backup, progress, options):
-            trash = True
+        with ExitStack() as temporary_state:
+            bw = log_in(bw_path, directory, options, temporary_state)
+            progress = Progress(directory, destination(bw.status()))
+            check_account(bw, progress, options)
+            orgs = check_organizations(bw, backup, progress, options)
+            import_exports(bw, backup, orgs, progress)
+            trash = progress.done("trash")
             restore_items(bw, backup, orgs, trash)
-        count(bw, backup, orgs, trash)
-        show_legacy_passwords(backup, options)
-        clean_up(bw, directory, options)
+            if import_trash(bw, backup, progress, options):
+                trash = True
+                restore_items(bw, backup, orgs, trash)
+            count(bw, backup, orgs, trash)
+            show_legacy_passwords(backup, options)
+            clean_up(bw, directory, options)
     except Stop as stop:
         sys.stdout.flush()
         print(str(stop), file=sys.stderr)
+        return 1
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, zipfile.BadZipFile):
+        sys.stdout.flush()
+        print(
+            "The restore could not read or write its files or CLI data. "
+            "Check that the backup is fully extracted and the directory is writable.",
+            file=sys.stderr,
+        )
         return 1
     except KeyboardInterrupt:
         print("\nStopped. Run the script again to go on, it adds only what is missing.")
@@ -130,8 +150,13 @@ def main(argv=None):
     return 0
 
 
+class RestoreArguments(argparse.ArgumentParser):
+    def error(self, message):
+        self.exit(2, "Invalid restore options. Run restore.py --help for usage.\n")
+
+
 def parse_options(argv):
-    parser = argparse.ArgumentParser(
+    parser = RestoreArguments(
         prog="restore.py",
         description="Restore a vault from the bwtidy backup in this directory. Every option "
         "answers one of the questions the script asks otherwise.",
@@ -224,11 +249,7 @@ def system():
 
 
 class Bw:
-    """bw with the restore's CLI state and, once unlocked, the session key.
-
-    The session key lives only in the environment of bw's processes. bw's errors are shown
-    without what they may echo of it or of the vault.
-    """
+    """Run bw with the restore's CLI state and, once unlocked, the session key."""
 
     def __init__(self, path, appdata, session=None):
         self.path = path
@@ -236,7 +257,7 @@ class Bw:
         self.session = session
 
     def env(self):
-        env = {k: v for k, v in os.environ.items() if k not in ("BW_SESSION", "BW_PASSWORD")}
+        env = {k: v for k, v in os.environ.items() if not k.startswith("BW_")}
         env["BITWARDENCLI_APPDATA_DIR"] = self.appdata
         if self.session:
             env["BW_SESSION"] = self.session
@@ -251,34 +272,57 @@ class Bw:
                 stdout=stdout,
                 stderr=subprocess.PIPE,
             )
-        except OSError as error:
-            raise Stop("bw could not start: " + str(error.strerror or error)) from None
+        except OSError:
+            raise Stop(
+                "bw could not start. Check its installation and run the script again."
+            ) from None
 
-    def run(self, *args, data=None):
-        """bw's stdout for args, a Stop with bw's cleaned error when it fails."""
-        done = self.call(args, data, subprocess.PIPE)
+    def run(self, *args):
+        """Return bw's output for internal use."""
+        done = self.call(args, None, subprocess.PIPE)
         if done.returncode != 0:
-            raise Stop("bw " + args[0] + " failed: " + self.error(done.stderr))
+            raise Stop("bw " + args[0] + " failed. Check your connection and account permissions.")
         return done.stdout.decode("utf-8", "replace")
 
     def json(self, *args):
-        return json.loads(self.run(*args))
+        try:
+            return json.loads(self.run(*args))
+        except ValueError:
+            raise Stop("bw " + args[0] + " returned unreadable data. Check its version.") from None
 
     def tried(self, *args, data=None):
-        """None when bw did it, else its cleaned error."""
+        """Return a fixed result code for an edit or upload."""
         done = self.call(args, data, subprocess.DEVNULL)
-        return None if done.returncode == 0 else self.error(done.stderr)
+        if done.returncode == 0:
+            return "ok"
+        if args[:2] == ("create", "attachment") and PREMIUM in done.stderr:
+            return "premium"
+        return "failed"
 
     def interactive(self, *args):
-        """The session key that bw prints for args, while bw asks the reader at the terminal."""
+        """Keep bw's terminal input and display only known authentication prompts."""
         try:
-            done = subprocess.run(
-                [self.path, *args, "--raw"], env=self.env(), stdout=subprocess.PIPE
-            )
-        except OSError as error:
-            raise Stop("bw could not start: " + str(error.strerror or error)) from None
-        key = done.stdout.decode("utf-8", "replace").strip()
-        if done.returncode != 0 or not key:
+            with subprocess.Popen(
+                [self.path, *args, "--raw"],
+                env=self.env(),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            ) as process:
+                assert process.stdout is not None and process.stderr is not None
+                prompts = threading.Thread(target=relay_prompts, args=(process.stderr,))
+                prompts.start()
+                try:
+                    key = process.stdout.read().decode("utf-8", "replace").strip()
+                    code = process.wait()
+                finally:
+                    if process.poll() is None:
+                        process.terminate()
+                    prompts.join()
+        except OSError:
+            raise Stop(
+                "bw could not start. Check its installation and run the script again."
+            ) from None
+        if code != 0 or not key:
             raise Stop(
                 "bw " + args[0] + " did not succeed. Check the email, the master "
                 "password and the code, then run the script again."
@@ -288,14 +332,39 @@ class Bw:
     def status(self):
         return self.json("status")
 
-    def error(self, stderr):
-        text = stderr.decode("utf-8", "replace")
-        if self.session:
-            text = text.replace(self.session, "[session key]")
-        # a long token in an error can be a key or an encrypted value
-        text = re.sub(r"[A-Za-z0-9+/=_.|-]{40,}", "[hidden]", text)
-        lines = [line.strip() for line in text.splitlines() if line.strip()]
-        return " ".join(lines[:3])[:300] or "no error message"
+
+def relay_prompts(pipe):
+    # Inquirer redraws prompts without a newline and can split them across writes.
+    recent = b""
+    last = None
+    while True:
+        chunk = pipe.read1(4096)
+        if not chunk:
+            return
+        recent = (recent + chunk)[-8192:]
+        screen = TERMINAL_ESCAPE.sub(b"", recent).decode("utf-8", "replace")
+        markers = ("? " + prompt for prompt in (*AUTH_PROMPTS, METHOD_PROMPT))
+        position, marker = max((screen.rfind(marker), marker) for marker in markers)
+        if position < 0:
+            continue
+        prompt = marker[2:]
+        if prompt == METHOD_PROMPT:
+            menu = screen[position + len(marker) :]
+            selected = {
+                line[2:].strip() for line in menu.splitlines() if line.startswith(("❯ ", "> "))
+            }
+            for method in AUTH_METHODS:
+                if method in selected and method != last:
+                    print(
+                        "Use the arrow keys and Enter. Selected: " + method,
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    last = method
+                    break
+        elif prompt != last:
+            print(prompt, file=sys.stderr, flush=True)
+            last = prompt
 
 
 def cli_state(appdata):
@@ -497,11 +566,18 @@ def same_names(listing):
 class Progress:
     """What earlier runs imported, so a second run adds only what is missing."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, account):
         self.path = os.path.join(directory, PROGRESS)
+        self.account = account
         self.imported = []
         if os.path.isfile(self.path):
-            self.imported = load(self.path).get("imported", [])
+            saved = load(self.path)
+            if saved.get("imported") and saved.get("account") != self.account:
+                raise Stop(
+                    "This directory has restore progress for a different account. "
+                    "Unzip the backup into a new directory to restore to this account."
+                )
+            self.imported = saved.get("imported", [])
 
     def done(self, what):
         return what in self.imported
@@ -515,8 +591,16 @@ class Progress:
         self.save()
 
     def save(self):
-        with open(self.path, "w", encoding="utf-8") as file:
-            json.dump({"imported": self.imported}, file)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=os.path.dirname(self.path), delete=False
+        ) as file:
+            path = file.name
+            json.dump({"account": self.account, "imported": self.imported}, file)
+        try:
+            os.replace(path, self.path)
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
 
 
 # --- the steps
@@ -536,8 +620,9 @@ def check_tools(directory):
     # the full path finds bw.cmd of an npm install on Windows too
     path = str(found["bw"])
     # bw starts with its state even for its version, so it gets the restore's own
-    version = Bw(path, os.path.join(directory, CLI_STATE)).run("--version").strip()
-    result("Python " + platform.python_version() + ", bw " + version)
+    version = Bw(path, local_state(directory)).run("--version").strip()
+    found_version = "bw " + CLI_VERSION if version == CLI_VERSION else "bw is available"
+    result("Python " + platform.python_version() + ", " + found_version)
     return path
 
 
@@ -570,26 +655,63 @@ def read_backup(directory):
     return backup
 
 
-def log_in(bw_path, directory, options):
+def local_state(directory):
+    appdata = os.path.join(directory, CLI_STATE)
+    if os.path.islink(appdata) or os.path.islink(os.path.join(appdata, "data.json")):
+        raise Stop(
+            "Move the linked bw-state out of the restore directory and run the script again."
+        )
+    return appdata
+
+
+def destination(status):
+    return {
+        "server": (status.get("serverUrl") or DEFAULT_SERVER).rstrip("/"),
+        "email": (status.get("userEmail") or "").lower(),
+        "id": status.get("userId"),
+    }
+
+
+def matches_destination(status, server, email):
+    account = destination(status)
+    found_server, found_email = account["server"], account["email"]
+    return (not server or server.rstrip("/") == found_server) and (
+        not email or email.lower() == found_email
+    )
+
+
+def log_in(bw_path, directory, options, temporary_state):
     """bw unlocked in the account to restore into."""
     step("Logging in")
     appdata = os.environ.get("BITWARDENCLI_APPDATA_DIR")
     session = os.environ.get("BW_SESSION")
     if appdata and session:
+        local = local_state(directory)
+        if os.path.realpath(appdata) != os.path.realpath(local):
+            # bw opens its state for writing even when asked only for status.
+            snapshot = temporary_state.enter_context(
+                tempfile.TemporaryDirectory(prefix="bw-session.", dir=directory)
+            )
+            state_file = os.path.join(appdata, "data.json")
+            if os.path.isfile(state_file):
+                shutil.copyfile(state_file, os.path.join(snapshot, "data.json"))
+            appdata = snapshot
         bw = Bw(bw_path, appdata, session)
-        if bw.status().get("status") == "unlocked":
+        status = bw.status()
+        if status.get("status") == "unlocked":
+            if not matches_destination(status, options.server, options.email):
+                raise Stop(
+                    "The unlocked session is for a different account or server. "
+                    "Unset BW_SESSION and BITWARDENCLI_APPDATA_DIR and run the script again."
+                )
             result("Using the unlocked session of BW_SESSION and BITWARDENCLI_APPDATA_DIR")
             return bw
-        result("BW_SESSION does not unlock BITWARDENCLI_APPDATA_DIR, so the script logs in itself")
-    bw = Bw(bw_path, os.path.join(directory, CLI_STATE))
+        result("BW_SESSION did not unlock the vault. The script will log in.")
+    bw = Bw(bw_path, local_state(directory))
     os.makedirs(bw.appdata, exist_ok=True)
     status = bw.status()
     if status.get("status") != "unauthenticated":
-        server = (status.get("serverUrl") or DEFAULT_SERVER).rstrip("/")
-        email = (status.get("userEmail") or "").lower()
-        if (not options.server or options.server.rstrip("/") == server) and (
-            not options.email or options.email.lower() == email
-        ):
+        if matches_destination(status, options.server, options.email):
             result("bw is logged in from an earlier run. bw asks for the master password.")
             bw.session = bw.interactive("unlock")
             result("Unlocked")
@@ -599,9 +721,13 @@ def log_in(bw_path, directory, options):
     email = options.email or ""
     while not email:
         email = ask("Email of the account to restore into:", "--email")
-    bw.run("config", "server", server or DEFAULT_SERVER)
+    server = server or DEFAULT_SERVER
+    bw.run("config", "server", server)
     result("bw asks for the master password and any code the login needs.")
     bw.session = bw.interactive("login", email)
+    status = bw.status()
+    if status.get("status") != "unlocked" or not matches_destination(status, server, email):
+        raise Stop("bw did not unlock the selected account. Check the server and email.")
     result("Logged in")
     return bw
 
@@ -678,19 +804,16 @@ class Organizations:
 def check_organizations(bw, backup, progress, options):
     step("Checking the organizations")
     orgs = Organizations()
-    if not backup.organizations:
-        result("The backup has none")
-        return orgs
     while True:
         account = bw.json("list", "organizations")
-        duplicates = same_names(account)
-        if duplicates:
+        if same_names(account):
             raise Stop(
-                "The account has organizations of the same name: "
-                + ", ".join(duplicates)
-                + ". Give each a name of its own in the web vault and run the script "
-                "again."
+                "The account has organizations of the same name. Give each a name of its "
+                "own in the web vault and run the script again."
             )
+        if not backup.organizations:
+            result("The backup has none")
+            return orgs
         by_name = {org["name"]: org["id"] for org in account}
         missing = [
             org
@@ -732,6 +855,10 @@ def check_organizations_empty(bw, backup, orgs, progress, options):
         for item in bw.json(*listing):
             if item.get("organizationId"):
                 held.setdefault(item["organizationId"], set()).add(item["id"])
+    state = cli_state(bw.appdata)
+    for item_id, item in ((state_ciphers(state) if state else None) or {}).items():
+        if item.get("organizationId"):
+            held.setdefault(item["organizationId"], set()).add(item_id)
     full = [
         (org["name"], len(held.get(orgs.by_backup_id[org["id"]], ())))
         for org in backup.organizations
@@ -859,11 +986,11 @@ def set_folders(bw, old, pairs, old_names, new_names):
         edited = dict(bw.json("get", "item", target["id"]), **wanted)
         encoded = base64.b64encode(json.dumps(edited).encode("utf-8"))
         # bw reads the encoded item from stdin, as a long one exceeds the Windows command line
-        error = bw.tried("edit", "item", target["id"], data=encoded)
-        if error is None:
+        if bw.tried("edit", "item", target["id"], data=encoded) == "ok":
             changed += 1
         else:
-            problem("organization item " + target["id"] + ": bw could not edit it: " + error)
+            problem("organization item " + target["id"] + ": bw could not edit it")
+            result("Check your permissions and run the script again.")
     result(f"{changed} set, {right} already right")
     if lacking:
         result("Create the missing folders in the web vault and run the script again.")
@@ -891,15 +1018,15 @@ def upload_attachments(bw, backup, old, pairs):
                 failed += 1
                 problem(said + ": no file in the backup, not uploaded")
             else:
-                error = upload(bw, backup, source, attachment, file_name, target["id"])
-                if error is None:
+                outcome = upload(bw, backup, source, attachment, file_name, target["id"])
+                if outcome == "ok":
                     uploaded += 1
-                elif PREMIUM in error:
+                elif outcome == "premium":
                     premium += 1
                     problem(said + ": needs premium on a personal item, not uploaded")
                 else:
                     failed += 1
-                    problem(said + ": bw could not upload it: " + error)
+                    problem(said + ": bw could not upload it")
     shutil.rmtree(backup.path(UPLOAD), ignore_errors=True)
     result(f"{uploaded} uploaded, {there_already} already there")
     if premium:
@@ -912,7 +1039,7 @@ def upload_attachments(bw, backup, old, pairs):
 
 
 def upload(bw, backup, source, attachment, file_name, item_id):
-    """Upload the file under its real file name, None when bw did it, else its error."""
+    """Upload the file under its original file name."""
     # bw names an attachment after its file
     folder = backup.path(UPLOAD, attachment)
     os.makedirs(folder, exist_ok=True)
@@ -1011,7 +1138,7 @@ def clean_up(bw, directory, options):
     os.chdir(os.path.dirname(directory))
     shutil.rmtree(directory, ignore_errors=True)
     if os.path.exists(directory):
-        problem("Some files are left in " + directory + ". Delete them by hand.")
+        problem("Some files remain in the restore directory. Delete them by hand.")
     else:
         result("The directory with the decrypted files is deleted")
 

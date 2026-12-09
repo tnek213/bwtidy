@@ -75,7 +75,14 @@ def restore_dir(tmp_path: Path) -> Path:
         archived=[BACKUP_ARCHIVED],
         files={"old-archived/shelved.txt": b"archived\n"},
     )
-    (directory / "restore-progress.json").write_text(json.dumps({"imported": ["personal"]}))
+    (directory / "restore-progress.json").write_text(
+        json.dumps(
+            {
+                "account": {"server": "https://vault.bitwarden.com", "email": "", "id": None},
+                "imported": ["personal"],
+            }
+        )
+    )
     return directory
 
 
@@ -112,6 +119,25 @@ def test_the_archived_item_is_found_by_the_cli_state_and_needs_premium(restore_d
     ## the archived item in the trash is left out, as the trash import brings it back
     assert ["get", "item", "new-binned"] not in account.calls()
     assert ["get", "item", "new-archived"] in account.calls()
+
+
+def test_an_organization_with_only_archived_items_needs_confirmation(tmp_path: Path):
+    directory = tmp_path / "restore"
+    write_backup(directory, [BACKUP_ACTIVE])
+    organization = {"id": "org-one", "name": "Example"}
+    (directory / "raw" / "organizations.json").write_text(json.dumps([organization]))
+    archived = {**ARCHIVED, "organizationId": organization["id"]}
+    account = FakeAccount(tmp_path, [archived], premium=False)
+    account.set(organizations=[organization])
+    state = {"user_1_ciphers_ciphers": {archived["id"]: archived}}
+    (account.appdata / "data.json").write_text(json.dumps(state))
+
+    done = run_script(directory, account, *QUIET)
+
+    assert done.returncode == 1
+    assert problems(done) == ["Example is not empty, it holds 1 items."]
+    assert "Import into them anyway?" in done.stderr
+    assert not changes(account)
 
 
 def test_the_count_takes_each_item_once_without_premium(restore_dir: Path):
