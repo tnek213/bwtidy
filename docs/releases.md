@@ -20,6 +20,10 @@ Changes on main that are not yet in a versioned Docker image.
   first showed up, in the demo's usage numbers, in place of the share that
   succeeded, which counted expected refusals as failures
   ([#472](https://github.com/tnek213/bwtidy/pull/472))
+- Keep both attachments of an item whose file names differ only in case when
+  you restore a backup on macOS or Windows, where unzipping merged them into one
+  file and the restore uploaded its bytes for both
+  ([#474](https://github.com/tnek213/bwtidy/pull/474))
 
 ## 1.0.0-beta.9
 
