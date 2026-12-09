@@ -25,6 +25,8 @@ TEMPLATE = {
 ITEM = "Code forge"
 ## AG Grid shows its tooltip after 500 ms
 TOOLTIP_WAIT = 1000
+SCROLL_TIMEOUT = 30
+SCROLL_CHECK_MS = 1000
 
 
 def save_templates(api: Api, templates: list[dict[str, Any]]) -> None:
@@ -52,6 +54,28 @@ def suffix_page(unlocked_page: Page, api: Api) -> Iterator[Page]:
 
 def header(page: Page, column: str) -> Locator:
     return page.locator(f'.ag-header-row-column .ag-header-cell[col-id="{column}"]')
+
+
+def scroll_grid(page: Page, to_end: bool) -> None:
+    """Set the grid's horizontal scroll, again until the type header follows it.
+
+    AG Grid shows its horizontal scrollbar 100 ms after the columns overflow. Until then a scroll
+    set from script is lost, and the scrollbar takes the body's position back when it shows.
+    """
+    scrollbar = page.locator(".ag-body-horizontal-scroll-viewport")
+    left = "element.scrollWidth" if to_end else "0"
+    type_header = expect(header(page, "type"))
+    deadline = time.monotonic() + SCROLL_TIMEOUT
+    while True:
+        scrollbar.evaluate(f"element => {{ element.scrollLeft = {left} }}")
+        try:
+            if to_end:
+                type_header.not_to_be_in_viewport(timeout=SCROLL_CHECK_MS)
+            else:
+                type_header.to_be_in_viewport(ratio=1, timeout=SCROLL_CHECK_MS)
+            return
+        except AssertionError:
+            assert time.monotonic() < deadline, "the grid did not follow its horizontal scroll"
 
 
 def set_columns(page: Page, columns: list[str], visible: bool) -> None:
@@ -95,11 +119,10 @@ def test_a_type_column_scrolled_out_of_view_shows_after_the_name(suffix_page: Pa
     expect(header(page, "type")).to_be_visible()
     expect(name.locator("[data-suffix]")).to_have_count(0)
 
-    scrollbar = page.locator(".ag-body-horizontal-scroll-viewport")
-    scrollbar.evaluate("element => { element.scrollLeft = element.scrollWidth }")
+    scroll_grid(page, to_end=True)
     expect(name.get_by_role("img", name="Login")).to_be_visible()
     ## the template column is pinned, so it never scrolls away
     expect(name.locator("[data-suffix='template']")).to_have_count(0)
 
-    scrollbar.evaluate("element => { element.scrollLeft = 0 }")
+    scroll_grid(page, to_end=False)
     expect(name.locator("[data-suffix]")).to_have_count(0)

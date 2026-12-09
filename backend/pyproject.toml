@@ -8,7 +8,7 @@ authors = [
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.13"
 dependencies = [
-    "cryptography>=50.0.2,<51",
+    "cryptography>=51.0.1,<52",
     "fastapi>=0.165,<0.166",
     "httpx2>=2.16,<3",
     "mcp>=2.3.0,<3",
@@ -34,12 +34,12 @@ dev = [
     "pytest-xdist>=3.8.0,<4",
     "pyyaml>=6.0.4,<7",
     "ruff>=0.17,<0.18",
-    "ty>=0.0.1,<0.1",
+    "ty>=1.2.0,<2",
 ]
 docs = [
     "markdown-it-py>=4.3.0,<5",
     "resvg-py>=0.5.0,<0.6",
-    "zensical==0.1.4",
+    "zensical==0.1.5",
 ]
 
 [tool.ty.environment]

@@ -1046,8 +1046,14 @@ The public panel is the Usage section under the start button, made in the
 HTML itself, so it works without JavaScript:
 
 - The plain numbers of the last 200 days and of today (from midnight UTC):
-  the demo vaults used, the UI operations, the MCP calls and the share that
-  succeeded. Below them the visitors turned away and how long a start took.
+  the demo vaults used, the UI operations and the MCP calls. Below them the
+  visitors turned away and how long a start took.
+- The unexpected errors (the ones under Errors) beside them, with the time of
+  the last one today or "none today". They cover the last 7 days or the time
+  since the running version first showed up, whichever is longer. So a fix
+  clears them 7 days after its release at the latest. The Errors table covers
+  the same window. The stats keep one row per error with its count across all
+  time. An error last seen in the window counts with its whole count.
 - How long the last `DEMO_STATS_DEMOS` (30) demos that ended were actively
   used: the shortest, the median, the average and the longest time, as M:SS
   or H:MM:SS, with the count of demos found (fewer early on). A demo counts
@@ -1084,7 +1090,11 @@ HTML itself, so it works without JavaScript:
 `GET /demo/stats.json` answers what the panel shows. It adds a `demo` key to
 `summary(conn, 200)` with the demo totals, `today` and `active_time` (`demos`,
 `min`, `median`, `average` and `max` in whole seconds, all `null` before a
-demo has ended) alongside the `days` and `traffic` for the charts. The HTML
+demo has ended) alongside the `days` and `traffic` for the charts. Its
+`errors` cover the errors' window instead of the 200 days. The `demo` key names
+that window in `errors_window` (`since` and `version`, which is `null` when the
+7 days win). `today` adds `errors_last_seen`, the newest error of the day or
+`null`. The HTML
 and JSON use the same summary cached for 60 seconds. Neither holds a vault id,
 a visitor's own timeline, a frame or a fingerprint. A read that fails shows
 "The usage numbers cannot be shown right now." on the start page and answers

@@ -16,8 +16,12 @@ Changes on main that are not yet in a versioned Docker image.
   empty and does every step after decrypting and unzipping, in place of the six
   programs the restore page had you save
   ([#462](https://github.com/tnek213/bwtidy/pull/462))
+- See the unexpected errors of the last 7 days, or since the running version
+  first showed up, in the demo's usage numbers, in place of the share that
+  succeeded, which counted expected refusals as failures
+  ([#472](https://github.com/tnek213/bwtidy/pull/472))
 - Run an image with Debian's security fixes for glibc, on a newer base image
-  that has them ([#458](https://github.com/tnek213/bwtidy/pull/458))
+  that has them ([#475](https://github.com/tnek213/bwtidy/pull/475))
 
 ## 1.0.0-beta.9
 
