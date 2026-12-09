@@ -1,4 +1,4 @@
-"""The MCP server (docs/spec.md, MCP and the queue): the agent reads the vault and proposes.
+"""The MCP server (docs/explanation/mcp.md): the agent reads the vault and proposes.
 
 It runs inside the backend process, which holds the unlocked session, and is served as
 streamable HTTP at /mcp. Every tool answers only while a session is unlocked and a logged in

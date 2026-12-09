@@ -1,4 +1,4 @@
-"""The gateway's backups root (docs/spec.md, Gateway): each account's backups directory outside its
+"""The gateway's backups root: each account's backups directory outside its
 account directory."""
 
 import os

@@ -1,4 +1,4 @@
-"""The note section of sections/note.py (docs/spec.md, The tool note): the expected name of the
+"""The note section of sections/note.py (docs/explanation/tool-note.md): the expected name of the
 tool note, bwtidy without the section, and its change."""
 
 import json

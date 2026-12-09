@@ -121,3 +121,29 @@ An edit can also come in four other ways:
   `api/templates.py`) call the write path directly without the queue.
 - `POST /api/operations` (`api/operations.py`) calls the write path directly
   without the queue, for scripts and test setup.
+
+Every way in meets the tool note guard (`check_tool_note` in
+`writes/check.py`), which refuses any operation that touches the note. Only
+bwtidy's own writes of the note pass: a queued section save, rename back and
+keep name. Each says so in its call to the write path, so the guard never
+judges by a column of the operation.
+
+## Rules of the write path
+
+These decisions hold for every write, and a new kind of operation keeps them:
+
+- An item is written by a `GET` of the whole item and a `PUT` of the whole
+  object with only the touched leaves changed. So the passkeys and password
+  history survive, and so do the attachments and the fields that bwtidy does
+  not know.
+- A change of an item's type is never a `PUT` with a new `type`. The write
+  creates a new item with the mapped values, copies the attachments and moves
+  the old item to the trash (`writes/create.py`). A move into the personal
+  vault works the same way.
+- Nothing is deleted for good but an empty folder and the old file of an
+  attachment rename, since Bitwarden has no trash for an attachment. Every
+  other delete moves the item to the trash.
+- The backend reaches the server only through `bw serve` and never calls the
+  server's API around it.
+- The chain of own writes holds only what the write path wrote itself
+  (`vault/own_writes.py`). So it never hides a change made elsewhere.

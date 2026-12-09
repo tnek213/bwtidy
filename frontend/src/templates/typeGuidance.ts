@@ -1,5 +1,5 @@
 // When to pick each item type, shown under the type select of the template editor
-// (docs/spec.md, Templates). Keyed like ITEM_TYPES.
+// (docs/reference/ui.md, Templates). Keyed like ITEM_TYPES.
 
 interface TypeGuidance {
   useFor: string[]

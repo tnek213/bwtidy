@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from './api.ts'
 
-// How dates and times are shown (docs/spec.md, Settings), the values of GET /api/settings/display.
+// How dates and times are shown (docs/reference/ui.md, Settings), the values of GET /api/settings/display.
 export type DateFormat = 'system' | 'iso' | 'europe' | 'europe-dots' | 'usa'
 
-// The display settings of the account (docs/spec.md, Settings), kept by the backend so they follow it to every browser.
+// The display settings of the account (docs/reference/ui.md, Settings), kept by the backend so they follow it to every browser.
 export interface Display {
   dateFormat: DateFormat
   hideToolNote: boolean

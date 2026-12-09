@@ -19,7 +19,7 @@ interface TypedPattern {
   removedAtStart: number
 }
 
-// The typing rules of the pattern field (docs/spec.md, Datatypes): a ^ first and a $ last tick
+// The typing rules of the pattern field (docs/reference/ui.md, Datatypes): a ^ first and a $ last tick
 // Whole value and go, and while it is ticked either one alone goes too, as it says nothing more.
 export function typedPattern(text: string, wholeValue: boolean): TypedPattern {
   const start = text.startsWith('^')

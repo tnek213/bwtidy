@@ -128,6 +128,8 @@ class BackupRun:
         self.restore_doc.write_text(
             "# Restoring\n\nWritten for bwtidy COMMIT. The project: https://example.test\n"
         )
+        self.restore_script = tmp_path / "restore.py"
+        self.restore_script.write_text('WRITTEN_FOR = "Written for bwtidy COMMIT."\n')
         monkeypatch.setenv("FAKE_BW_LOG", str(self.log))
         monkeypatch.setenv("FAKE_BW_TRASH", json.dumps([TRASHED_ITEM]))
         self.monkeypatch = monkeypatch
@@ -155,6 +157,7 @@ class BackupRun:
                 timeout=timeout,
                 version=VERSION,
                 restore_doc=self.restore_doc,
+                restore_script=self.restore_script,
             )
 
         return asyncio.run(go())
@@ -200,6 +203,7 @@ def test_backup_holds_every_member(env: BackupRun):
             "raw/items.json",
             "raw/organizations.json",
             "raw/trash.json",
+            "restore.py",
         ]
         assert json.loads(archive.read("org-org1-export.json"))["org"] == "org1"
         assert json.loads(archive.read("raw/items.json")) == ITEMS
@@ -216,6 +220,8 @@ def test_backup_holds_every_member(env: BackupRun):
         manual = archive.read("RESTORE.md").decode()
         assert f"Written for bwtidy {VERSION}. The project: https://example.test" in manual
         assert "COMMIT" not in manual
+        script = archive.read("restore.py").decode()
+        assert script == f'WRITTEN_FOR = "Written for bwtidy {VERSION}."\n'
 
 
 def test_a_backup_without_its_manual_is_still_written(
@@ -230,15 +236,28 @@ def test_a_backup_without_its_manual_is_still_written(
     assert any("RESTORE.md" in r.getMessage() for r in caplog.records)
 
 
-def test_the_manual_names_the_cli_version_the_image_installs():
-    """docs/restore.md says which Bitwarden CLI to install, the one the image's lock file pins."""
+def test_a_backup_without_its_script_is_still_written(
+    env: BackupRun, caplog: pytest.LogCaptureFixture
+):
+    env.restore_script.unlink()
+    with caplog.at_level("WARNING", logger="bwtidy.backups.collect"):
+        info = env.backup()
+    with open_backup(env, info.name) as archive:
+        assert "restore.py" not in archive.namelist()
+        assert "RESTORE.md" in archive.namelist()
+    assert any("restore.py" in r.getMessage() for r in caplog.records)
+
+
+def test_the_script_names_the_cli_version_the_image_installs():
+    """docs/restore.py says which Bitwarden CLI to install, the one the image's lock file pins."""
     root = Path(__file__).resolve().parents[4]
     package = json.loads((root / "docker" / "bitwarden-cli" / "package.json").read_text())
     pinned = package["dependencies"]["@bitwarden/cli"]
     assert re.fullmatch(r"[0-9.]+", pinned)
-    manual = (root / "docs" / "restore.md").read_text()
-    assert f"@bitwarden/cli@{pinned}" in manual
-    assert manual.count(RESTORE_DOC_COMMIT) == 1
+    script = (root / "docs" / "restore.py").read_text()
+    assert f'\nCLI_VERSION = "{pinned}"\n' in script
+    for name in ("restore.md", "restore.py"):
+        assert (root / "docs" / name).read_text().count(RESTORE_DOC_COMMIT) == 1, name
 
 
 def test_every_attachment_is_filed_by_item_id(env: BackupRun):

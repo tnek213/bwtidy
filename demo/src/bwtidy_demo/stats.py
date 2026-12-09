@@ -1,6 +1,6 @@
 """The demo's usage stats (dev/demo.md, Usage stats): what it adds to bwtidy's, and the panel.
 
-bwtidy's gateway records them (docs/spec.md, Usage stats). The demo labels each account's events
+bwtidy's gateway records them. The demo labels each account's events
 with its four-word vault id, and adds to every capacity sample what only the demo knows: the
 vaults started and the visitors turned away since the last sample, how long the starts took,
 and the controller's ready and building vaults and DEMO_MAX.
@@ -15,6 +15,7 @@ import html
 import logging
 import math
 import sqlite3
+import statistics
 import time
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
@@ -22,16 +23,16 @@ from pathlib import Path
 from typing import Any
 
 from bwtidy.gateway.accounts import AccountKey
-from bwtidy.stats.db import read_stats, stamp
+from bwtidy.stats.db import TIME_FORMAT, read_stats, stamp
 from bwtidy.stats.labels import UI_OPERATION_LABELS
 from bwtidy.stats.parse import MCP, UI
-from bwtidy.stats.summary import since, summary
+from bwtidy.stats.summary import summary
 
 log = logging.getLogger(__name__)
 
 ## what the summary covers: the 200 days bwtidy keeps every event of
 DAYS = 200
-## what the chart shows, an hour per point
+## what the chart shows, a bar per UTC day
 CHART_DAYS = 14
 CACHE_SECONDS = 60.0
 ## how often the controller's counts are asked for, so a sample is never far behind them
@@ -50,6 +51,23 @@ LINE = (
 UNAVAILABLE = "The usage numbers cannot be shown right now."
 ## the controller's counts a sample keeps, by their name in GET /status
 STATUS_FIELDS = ("ready", "building", "max")
+## how many of the demos that ended last the active time covers (DEMO_STATS_DEMOS)
+DEMOS = 30
+## a demo with an event this recent may still be running, so it does not count yet
+ENDED_AFTER = timedelta(minutes=5)
+## The UI operations the frontend sends on a timer, not on a click (setInterval, setTimeout and
+## refetchInterval in frontend/src): the heartbeat, the session check, the queue and auto-commit
+## polls and the Bitwarden login's output poll. A tab left open keeps sending them until the
+## idle timeout ends the demo, so they say nothing about use. Every MCP call is an action.
+BACKGROUND = frozenset(
+    {
+        "POST /api/session/heartbeat",
+        "GET /api/session",
+        "GET /api/queue",
+        "GET /api/queue/auto-commit",
+        "GET /api/bw-login/output",
+    }
+)
 
 
 def vault_id(key: AccountKey) -> str:
@@ -146,23 +164,24 @@ def today(conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
     }
 
 
-def hours(conn: sqlite3.Connection, now: datetime) -> list[dict[str, Any]]:
-    """Each hour of the last CHART_DAYS with a sample: the most sessions at once, the most
-    there may be (DEMO_MAX, else the gateway's cap) and the visitors turned away."""
+def days(conn: sqlite3.Connection, now: datetime) -> list[dict[str, Any]]:
+    """Each UTC day of the last CHART_DAYS with a sample, today included: the most sessions at
+    once, the most there may be (DEMO_MAX, else the gateway's cap) and the visitors turned away."""
+    midnight = now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     rows = conn.execute(
-        f'SELECT substr(at, 1, 13), max(active), max("limit"), max({number("max")}),'
+        f'SELECT substr(at, 1, 10), max(active), max("limit"), max({number("max")}),'
         f" coalesce(sum({number('turned_away')}), 0) FROM capacity WHERE at >= ?"
-        " GROUP BY substr(at, 1, 13) ORDER BY 1",
-        (since(CHART_DAYS, now),),
+        " GROUP BY substr(at, 1, 10) ORDER BY 1",
+        (stamp(midnight - timedelta(days=CHART_DAYS - 1)),),
     ).fetchall()
     return [
         {
-            "hour": f"{hour}:00:00Z",
+            "day": day,
             "active": active,
             "capacity": demo_max if demo_max is not None else limit,
             "turned_away": away,
         }
-        for hour, active, limit, demo_max, away in rows
+        for day, active, limit, demo_max, away in rows
     ]
 
 
@@ -202,7 +221,41 @@ def traffic(conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
     }
 
 
-def read_usage(path: Path, now: datetime) -> dict[str, Any]:
+def moment(at: str) -> datetime:
+    return datetime.strptime(at, TIME_FORMAT).replace(tzinfo=UTC)
+
+
+def active_time(conn: sqlite3.Connection, start: str, now: datetime, demos: int) -> dict[str, Any]:
+    """How long the demos that ended last were actively used, in whole seconds: from a demo's
+    first event to its last one that is not BACKGROUND. Only the numbers over all of them."""
+    background = sorted(BACKGROUND)
+    marks = ", ".join("?" * len(background))
+    rows = conn.execute(
+        "SELECT min(at), max(at), max(CASE WHEN channel = ? AND operation IN"
+        f" ({marks}) THEN NULL ELSE at END) FROM events WHERE at >= ? GROUP BY account",
+        (UI, *background, start),
+    ).fetchall()
+    running = stamp(now - ENDED_AFTER)
+    ended = sorted(
+        ((newest, first, acted) for first, newest, acted in rows if newest <= running),
+        reverse=True,
+    )[:demos]
+    durations = [
+        max(0, round((moment(acted) - moment(first)).total_seconds())) if acted else 0
+        for _, first, acted in ended
+    ]
+    if not durations:
+        return {"demos": 0, "min": None, "median": None, "average": None, "max": None}
+    return {
+        "demos": len(durations),
+        "min": min(durations),
+        "median": round(statistics.median(durations)),
+        "average": round(statistics.mean(durations)),
+        "max": max(durations),
+    }
+
+
+def read_usage(path: Path, now: datetime, demos: int = DEMOS) -> dict[str, Any]:
     """What /demo/stats.json answers and the panel shows: bwtidy's summary of the last DAYS days
     and the demo's own numbers. It never holds a vault id."""
     conn = read_stats(path)
@@ -213,9 +266,10 @@ def read_usage(path: Path, now: datetime) -> dict[str, Any]:
             **found,
             "demo": {
                 **extras(conn, found["since"]),
+                "active_time": active_time(conn, found["since"], now, demos),
                 "today": today(conn, now),
                 "chart_days": CHART_DAYS,
-                "hours": hours(conn, now),
+                "days": days(conn, now),
                 "traffic": traffic(conn, now),
             },
         }
@@ -234,11 +288,13 @@ class UsageCache:
     def __init__(
         self,
         path: Path,
+        demos: int = DEMOS,
         ttl: float = CACHE_SECONDS,
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] = utc_now,
     ) -> None:
         self.path = path
+        self.demos = demos
         self.ttl = ttl
         self._clock = clock
         self._now = now
@@ -257,7 +313,7 @@ class UsageCache:
             if self._fresh():
                 return self._value
             try:
-                value = await asyncio.to_thread(read_usage, self.path, self._now())
+                value = await asyncio.to_thread(read_usage, self.path, self._now(), self.demos)
                 self._failing = False
             except Exception as error:
                 if not self._failing:
@@ -283,6 +339,25 @@ def share(ok: int, failed: int) -> str:
 
 def seconds(value: float | None) -> str:
     return "none yet" if value is None else f"{value:g} s"
+
+
+def clock(value: int) -> str:
+    """Whole seconds as M:SS, or H:MM:SS from an hour on."""
+    hours, rest = divmod(value, 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours}:{minutes:02}:{secs:02}" if hours else f"{minutes}:{secs:02}"
+
+
+def active_line(active: dict[str, Any]) -> str:
+    demos = active["demos"]
+    if not demos:
+        return "No demo has ended yet."
+    return (
+        f"Last {demos} demo{'' if demos == 1 else 's'}, time actively used:"
+        f" {clock(active['min'])} at least,"
+        f" {clock(active['median'])} median, {clock(active['average'])} on average"
+        f" and {clock(active['max'])} at most."
+    )
 
 
 def tile(value: str, label: str, today_text: str) -> str:
@@ -398,24 +473,25 @@ def render(usage: dict[str, Any] | None) -> str:
             f"Starting a demo took {seconds(demo['wait_seconds_average'])} on average"
             f" and {seconds(demo['wait_seconds_longest'])} at most."
         )
+    facts.append(active_line(demo["active_time"]))
     chart_rows = [
         [
-            html.escape(hour["hour"][:13].replace("T", " ") + ":00"),
-            count(hour["active"]),
-            count(hour["capacity"]),
-            count(hour["turned_away"]),
+            html.escape(row["day"]),
+            count(row["active"]),
+            count(row["capacity"]),
+            count(row["turned_away"]),
         ]
-        for hour in demo["hours"]
+        for row in demo["days"]
     ]
     chart_table = (
         table(
-            "Sessions per hour",
-            ["Hour (UTC)", "Active sessions", "Capacity", "Turned away"],
+            "Sessions per day",
+            ["Day (UTC)", "Most at once", "Capacity", "Turned away"],
             chart_rows,
             {1, 2, 3},
         )
         if chart_rows
-        else "<p>No hours sampled yet.</p>"
+        else "<p>No days sampled yet.</p>"
     )
     operations = [
         [
@@ -429,7 +505,7 @@ def render(usage: dict[str, Any] | None) -> str:
     operations_table = (
         table(
             "Operations by channel",
-            ["Channel", "Operation", "Succeeded", "Failed"],
+            ["Channel", "Operation", "Succeeded", "Refused"],
             operations,
             {2, 3},
         )
@@ -450,13 +526,13 @@ def render(usage: dict[str, Any] | None) -> str:
         if errors
         else "<p>No errors so far.</p>"
     )
-    days = demo["chart_days"]
+    chart_days = demo["chart_days"]
     return f"""<section class="card usage" aria-labelledby="usage-title">
   <h2 id="usage-title">Usage</h2>
   <p>{LINE}</p>
   <div class="tiles">{tiles}</div>
   <p class="facts">{" ".join(facts)}</p>
-  <h3>Sessions per hour, last {days} days</h3>
+  <h3>Most sessions at once per day, last {chart_days} days</h3>
   <div id="usage-chart" class="chart" data-src="/demo/stats.json" aria-hidden="true" hidden></div>
   <details>
     <summary>The chart as a table</summary>

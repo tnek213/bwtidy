@@ -1,4 +1,4 @@
-"""The usage stats file (docs/spec.md, Usage stats): its migrations, its writes and its retention.
+"""The usage stats file: its migrations, its writes and its retention.
 
 One SQLite file for the whole gateway, outside every account directory, in WAL mode. Its schema
 version is in PRAGMA user_version and moves up through MIGRATIONS, one numbered step at a time.

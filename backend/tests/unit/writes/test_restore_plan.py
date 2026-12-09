@@ -1,7 +1,7 @@
 """The restore plan (writes/restore_plan.py): the attachments a backup must hold for an item
 created anew, and the restore mark of the change log (a change is marked by the first later
-restore that put one of its items back from its own backup or an older one, docs/spec.md,
-Change log)."""
+restore that put one of its items back from its own backup or an older one,
+docs/reference/ui.md, Change log)."""
 
 import copy
 from pathlib import Path

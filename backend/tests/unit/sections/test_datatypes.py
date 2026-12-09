@@ -1,5 +1,5 @@
-"""The datatypes section of sections/datatypes.py (docs/spec.md, Datatypes): what an entry needs,
-the coordinates of a template that take a datatype and the datatypes templates use."""
+"""The datatypes section of sections/datatypes.py (docs/reference/ui.md, Datatypes): what an
+entry needs, the coordinates of a template that take a datatype and the datatypes templates use."""
 
 from typing import Any
 

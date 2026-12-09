@@ -111,7 +111,7 @@ def give_note_attachments(env: AppEnv) -> None:
 
 def moved_elsewhere(env: AppEnv, item_id: str, **partial: Any) -> None:
     """Another device's partial update: folder, favorite or collections, the revisionDate
-    stays as it is (docs/spec.md, Backups, the fingerprint)."""
+    stays as it is."""
     env.item(item_id).update(partial)
 
 

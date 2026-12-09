@@ -1,0 +1,132 @@
+## An override of compose.yaml that lets bwtidy reach the hosts of your vault and nothing else.
+## Run both files: docker compose -f compose.yaml -f compose.vault-only.yaml up -d
+## How it works and how to set it up: docs/how-to/run.md, Reach only your vault
+##
+## bwtidy sits alone on an internal network without a route out. vault-dns answers every name
+## bwtidy looks up with the address of vault-gate, and vault-gate passes a TLS connection on to
+## the host it names (its SNI) only when that host is in BWTIDY_VAULT_HOSTS. vault-gate also
+## publishes the web page, as a container on an internal network cannot publish a port. Their
+## configs are in vault-only/.
+services:
+  bwtidy:
+    networks:
+      - vault-only
+    ## vault-gate publishes the port instead
+    ports: !reset []
+    ## Docker's resolver passes every name that is no container's on to vault-dns
+    dns:
+      - ${BWTIDY_VAULT_NET:-10.213.47}.2
+    environment:
+      ## every vault host resolves to vault-gate's private address, so the server skips the
+      ## check for a public address. vault-gate decides what bwtidy reaches.
+      BWTIDY_ALLOWED_SERVERS: ${BWTIDY_ALLOWED_SERVERS:-https://vault.bitwarden.com}
+    depends_on:
+      vault-dns:
+        condition: service_started
+      vault-gate:
+        condition: service_started
+
+  vault-dns:
+    image: coredns/coredns:1.15.0@sha256:0a9d8c8ddf34347eb59aad9a8784f0710de88d6d112726d11d271f9bc6daca26
+    restart: unless-stopped
+    command: ["-conf", "/etc/coredns/Corefile"]
+    configs:
+      - source: vault-dns
+        target: /etc/coredns/Corefile
+    environment:
+      VAULT_GATE_ADDRESS: ${BWTIDY_VAULT_NET:-10.213.47}.3
+    ## on the internal network alone: it answers from its config and asks no other server
+    networks:
+      vault-only:
+        ipv4_address: ${BWTIDY_VAULT_NET:-10.213.47}.2
+    ## the coredns binary carries the file capability NET_BIND_SERVICE, which
+    ## no-new-privileges refuses to a user that is not root. Root keeps no other capability.
+    user: "0:0"
+    ## the image holds the coredns binary alone, nothing a health check could run.
+    ## vault-gate's check asks it a name.
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  vault-gate:
+    image: nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+    restart: unless-stopped
+    ## the image's user nginx, as nothing here needs root
+    user: "101:101"
+    environment:
+      BWTIDY_VAULT_HOSTS: ${BWTIDY_VAULT_HOSTS:-vault.bitwarden.com,api.bitwarden.com,identity.bitwarden.com,notifications.bitwarden.com,events.bitwarden.com}
+    ## writes the allowed hosts as the map of vault-gate.conf and refuses anything in it that
+    ## is not a host name
+    entrypoint:
+      - /bin/sh
+      - -euc
+      - |
+        for host in $$(printf '%s' "$$BWTIDY_VAULT_HOSTS" | tr ',' ' '); do
+          case "$$host" in
+            *[!A-Za-z0-9.-]*)
+              echo "BWTIDY_VAULT_HOSTS: '$$host' is not a host name" >&2
+              exit 1
+              ;;
+          esac
+          echo "$$host $$host:443;"
+        done > /tmp/vault-hosts.map
+        exec nginx -e stderr -c /etc/nginx/vault-gate.conf -g 'daemon off;'
+    configs:
+      - source: vault-gate
+        target: /etc/nginx/vault-gate.conf
+    ports:
+      - "127.0.0.1:${BWTIDY_HOST_PORT:-8765}:8000"
+    networks:
+      vault-only:
+        ipv4_address: ${BWTIDY_VAULT_NET:-10.213.47}.3
+      default:
+    ## lets nginx listen on 443 without root
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 443
+    ## through the gate to bwtidy's own check, then a name from vault-dns, so healthy means
+    ## the page answers and bwtidy's names resolve
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O /dev/null http://127.0.0.1:8000/api/health
+          && nslookup vault-dns.check ${BWTIDY_VAULT_NET:-10.213.47}.2 >/dev/null
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  ## no route out of the host. Its addresses are fixed, as bwtidy's dns setting needs one.
+  vault-only:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${BWTIDY_VAULT_NET:-10.213.47}.0/29
+
+configs:
+  vault-dns:
+    file: ./vault-only/Corefile
+  vault-gate:
+    file: ./vault-only/vault-gate.conf

@@ -51,7 +51,7 @@ def env(tmp_path: Path) -> Iterator[CliEnv]:
 
 @pytest.fixture
 def fixed_env(tmp_path: Path) -> Iterator[CliEnv]:
-    """A worker whose account is fixed (docs/spec.md, Worker mode)."""
+    """A worker whose account is fixed."""
     yield from make_env(tmp_path, account_server=SERVER, account_email=EMAIL)
 
 
@@ -600,7 +600,7 @@ def assert_gone(pid_file: Path) -> None:
 def test_a_bw_status_over_its_timeout_is_stopped(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ):
-    """The spec's rule for every bw the backend starts (Worker mode): a hung one is stopped."""
+    """The rule for every bw the backend starts: a hung one is stopped."""
     script, pid_file = write_hanging_bw(tmp_path, monkeypatch)
     monkeypatch.setattr(bwlogin, "CLI_TIMEOUT", 1.0)
     login = BwLogin(str(script), cast(Any, None))

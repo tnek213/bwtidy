@@ -1,4 +1,4 @@
-"""The templates section (docs/spec.md, Templates): the template model, its parser and its
+"""The templates section (docs/reference/ui.md, Templates): the template model, its parser and its
 changes. Matching and scoring are in sections/matching.py.
 
 A template is a name, an optional description, an item type and a list of coordinates, each of

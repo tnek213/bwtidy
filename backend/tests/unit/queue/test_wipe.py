@@ -1,5 +1,6 @@
-"""Deleting the account's data (docs/spec.md, Deleting data) through POST /api/account/delete-data:
-what the wipe deletes, the pending entries and backups it keeps, and a write that runs."""
+"""Deleting the account's data (docs/reference/ui.md, Settings) through
+POST /api/account/delete-data: what the wipe deletes, the pending entries and backups it keeps,
+and a write that runs."""
 
 import asyncio
 import json

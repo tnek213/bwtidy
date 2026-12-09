@@ -5,14 +5,14 @@
   scripts/third-party --check   write nothing, exit 1 naming the packages that differ
 
 Run it after a change to the dependencies (frontend/package-lock.json, backend/uv.lock). The About
-page shows the list (docs/spec.md, About). npm: every package of the package-lock that is not a dev
-package, the project itself left out. PyPI: what `uv export --no-dev` names, with the license from
-the installed metadata (License-Expression, else a License classifier), so it runs with the backend
-venv's python and starts itself through `uv run --locked` when it is not. A package whose license
-is not known is an error naming it: add it to OVERRIDES once its own repo says which. `direct`
-marks the dependencies frontend/package.json and backend/pyproject.toml name. BUNDLED adds the
-packages whose files the repo holds as they are, which no lock file names (the code font of the
-docs site), each a direct dependency.
+page shows the list (docs/reference/ui.md, About). npm: every package of the package-lock that is
+not a dev package, the project itself left out. PyPI: what `uv export --no-dev` names, with the
+license from the installed metadata (License-Expression, else a License classifier), so it runs
+with the backend venv's python and starts itself through `uv run --locked` when it is not. A
+package whose license is not known is an error naming it: add it to OVERRIDES once its own repo
+says which. `direct` marks the dependencies frontend/package.json and backend/pyproject.toml
+name. BUNDLED adds the packages whose files the repo holds as they are, which no lock file names
+(the code font of the docs site), each a direct dependency.
 
 The docs site at /docs/ ships the theme's own files from the group docs, which `uv export --no-dev`
 leaves out. Read through `uv run --locked --only-group docs`, they are zensical-ui itself (PyPI),

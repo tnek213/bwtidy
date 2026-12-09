@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { apiFetch } from './api.ts'
 import { FAST_POLL_MS } from './queue.ts'
 
-// The generator section of the tool note (docs/spec.md, The tool note), the options of Bitwarden's generator.
+// The generator section of the tool note (docs/explanation/tool-note.md), the options of Bitwarden's generator.
 export interface PasswordOptions {
   type: 'password'
   length: number

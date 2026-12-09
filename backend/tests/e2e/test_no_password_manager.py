@@ -1,4 +1,4 @@
-"""Password managers fill only the login pages (docs/spec.md, Password managers).
+"""Password managers fill only the login pages (docs/reference/ui.md, Login pages).
 
 Inside the app every input that takes typed text carries the opt-out attributes of Bitwarden,
 1Password, LastPass and Dashlane plus autocomplete off, and none is a password input: a secret is

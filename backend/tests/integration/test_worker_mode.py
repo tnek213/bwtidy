@@ -1,4 +1,4 @@
-"""Worker mode against the real bw and Vaultwarden (docs/spec.md, Worker mode).
+"""Worker mode against the real bw and Vaultwarden.
 
 The worker gets a CLI state of its own (BITWARDENCLI_APPDATA_DIR in a temporary directory),
 so it logs in as another device and leaves the app container's login alone.

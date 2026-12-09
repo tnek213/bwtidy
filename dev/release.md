@@ -51,9 +51,10 @@ Dependabot's pull request for a new Bitwarden CLI changes only
 `docker/bitwarden-cli/package.json` and its lock file. The workflow
 "Dependabot CLI pin" (`.github/workflows/dependabot-cli-pin.yml`) adds the rest
 by itself. It runs `scripts/update-deps --cli-pin`, which writes the tag and
-the commit in `docker/bitwarden-cli/source.json` and the version in the docs
-that state it. It commits them as `github-actions[bot]` with the subject "Pin
-the Bitwarden CLI source to cli-vVERSION".
+the commit in `docker/bitwarden-cli/source.json` and the version in
+`docs/restore.py` (the line `CLI_VERSION`). It commits them as
+`github-actions[bot]` with the subject "Pin the Bitwarden CLI source to
+cli-vVERSION".
 
 The workflow makes the commit with its `GITHUB_TOKEN`, so GitHub holds the
 `pull_request` runs of that commit until someone with write access approves
@@ -131,18 +132,39 @@ Check a change to the workflow with actionlint, as for the docs workflow below.
 
 ## The version
 
-The version (docs/spec.md has the rules) is written by hand in one place,
-`backend/pyproject.toml`, in Python's spelling (`1.0.0b1`).
-`frontend/package.json` repeats it in semver's spelling (`1.0.0-beta.1`), and
-the lock files carry generated copies: the package `bwtidy` in
-`backend/uv.lock` in Python's spelling, the top-level `version` and
-`packages[""].version` of `frontend/package-lock.json` in semver's.
+bwtidy follows Semantic Versioning 2.0.0 as MAJOR.MINOR.PATCH with the
+pre-releases `-alpha.N`, `-beta.N` and `-rc.N`. Everything a person sees spells
+the version that way. [Road to 1.0](../docs/explanation/road-to-1.0.md) has the
+stages and what each one promises.
+
+The version is written by hand in one place, `backend/pyproject.toml`, in
+Python's spelling (`1.0.0b1`). The backend reads it from the installed
+package's metadata. `semver` in `backend/src/bwtidy/version.py` spells it the
+semver way, which is the one conversion. `frontend/package.json` repeats it
+in semver's spelling (`1.0.0-beta.1`) though nothing reads it there. The lock
+files carry generated copies: the package `bwtidy` in `backend/uv.lock` in
+Python's spelling, the top-level `version` and `packages[""].version` of
+`frontend/package-lock.json` in semver's.
 `scripts/ci` fails when one of them differs from `backend/pyproject.toml`, and
 names the file and both versions. After a change to the version, `uv lock` in
 `backend/` and `demo/` (its lock holds the version of `bwtidy` too) and
 `npm install --package-lock-only` in `frontend/` write the copies in the lock
 files. `scripts/release prepare` does all of it for a release
-([To release](#to-release)).
+([To release](#to-release)). `scripts/ci` also fails when
+[the release notes](#the-release-notes) have no entry for the version.
+
+The image knows the commit it was built from as the committer date (YYMMDD)
+and the short hash, as in `261028 f2f4299`. The build arg `BWTIDY_COMMIT`
+carries it, as the build context has no `.git`, and the image shows none
+without it. `scripts/dev-vault up` adds `-dirty` for uncommitted changes.
+`/api/health` answers the version with the commit in parentheses, and the
+About page shows both.
+
+Every direct dependency (the `dependencies` of `frontend/package.json` and
+`backend/pyproject.toml` and what the docs site bundles) has a credit with its
+license under Thanks in `frontend/src/about/credits.ts`. A frontend test
+fails without it. `scripts/third-party` writes the About page's table of every
+package bwtidy ships, and `scripts/ci` fails while it is stale.
 
 bwtidy is in beta: feature complete for 1.0, with a stored format (the
 database, the bwtidy note, the backups, the settings) changing only with a
@@ -355,9 +377,10 @@ pull request's base, head and labels. It fails when the pull request changes
 a path of `USER_VISIBLE` in `scripts/devlib/release.py` but leaves
 `## Unreleased` of `docs/releases.md` as it was where the branch left main.
 Those paths are `backend/` without its tests, `frontend/` without its tests,
-`docker/` without the Docker Hub overview, `Dockerfile`, `compose.yaml` and
-`example.env`. The label `no release note` passes such a pull request, for a
-change that no user notices (a refactor, a routine dependency bump). A
+`docker/` without the Docker Hub overview, `Dockerfile`, `compose.yaml`,
+`compose.vault-only.yaml` with its folder `vault-only/` and `example.env`.
+The label `no release note` passes such a pull request, for a change that no
+user notices (a refactor, a routine dependency bump). A
 release pull request passes without the label: when the head's
 `docs/releases.md` has a `## VERSION` entry that it lacked where the branch
 left main, and VERSION is the version of the head's `frontend/package.json`,
@@ -389,18 +412,18 @@ line `Written for bwtidy COMMIT.`, as every backup does in its `RESTORE.md`:
 `BWTIDY_COMMIT` (the Dockerfile's docs stage takes it as a build arg) or else
 the checkout's last commit. The page in the checkout keeps `COMMIT`.
 
-A page offers a shell command for Bash and for Windows PowerShell as a pair in
-plain Markdown (AGENTS.md, Writing docs): the paragraph
-`Linux, macOS, WSL (Bash):` and a `sh` code block, then the paragraph
-`Windows (PowerShell):` and a `powershell` code block. After the version is
-in, the build turns each pair of its copy into two content tabs titled
-"Linux, macOS, WSL (Bash)" and "Windows (PowerShell)", each code block indented
-below its title. `zensical.toml` links the tabs (`content.tabs.link`), so a
-click on one tab shows that shell in every tab group of the page and the site
-keeps the choice. A label not directly followed by its code block, or one half
-of a pair without the other, fails the build with the page and the line. The
-page in the checkout keeps the plain pairs, which GitHub, a backup's
-`RESTORE.md` and `serve` show as they are.
+A page offers shell commands for Linux, macOS and Windows as a group of three
+in plain Markdown (AGENTS.md, Writing docs): the paragraph `Linux:` and a `sh`
+code block, the paragraph `macOS:` and a `sh` code block, then the paragraph
+`Windows:` and a `powershell` code block. After the version is in, the build
+turns each group of its copy into three content tabs titled "Linux", "macOS"
+and "Windows", each code block indented below its title. `zensical.toml` links
+the tabs (`content.tabs.link`), so a click on one tab shows that system in
+every tab group of the page and the site keeps the choice. A label not
+directly followed by its code block, or a group that lacks one of the three,
+fails the build with the page and the line. The page in the checkout keeps the
+plain groups, which GitHub, a backup's `RESTORE.md` and `serve` show as they
+are.
 
 ### Diagrams
 

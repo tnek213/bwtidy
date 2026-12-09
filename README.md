@@ -150,7 +150,6 @@ suite locally.
 - [AGENTS.md](AGENTS.md): the rules every change follows and the checks it
   must pass
 - [The architecture](docs/architecture.md): where the code lives
-- [The spec](docs/spec.md): the rules and reasons the user docs do not state
 
 ## License
 

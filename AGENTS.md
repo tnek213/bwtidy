@@ -1,12 +1,15 @@
 # bwtidy
 
-[docs/spec.md](docs/spec.md) holds the rules of the product and their reasons,
-where the user docs do not state them. Read it before changing behavior. When a
-feature changes what the spec says, update the spec in the same commit.
+The docs are the specification of bwtidy. The user docs under `docs/` say how
+bwtidy behaves, the [architecture](docs/architecture.md) pages the decisions
+that shape the code, and the code its own contracts (payloads, file formats,
+schema columns, constants). Read the page that covers a behavior before
+changing it, and update it in the same commit. Where a rule is unclear from the
+docs, improve the docs.
 
-That last rule is for the maintainer's agents. Human contributors may leave the
-spec to the maintainer, so an agent reviewing a contributor's pull request does
-not ask for spec changes.
+That rule is for the maintainer's agents. Human contributors may leave the docs
+to the maintainer, so an agent reviewing a contributor's pull request does not
+ask for docs changes.
 
 ## Layout
 
@@ -28,13 +31,13 @@ not ask for spec changes.
   [Writing docs](#writing-docs)).
 - `docs/` the user docs, from `docs/index.md` into four folders: `tutorial/`,
   `how-to/`, `reference/` and `explanation/`. Beside them:
-    - `docs/spec.md`, described above
     - [docs/architecture.md](docs/architecture.md), how it is built, with a
       page per topic in `docs/architecture/` (read it before changing
       structure)
     - `docs/contributing.md`, cards that lead to the issue forms and the repo's
       contributing files, and how to add a diagram
-    - `docs/restore.md`, a how-to that every backup holds as RESTORE.md
+    - `docs/restore.md`, a how-to that every backup holds as RESTORE.md, and
+      `docs/restore.py`, the restore script that every backup holds beside it
 - `dev/` the developer guide and the dev vault's fixture:
     - `dev/README.md`: set up, the commands, the credentials
     - `dev/dev-vault.md`: the dev stacks, the snapshot, the fixture
@@ -88,10 +91,7 @@ stack by default. `scripts/dev-vault down` stops every stack of the worktree
   `scripts/e2e` runs these browser tests against a fresh dev vault (see
   dev/testing.md).
 - A change to what a user sees updates the page under `docs/` that covers it
-  (reference, how-to or explanation) in the same commit. `docs/spec.md`
-  changes with it only where a rule, a contract or a reason it holds changes.
-  What a user sees is described in the user docs alone, and the spec links
-  there.
+  (reference, how-to or explanation) in the same commit.
 - A change to `demo/`, to `compose.demo.yaml` or to what the gateway routes
   reruns `scripts/demo-stack test`. It runs the demo's stack test
   (`demo/tests/stack`) against the demo stack of `compose.demo.yaml` (see
@@ -155,7 +155,8 @@ The image builds the Bitwarden CLI from Bitwarden's source, the commit that
 1. Set the version of `@bitwarden/cli` in `docker/bitwarden-cli/package.json`.
 2. Run `npm install` there.
 3. Run `scripts/update-deps --cli-pin`. It sets the tag `cli-vVERSION` and its
-   commit in `source.json` and the version in the docs that state it.
+   commit in `source.json` and the version in `docs/restore.py`, the one place
+   besides `package.json` that names it.
 
 Dependabot's pull request for the CLI gets that commit from the workflow
 `dependabot-cli-pin.yml` (dev/release.md).
@@ -244,21 +245,24 @@ The tip box has this shape:
 > An agent connected through [MCP](mcp.md) can do this too. Ask it something like "PROMPT". Then approve its proposals on the [Queue](../reference/ui.md#queue) page.
 ```
 
-### Shell commands for Bash and PowerShell
+### Shell commands for Linux, macOS and Windows
 
-The one exception to the rule against tabs is a shell command for both Bash
-and Windows PowerShell. It is written as a pair in plain Markdown:
+The one exception to the rule against tabs is shell commands for Linux, macOS
+and Windows. They are written as a group of three in plain Markdown:
 
-1. A paragraph that is exactly `Linux, macOS, WSL (Bash):`, directly followed
-   by a ```` ```sh ```` block.
-2. A paragraph that is exactly `Windows (PowerShell):`, directly followed by a
+1. A paragraph that is exactly `Linux:`, directly followed by a
+   ```` ```sh ```` block.
+2. A paragraph that is exactly `macOS:`, directly followed by a
+   ```` ```sh ```` block.
+3. A paragraph that is exactly `Windows:`, directly followed by a
    ```` ```powershell ```` block.
 
-Only a blank line goes between each label and its block. The labels are plain
-paragraphs, not bold, as markdownlint's MD036 takes a bold line for a heading.
-`scripts/docs-site build` turns each pair into two linked tabs in its copy of
-the docs only. It fails on a label without its block or on half a pair
-(dev/release.md, "The documentation site").
+Only a blank line goes between each label and its block. Each block holds that
+system's commands with a short comment line above each command. The labels are
+plain paragraphs, not bold, as markdownlint's MD036 takes a bold line for a
+heading. `scripts/docs-site build` turns each group into three linked tabs in
+its copy of the docs only. It fails on a label without its block or on a group
+that lacks one of the three (dev/release.md, "The documentation site").
 
 ### Diagrams
 
@@ -321,8 +325,8 @@ in `docs/index.md`.
 - Never touch a real vault. Never use the host's Bitwarden CLI state
   (`~/.config/Bitwarden CLI`), never run `bw` on the host against
   bitwarden.com. Integration tests use the Vaultwarden dev stack only.
-- Secret values (see the spec) never reach logs, SQLite, test output, error
-  messages or MCP responses.
+- Secret values (see docs/explanation/secrets.md) never reach logs, SQLite,
+  test output, error messages or MCP responses.
 - Comments go on their own line above the code they describe, never trailing.
   Only comment a non-obvious gotcha, never restate the code.
 - Comments in the backend start with `## `, the convention of the code.
@@ -341,12 +345,12 @@ in `docs/index.md`.
 - Treat the GitHub repo (<https://github.com/tnek213/bwtidy>) as public. Every
   link to the source, the license or another repo file points into this repo,
   never elsewhere (gnu.org, fsf.org, a copy of the text).
-- Stored data (the SQLite schema in `db.py`, the tool note's sections, the
-  backup layout, the settings keys) has one current format, described in
-  docs/spec.md. The code reads no other.
+- Stored data (the SQLite schema in `db.py`, the bwtidy note's sections, the
+  backup layout, the settings keys) has one current format, the one the code
+  writes and reads. The code reads no other.
 - Name no person in the repo apart from the copyright lines (README.md's
   License section, the About page, the authors in `backend/pyproject.toml`).
-  A rule carries its reason, never its date, its history or who made it.
+  A rule carries no date, no history and no author, and needs no reason.
 - Examples use placeholder hosts such as <https://bwtidy.example>.
 - Commit messages follow the style in
   [CONTRIBUTING.md](CONTRIBUTING.md#commits). An agent writes the subject

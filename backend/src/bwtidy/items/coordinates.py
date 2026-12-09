@@ -1,4 +1,5 @@
-"""Coordinates: where a value lives in an item, which is also its grid column (docs/spec.md).
+"""Coordinates: where a value lives in an item, which is also its grid column
+(docs/reference/ui.md, Columns).
 
 A coordinate is structured and never parsed by splitting on dots, because custom field names
 may contain dots. The display string is `login.username` for a built-in leaf and
@@ -148,7 +149,7 @@ def is_secret(coordinate: Coordinate, field_type: int | None = None) -> bool:
 
 
 def sort_key(coordinate: Coordinate) -> tuple[int, int, str, str, int]:
-    """Column order: built-in paths in spec order, then fields case-insensitively."""
+    """Column order: built-in paths in the order of PATHS, then fields case-insensitively."""
     if coordinate.kind == "path":
         return (0, PATH_ORDER[coordinate.path], "", "", 0)
     name = coordinate.name
@@ -206,9 +207,10 @@ def attachment_names(item: dict[str, Any]) -> list[str]:
 def flatten(item: dict[str, Any], lookups: Lookups) -> dict[Coordinate, Value]:
     """Every non-empty leaf of an item, keyed by coordinate.
 
-    Leaves out what the spec says is never a leaf (ids, dates other than revisionDate,
-    password history, passkey content, attachment metadata but the file names). favorite and
-    reprompt are true when set. Linked fields carry no value of their own and are left out.
+    Leaves out what is never a leaf (docs/reference/ui.md, Columns): ids, dates other than
+    revisionDate, password history, passkey content, attachment metadata but the file names.
+    favorite and reprompt are true when set. Linked fields carry no value of their own and are
+    left out.
     """
     values: dict[Coordinate, Any] = {}
 

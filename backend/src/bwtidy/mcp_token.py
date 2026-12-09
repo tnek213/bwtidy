@@ -1,6 +1,6 @@
 """The bearer token in front of /mcp: only its sha256 is kept, in the data directory.
 
-See MCP and the queue in docs/spec.md. The token itself is answered once when it is made and
+See docs/how-to/mcp.md. The token itself is answered once when it is made and
 never stored, logged or answered again. The file holds the hash on its first line, the expiry
 (a UTC ISO timestamp or `never`) on the second and the creation time on the third. A file of
 any other shape is no token. This module is the record and its checks, which the gateway and

@@ -1,4 +1,4 @@
-"""The account form in front of the gateway (docs/spec.md, Session and access and Gateway).
+"""The account form in front of the gateway (docs/explanation/login.md).
 
 The restore account of the dev stack is the new account here: its directory is removed
 before the module, so it is new also on a run with --no-reset. Its vault holds nothing of the
@@ -99,7 +99,7 @@ def test_a_wrong_master_password_leaves_no_account_behind(page: Page):
     state = Api(page.request).get("/gateway/account")
     assert (state["running"], state["exists"], state["loggedIn"]) == (False, False, False)
     ## the dev account logged in before the first test (quick_auto_commit), so no notice for a
-    ## first start (docs/spec.md, The account form) on any login page
+    ## first start (docs/reference/ui.md, Login pages) on any login page
     assert state["firstRun"] is False
     expect(page.get_by_role("note", name=FIRST_RUN_NOTICE)).to_have_count(0)
     assert not account_dir_exists(email), "the account form made the directory"

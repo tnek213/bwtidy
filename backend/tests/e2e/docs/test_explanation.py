@@ -1,6 +1,6 @@
-"""The pictures of the explanation pages: a change log row with its Restore button (docs/spec.md,
-Backups, Restoring a change log row) and an agent's proposal waiting in the Queue (MCP and the
-queue).
+"""The pictures of the explanation pages: a change log row with its Restore button
+(docs/reference/ui.md, Restore) and an agent's proposal waiting in the Queue
+(docs/explanation/mcp.md).
 
 The notes edit is put back by vault_put_back, the proposal is rejected and the MCP token removed,
 so the vault and the app are as seeded afterwards. The proposal comes first: after a reset its

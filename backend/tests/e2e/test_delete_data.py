@@ -1,5 +1,5 @@
-"""Delete my data and Delete my account on the Settings page (docs/spec.md, Settings, Deleting
-data).
+"""Delete my data and Delete my account on the Settings page (docs/reference/ui.md,
+Settings).
 
 Delete my data runs on the dev account. It edits Example Forge, which no other test touches,
 and writes the username back before it deletes: a put back from a backup cannot run once the

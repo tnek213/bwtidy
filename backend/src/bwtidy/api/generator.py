@@ -1,5 +1,5 @@
 """Generator routes: the default and per item settings of bw's password generator, kept in the
-generator section of the tool note, and an example value for the dialogs (docs/spec.md,
+generator section of the tool note, and an example value for the dialogs (docs/reference/ui.md,
 Settings).
 
 Every change queues one change of the section with queue_changes (set the default, set or

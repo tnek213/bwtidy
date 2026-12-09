@@ -86,7 +86,7 @@ def test_the_contents_hold_the_archived_items_apart():
 
 
 def test_a_backup_without_its_archived_listing_is_damaged():
-    """The backup layout has one current format (docs/spec.md, Backups)."""
+    """The backup layout has one current format (docs/restore.md, What a backup holds)."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("raw/items.json", "[]")

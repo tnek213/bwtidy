@@ -1,4 +1,4 @@
-"""Logs the Bitwarden CLI in from the web UI (docs/spec.md, Session and access).
+"""Logs the Bitwarden CLI in from the web UI (docs/explanation/login.md).
 
 One login at a time runs `bw config server` (when the server changes) and `bw login` in a
 pseudo-terminal, so the CLI asks its questions (the one-time code bitwarden.com mails for a

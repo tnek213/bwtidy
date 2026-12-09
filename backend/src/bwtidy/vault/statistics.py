@@ -1,5 +1,5 @@
-"""How hard the datatype checks work (docs/spec.md, Statistics), so the engine's limits can be tuned
-from real use.
+"""How hard the datatype checks work (docs/reference/ui.md, Statistics), so the engine's limits
+can be tuned from real use.
 
 The numbers live in the memory of this process and go with the session. They hold item names,
 columns, lengths and counts, never a character of a value, and nothing here is logged. Only

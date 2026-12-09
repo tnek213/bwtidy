@@ -1,5 +1,5 @@
 """The retention after each backup, in BackupKeeper: it keeps what Delete refuses to delete
-(docs/spec.md, Backups)."""
+(docs/explanation/secrets.md, Backups)."""
 
 import io
 import json

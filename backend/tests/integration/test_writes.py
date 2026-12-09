@@ -202,7 +202,7 @@ def test_a_collections_change_made_elsewhere_is_a_conflict(
     vault: Vault, other_device: tuple[BwCli, str]
 ):
     """Vaultwarden changes an item's collections without a new revisionDate, so only the
-    collections the grid showed tell another device's change (docs/spec.md, Writes)."""
+    collections the grid showed tell another device's change (docs/explanation/edits.md)."""
     mail = vault.raw(vault.by_name("Youth mail")["id"])
     ids = {
         c["name"]: c["id"]

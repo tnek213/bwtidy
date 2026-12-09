@@ -1,8 +1,8 @@
 # How bwtidy is built
 
 This page maps the code for someone who changes it. It names the parts and
-leads to one page per topic. The rules bwtidy follows and their reasons are
-in [spec.md](spec.md). How one function works is in its module's docstring.
+leads to one page per topic. How bwtidy behaves is in the user docs. How one
+function works is in its module's docstring.
 
 `backend/tests/repo/test_architecture_doc.py` checks these pages. Every
 backend package and every module directly under `backend/src/bwtidy` is named
@@ -77,7 +77,7 @@ theme:
 
 - [The container](architecture/container.md): the image, its stages, its
   volumes and its limits.
-- [The gateway and the workers](architecture/gateway.md): what the gateway
+- [The gateway and workers](architecture/gateway.md): what the gateway
   does, how it starts a worker and what it may import.
 - [The frontend and the API](architecture/frontend-and-api.md): the frontend's
   directories and the HTTP API between it and the backend.
@@ -87,9 +87,9 @@ theme:
   the vault, and the other ways in.
 - [Where state lives](architecture/state.md): every place that holds state, and
   the one writer of each kind of data.
-- [Where the secret rules are enforced](architecture/secrets.md): the places
+- [Enforcing the secret rules](architecture/secrets.md): the places
   that keep secret values out of what they must never reach.
 - [Layers and their rules](architecture/layers.md): the import contracts, how
   they are checked and how the architecture changes.
-- [Where new code and tests go](architecture/new-code.md): the places a new
+- [Where code and tests go](architecture/new-code.md): the places a new
   operation, section, route, page or setting touches, and the kinds of test.

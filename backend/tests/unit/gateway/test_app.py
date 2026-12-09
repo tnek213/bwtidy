@@ -1,4 +1,4 @@
-"""The gateway's app (docs/spec.md, Gateway): its routes, the documentation site at /docs/, the
+"""The gateway's app: its routes, the documentation site at /docs/, the
 routing cookies and what becomes of an account directory as its worker comes and goes."""
 
 import asyncio
@@ -115,7 +115,7 @@ def test_a_missing_account_is_404_without_create(env: GatewayEnv):
 
 
 def test_opening_an_account_starts_no_worker(env: GatewayEnv):
-    """Only a click on Log in or Unlock starts one (docs/spec.md, Gateway)."""
+    """Only a click on Log in or Unlock starts one."""
     response = env.open()
     assert response.status_code == 200, response.text
     token = env.cookie(response)

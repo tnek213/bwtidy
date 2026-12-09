@@ -1,14 +1,14 @@
 """SQLite under the data directory: the change log and the review queue. Never a secret.
 
-A change log row (docs/spec.md, Writes) holds the time, the source (ui or mcp), the operation
+A change log row holds the time, the source (ui or mcp), the operation
 kind, the ids of the affected items, the ids of the items the operation created, the
 coordinates it wrote (`login.username`, `fields.<name>`), the id of the folder a folder kind
 renamed, deleted or restored, the ids of the attachment a rename replaced and of its copy, the
 result and the backup taken before the operation.
-Coordinates go in, though a custom field's name is vault content (docs/spec.md, Writes).
+Coordinates go in, though a custom field's name is vault content.
 Values and error messages never go in, because either could carry a value.
 
-A queue row (docs/spec.md, MCP and the queue) holds an operation as JSON, its summary, its
+A queue row (docs/explanation/edits.md) holds an operation as JSON, its summary, its
 source and status, and once decided the result and the diff that was shown. The queue checks
 that neither carries a secret value before it stores them: a UI edit of a secret column has
 its value replaced by an age ciphertext (value_encrypted says so), and edits_tool_note marks
@@ -20,16 +20,16 @@ it (set_queue_status).
 A failed entry that the user dismisses is deleted, its ciphertext with it. A failed entry's
 ciphertext is deleted at the worker's start too (value_gone says so), so it cannot be retried.
 
-A settings row holds one key and value: the id of the tool note (docs/spec.md, The tool note),
+A settings row holds one key and value: the id of the tool note (docs/explanation/tool-note.md),
 the auto-commit settings, the age identity for queued hidden values, itself encrypted with
 the master password (and the ones kept for an earlier master password), the generation of each
 backup file (backups/generations.py), when the MCP token was last used (mcp/auth.py) and how
 the UI shows dates and times. Never a password or a plain value.
 
 A backup_fingerprints row holds a backup's file name and the fingerprint of the vault it
-holds (docs/spec.md, Backups), removed when the retention deletes the backup.
+holds, removed when the retention deletes the backup.
 
-The file holds its schema version (docs/spec.md, Schema versions). The schema has one version,
+The file holds its schema version. The schema has one version,
 SCHEMA_VERSION: a new file gets it, a worker opens only a file at it.
 """
 
@@ -45,8 +45,8 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-## the one schema, version 1. A file holds its version in SQLite's PRAGMA user_version
-## (docs/spec.md, Schema versions). The last line of change_log is spelled the way SQLite
+## the one schema, version 1. A file holds its version in SQLite's PRAGMA user_version.
+## The last line of change_log is spelled the way SQLite
 ## records a column added with ALTER TABLE, so every file's sqlite_master holds the same text.
 SCHEMA = (
     """
@@ -160,11 +160,11 @@ def open_current(conn: sqlite3.Connection, path: Path) -> None:
 
 ## the id of the bwtidy note, so a note renamed elsewhere is still found
 TOOL_NOTE_ID = "tool_note_id"
-## auto-commit of queued UI edits (docs/spec.md, MCP and the queue)
+## auto-commit of queued UI edits (docs/explanation/edits.md)
 AUTO_COMMIT_AFTER_SECONDS = "auto_commit_after_seconds"
 AUTO_COMMIT_MAX_ENTRIES = "auto_commit_max_entries"
 ## the age identity queued hidden values are encrypted to, stored encrypted with the master
-## password (docs/spec.md, MCP and the queue, Hidden values)
+## password (docs/explanation/secrets.md, Where they never go)
 HIDDEN_IDENTITY = "hidden_identity"
 HIDDEN_IDENTITIES_RECOVERED = "hidden_identities_recovered"
 ## written with a new primary identity so an interrupted login still starts a new generation
@@ -172,15 +172,15 @@ HIDDEN_IDENTITY_ROTATED = "hidden_identity_rotated"
 ## the stored identities that did not open with a new master password, kept for an earlier one
 HIDDEN_IDENTITY_KEPT = "hidden_identity_kept"
 ## the generation of the master password and the generation each backup file was written under
-## (docs/spec.md, The backup passwords): random ids, never a password or anything derived from one
+## (docs/explanation/secrets.md, Backups): random ids, never a password or anything derived from one
 BACKUP_GENERATION = "backup_generation"
 BACKUP_GENERATIONS = "backup_generations"
 ## set when a login found a changed master password, deleted by Continue without it
 ASK_PREVIOUS_PASSWORD = "ask_previous_password"
-## how the UI shows dates and times (docs/spec.md, Settings)
+## how the UI shows dates and times (docs/reference/ui.md, Settings)
 DATE_FORMAT = "date_format"
 HIDE_TOOL_NOTE = "hide_tool_note"
-## the N of the grid's Rare fields column (docs/spec.md, Grid)
+## the N of the grid's Rare fields column (docs/reference/ui.md, Cells)
 RARE_FIELDS_MAX = "rare_fields_max"
 
 QUEUE_COLUMNS = (
@@ -622,7 +622,7 @@ class Database:
         and diff_json are left as they are when None.
 
         A decision shows the agent every silent refusal decided before this second as rejected
-        from now on, like one the user rejected (docs/spec.md, MCP and the queue, Silent refusal).
+        from now on, like one the user rejected (docs/explanation/mcp.md, What it can propose).
         """
         now = _now()
         conn = self._connection()

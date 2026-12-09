@@ -1,5 +1,5 @@
-"""Which backups are old, as BackupGenerations keeps it across logins (docs/spec.md, The backup
-passwords)."""
+"""Which backups are old, as BackupGenerations keeps it across logins
+(docs/explanation/login.md, Backups after a new password)."""
 
 import json
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""The backups of one account while a session runs (docs/spec.md, Backups).
+"""The backups of one account while a session runs (docs/explanation/secrets.md, Backups).
 
 The backup of a write is the newest one when its fingerprint equals the vault's (see
 files.fingerprint), else a fresh one. After every write and every unlock a backup of the
@@ -119,7 +119,7 @@ class BackupKeeper:
         """Drop what a session left in RAM: a running background backup, a decrypted backup.
 
         The background backup stops before its next step, and the bw it runs is waited for up
-        to limit seconds, never cut off (docs/spec.md, Backups). Only then is it cancelled.
+        to limit seconds, never cut off. Only then is it cancelled.
         """
         await self.stop_background_backup(limit)
         self.reader.clear()
@@ -209,7 +209,7 @@ class BackupKeeper:
         self, limit: float = WIPE_BACKUP_STOP_LIMIT
     ) -> tuple[int, list[str]]:
         """Delete every backup file, the newest one too, except one a queued restore still
-        needs (queue_in_use), for the account data deletion (docs/spec.md, Deleting data).
+        needs (queue_in_use), for the account data deletion (docs/reference/ui.md, Settings).
 
         The background backup is stopped first, so none is written while the files go, then the
         deletion runs under the backup lock. The decrypted copies in RAM and any leftover
@@ -266,8 +266,8 @@ class BackupKeeper:
         self, earlier: str, stopped: Callable[[], bool] | None = None
     ) -> EarlierPasswordResult:
         """Try an earlier master password on the old backups, the most recent first, and
-        re-encrypt each one it opens with the session's master password (docs/spec.md, The
-        backup passwords).
+        re-encrypt each one it opens with the session's master password (docs/explanation/login.md,
+        The backups after a master password change).
 
         One file at a time under the backup lock, so no backup, retention or Delete runs on it
         meanwhile, and each replaced atomically with the scrypt work in a thread. A run cut off

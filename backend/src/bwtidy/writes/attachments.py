@@ -1,5 +1,5 @@
 """renameAttachment: upload a copy of the attachment under the new name, then delete the old
-one (docs/spec.md, Writes).
+one (docs/how-to/rename-attachment.md).
 
 bw serve cannot rename an attachment in place, so a rename is an upload and then a delete,
 with the checks and the clean-up that leave the item exactly one copy whatever fails. The
@@ -27,11 +27,10 @@ async def write_rename_attachment(path: WriteContext, write: Write, op: RenameAt
     check that the copy is listed with the same size, then delete the old one.
 
     bw serve cannot rename an attachment in place: a PUT of the item with another fileName
-    in its attachments answers success and leaves the name as it was (docs/spec.md,
-    Writes). When the upload or anything after it
-    fails, the copy is deleted again, so the item keeps exactly one: always before the delete
-    of the old one started, after that only while the item still lists the old one. The
-    bytes stay in this function's RAM only.
+    in its attachments answers success and leaves the name as it was. When the upload or
+    anything after it fails, the copy is deleted again, so the item keeps exactly one: always
+    before the delete of the old one started, after that only while the item still lists the
+    old one. The bytes stay in this function's RAM only.
     """
     client = path.client
     full = await path.get_checked(write, op.itemId)

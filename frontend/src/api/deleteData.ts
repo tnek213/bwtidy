@@ -1,6 +1,6 @@
 import { apiFetch } from './api.ts'
 
-// Deleting the account's data, or the whole account (docs/spec.md, Settings, Deleting data).
+// Deleting the account's data, or the whole account (docs/reference/ui.md, Settings).
 
 // What to do with the pending entries, null on the first try (a 409 then names them).
 export type PendingChoice = 'write' | 'drop' | null

@@ -1,4 +1,4 @@
-// The Rare fields column (docs/spec.md, Grid): the custom fields and built-in slots at most N items
+// The Rare fields column (docs/reference/ui.md, Cells): the custom fields and built-in slots at most N items
 // use, shown for each item as JSON in one cell. It is no field of the vault, bwtidy computes it.
 import { GROUP_ORDER } from '../shared/coordinates.ts'
 import { type CellValue, type ColumnGroup, type GridColumn, type GridRow, isToolNote } from '../api/grid.ts'

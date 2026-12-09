@@ -69,6 +69,9 @@ The path mapping follows the test tree and the ownership of each check.
   also selects markdownlint in any area. The same docs steps cover
   `overrides/`, `zensical.toml` and `scripts/docs-site`. A change to the
   release notes selects the version check too.
+- A change to `docs/restore.md` or `docs/restore.py` also selects backend lint
+  and types and the tests of the restore script, and in the normal tier
+  `test_backup_import.py`.
 - A `backend/` change selects backend lint and types. A source package also
   selects its mirrored directory under `tests/unit`. A flat source module
   selects its mirrored test file when that file exists. Changes under
@@ -119,8 +122,10 @@ Changes to the gateway, dev stack or shared test support select both full
 suites. Backend changes outside the table also select both. A changed test
 file selects itself. A removed test or changes to its suite's fixtures or
 helpers select that full suite. Changes to the docs site select its browser
-test. Update the table when you add a test file or change the routes it
-covers. A repo test checks that the table names every file in both suites.
+test. Changes to `compose.yaml`, `compose.vault-only.yaml` or `vault-only/`
+select `test_vault_only_compose.py`. Update the table when you add a test
+file or change the routes it covers. A repo test checks that the table names
+every file in both suites.
 
 The normal tier runs complete test files in the e2e suite's usual order.
 When both suites run and enough stacks fit, they use separate stacks at the
@@ -243,10 +248,9 @@ modules of `backend/tests/support/` that help them:
   `VaultCache` or `BwServeProcess` without the app around it.
 - `git_repo.py`, a clone with a bare origin and `commit`, for the tests of a
   script that reads git (the pre-push hook's).
-- `restore_doc.py`, the Python of `docs/restore.md` (its programs, each a
-  `python` block titled with its file name), which
-  `tests/repo/test_restore_doc.py` parses as Python 3.8 and the integration
-  test `test_backup_import.py` runs.
+- `restore_script.py`, `docs/restore.py` (the restore script of every
+  backup) and a fake bw to run it against, for `tests/repo/test_restore_doc.py`
+  and `tests/repo/test_restore_doc_without_premium.py`.
 
 The tests of `tests/scripts` load a script by name with the fixture
 `load_script` (`load_script("dev-vault")`), and `backend/tests/conftest.py`
@@ -385,13 +389,13 @@ selects files by the change and the deep tier runs the whole suite.
 
 A test goes into `backend/tests/integration` and takes the fixtures of its
 `conftest.py`: `bw_cli` (the container's CLI, logged in first when it is
-logged out, the way `setup` does), `bw` (a session of it for a module) and
-`app` (the single-user backend for a module, with the auto-commit of the test
-stacks). The package `integration/support` holds the helpers the files share,
-imported by module (`support.cli`: `BwCli` and the dev credentials,
-`support.app`: `App`, `Elsewhere`, `wait_until_listed` and `without_premium`,
-`support.vault`: the `Vault`, `support.restorer`). A test never imports
-`conftest`.
+logged out or Vaultwarden refuses its login), `bw` (a session of it for a
+module) and `app` (the single-user backend for a module, with the auto-commit
+of the test stacks). The package `integration/support` holds the helpers
+the files share, imported by module (`support.cli`: `BwCli` and the dev
+credentials, `support.app`: `App`, `Elsewhere`, `wait_until_listed` and
+`without_premium`, `support.vault`: the `Vault`, `support.restorer`). A test
+never imports `conftest`.
 
 - A test that writes to the vault undoes every change at the end of the
   module. `test_writes.py` does so with a PUT of the original item, a restore
@@ -418,8 +422,8 @@ imported by module (`support.cli`: `BwCli` and the dev credentials,
   login, so a session key taken before the block is stale (`Elsewhere` reads
   the current one).
 
-`test_gateway.py` starts the real gateway (docs/spec.md, Gateway) on a
-free port and logs two accounts in through it, each worker as its own uid.
+`test_gateway.py` starts the real gateway on a free port and logs two
+accounts in through it, each worker as its own uid.
 Its tests run twice, with the usage stats off and on (`stats-off` and
 `stats-on` in their ids). That needs root in the container, so the test skips in
 a plain run:
@@ -443,8 +447,13 @@ its bw serve's command line, never through `/proc/PID/environ`.
 
 `test_bw_login.py` logs the CLI out through `POST /api/bw-logout` and in
 again through the web login routes. Whatever happens, it logs the CLI in again
-at the end, and every run logs it in first when it is logged out (the
-`bw_cli` fixture).
+at the end.
+
+Every pytest run starts from a logged in CLI, whatever ran before on the stack
+(the `bw_cli` fixture). The fixture unlocks the CLI and syncs. When the CLI is
+logged out or Vaultwarden refuses its login, it logs in again. A master
+password change revokes the login while `bw status` still says locked. This
+happens in `test_reencrypt.py` and in an e2e run on the same stack.
 
 ## End-to-end tests
 
@@ -452,6 +461,7 @@ at the end, and every run logs it in first when it is logged out (the
 scripts/e2e                       # reset three dev stacks, run backend/tests/e2e on them
 scripts/e2e --no-reset -k logout  # keep the vault, extra arguments go to pytest
 scripts/e2e --stacks 2 -vv        # on two stacks, -vv shows each test's xdist worker
+scripts/e2e --profile             # also write where the time goes into .cache/
 scripts/e2e --help                # the usage, starts no stack
 ```
 
@@ -507,6 +517,33 @@ with its time in UTC, only what `bw serve` itself prints to stderr has none.
 To place a frozen login, read `POST /api/session for ACCOUNT starts` and
 `answered STATUS` in the gateway's log and the `Login: STEP` lines in
 `worker.log`: the step after the last line is the one that hangs.
+
+`test_vault_only_compose.py` drives no grid. It runs in this suite because
+it starts containers on the host. It builds the image's target `app` from the
+worktree and starts `compose.yaml` with `compose.vault-only.yaml` in a
+compose project of its own. The stack's Vaultwarden is the only vault host.
+It logs the dev account in through that bwtidy and checks that no other host
+is reachable from its container. It removes the project and the image at the
+end.
+
+### Profiling the suite
+
+`scripts/e2e --profile` measures where the run spends its time. It takes the
+other options and test paths as usual, so `scripts/e2e --profile` profiles the
+whole suite on the default stacks. The run ends by naming its directory.
+
+The directory is `.cache/e2e-profile/STAMP`, where STAMP is the start time as
+`YYYYMMDD-HHMMSS`. Each xdist worker writes `phases-WORKER.jsonl` there with
+one line per test phase (node id, phase, seconds, outcome and worker). The
+summary goes into `summary.json` and `summary.md` beside them, also when tests
+fail. It sums the setup, call and teardown time of each test file and lists the
+slowest phases. It also counts the unlocks (`POST /api/session`) in each
+stack's `backend.log` of this run with their total, median and longest time.
+The code is in `scripts/devlib/e2e_profile.py`.
+
+`.cache/` is in `.gitignore`, so the profiles stay out of git. The files hold
+node ids, numbers and outcomes only, never a test's output or vault values.
+Run the profile again after a speed-up and compare the two summaries.
 
 ### Writing an e2e test
 

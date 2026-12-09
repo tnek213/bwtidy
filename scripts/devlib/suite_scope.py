@@ -24,6 +24,15 @@ SHARED = (
     "dev/attachments/",
 )
 
+## the page and the script every backup holds, and the tests that run the script
+RESTORE_FILES = {"docs/restore.md", "docs/restore.py"}
+RESTORE_TESTS = (
+    "tests/repo/test_restore_doc.py",
+    "tests/repo/test_restore_doc_without_premium.py",
+    "tests/unit/backups/test_collect.py",
+)
+RESTORE_INTEGRATION = "tests/integration/test_backup_import.py"
+
 ## Names without the test_ prefix or .py suffix. Docs tests have a docs/ prefix.
 ## Include routes called through the UI and helpers as well as direct requests.
 API_COVERAGE = {
@@ -77,7 +86,12 @@ API_COVERAGE = {
 }
 
 ## These files cover the stack or CLI outside an API route, or the screenshot tooling itself.
-OTHER_COVERAGE = ("archived backup_import bw_cli_build seed", "docs_shot_switches docs_site")
+OTHER_COVERAGE = (
+    "archived backup_import bw_cli_build seed",
+    "docs_shot_switches docs_site vault_only_compose",
+)
+## compose.yaml with the override that lets bwtidy reach only the vault
+VAULT_ONLY = ("compose.yaml", "compose.vault-only.yaml", "vault-only/")
 UI_COVERAGE = {
     "backups": ("backups",),
     "changelog": ("backups", "operations"),
@@ -165,4 +179,8 @@ def select(paths: list[str] | None) -> Selection:
             ("docs/", "overrides/")
         ):
             selected.e2e.update(files("e2e", "docs_site"))
+            if path in RESTORE_FILES:
+                selected.integration.add(RESTORE_INTEGRATION)
+        elif path.startswith(VAULT_ONLY):
+            selected.e2e.update(files("e2e", "vault_only_compose"))
     return selected

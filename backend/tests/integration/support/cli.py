@@ -68,10 +68,19 @@ class BwCli:
             del os.environ["BW_PASSWORD"]
 
     def ensure_logged_in(self) -> None:
-        """Log the CLI in to the dev stack again when it is logged out, as dev-vault setup does."""
+        """Log the CLI in to the dev stack again when it is logged out or Vaultwarden refuses
+        its login, as dev-vault setup does.
+
+        A master password change (test_reencrypt.py, an e2e run on the same stack) revokes the
+        login, while bw status still says locked. The check unlocks and syncs, so it invalidates
+        the session keys handed out before.
+        """
         status = self.json("status")
         if status["status"] != "unauthenticated":
-            return
+            if self.login_holds():
+                return
+            if self.status() != "unauthenticated":
+                self.run("logout")
         if status.get("serverUrl") != SERVER:
             self.run("config", "server", SERVER)
         os.environ["BW_PASSWORD"] = PASSWORD
@@ -79,6 +88,19 @@ class BwCli:
             self.run("login", self.email, "--passwordenv", "BW_PASSWORD")
         finally:
             del os.environ["BW_PASSWORD"]
+
+    def login_holds(self) -> bool:
+        """Whether Vaultwarden still takes the CLI's login, by a sync. Leaves the CLI locked."""
+        key = self.unlock()
+        try:
+            self.run("sync", session=key)
+            return True
+        except RuntimeError:
+            return False
+        finally:
+            ## a sync that Vaultwarden refuses logs the CLI out
+            if self.status() != "unauthenticated":
+                self.run("lock")
 
     def status(self, session: str | None = None) -> str:
         """Without a session key bw status says locked even while bw serve is unlocked."""

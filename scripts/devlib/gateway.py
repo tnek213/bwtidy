@@ -20,15 +20,15 @@ WORKER_BIN = "/home/app/venv/bin/bwtidy"
 ## uid cannot read a worktree checked out with umask 077 (0700 and 0600), so root copies it and
 ## makes it readable, and owns it so that no worker can change the code of another.
 SOURCE_COPY = "/usr/local/lib/bwtidy-src"
-## the copy of docs/restore.md a worker puts in every backup (collect.RESTORE_DOC), readable by
-## its uid for the same reason. Run as root.
-RESTORE_COPY = "install -m 0644 /src/docs/restore.md /app/docs/restore.md"
+## the copies of docs/restore.md and docs/restore.py a worker puts in every backup
+## (collect.RESTORE_DOC and RESTORE_SCRIPT), readable by its uid for the same reason. Run as root.
+RESTORE_COPY = "install -m 0644 /src/docs/restore.md /src/docs/restore.py /app/docs/"
 COPY_SOURCE = (
     f"rm -rf {SOURCE_COPY} && mkdir -m 0755 {SOURCE_COPY}"
     f" && cp -R /src/backend/src/bwtidy {SOURCE_COPY}/ && chmod -R a+rX,go-w {SOURCE_COPY}"
     f" && {RESTORE_COPY}"
 )
-## as root, so each account's worker runs as its own uid (docs/spec.md, Gateway). The gateway
+## as root, so each account's worker runs as its own uid. The gateway
 ## passes PYTHONPATH and PYTHONDONTWRITEBYTECODE on, so no worker imports from the worktree.
 BACKEND = (
     f"{COPY_SOURCE} && cd /src/backend && export PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1"

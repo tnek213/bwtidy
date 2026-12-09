@@ -1,4 +1,4 @@
-"""Account keys and account directories (docs/spec.md, Gateway).
+"""Account keys and account directories.
 
 An account is a server and an email. Its directory is ACCOUNTS_DIR/HOST/EMAIL, owned by the
 account's own uid, and the directory tree is the account list. A directory is made under a
@@ -268,7 +268,7 @@ class Accounts:
 
         The rules of the MCP token file: a regular file, not itself a symlink, owned by the
         account's uid, and small, so a worker cannot ask the gateway to delete anything on
-        anything but its own marker (docs/spec.md, Gateway).
+        anything but its own marker.
         """
         return account_file(path, DELETE_MARKER, MAX_DELETE_MARKER) is not None
 
@@ -298,7 +298,7 @@ class Accounts:
             return False
 
     def any_logged_in(self) -> bool:
-        """Whether any account got past its first login (docs/spec.md, The account form)."""
+        """Whether any account got past its first login (docs/reference/ui.md, Login pages)."""
         return any(self.has_logged_in(path) for path in self.account_directories())
 
     def pending_count(self) -> int:
@@ -457,7 +457,8 @@ class Accounts:
 
         Its directory under the backups root goes too, unless that holds backups. force deletes
         that directory even with backups in it, for an account its worker asked to delete
-        (docs/spec.md, Deleting data): only the gateway uses it, on the worker's own marker.
+        (docs/architecture/gateway.md, Accounts and their directories): only the gateway uses
+        it, on the worker's own marker.
         """
         if path.is_symlink() or path.parent.is_symlink() or path.parent.parent != self.root:
             raise AccountError("The account directory is not usable.")

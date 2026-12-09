@@ -171,6 +171,6 @@ next tutorial, since it builds on them.
   patterns.
 - [The web UI, Toolbar](../reference/ui.md#toolbar) describes the Template
   and Format filters.
-- [Your first MCP-assisted cleanup](mcp.md) is the next tutorial. An agent
+- [Your first MCP cleanup](mcp.md) is the next tutorial. An agent
   sees your templates and how well each item fits them. It can propose
   applying one.

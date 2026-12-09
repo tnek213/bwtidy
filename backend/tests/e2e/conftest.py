@@ -10,6 +10,7 @@ the support package, one module for each theme (pages, login, api, elsewhere, mc
 Never print a value of an item: a failure message or an assert shows names and columns only.
 """
 
+import json
 import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -31,6 +32,8 @@ URLS_VAR = "BWTIDY_E2E_URLS"
 ## scripts/dev-vault works on this stack of the worktree, also when a test runs it
 ## (support.elsewhere.DEV_VAULT)
 STACK_VAR = "BWTIDY_STACK"
+## the directory of a profiled run (scripts/e2e --profile, scripts/devlib/e2e_profile.py)
+PROFILE_VAR = "BWTIDY_E2E_PROFILE"
 
 ## the auto-commit of the test stacks: the product waits 180 s, which would make every test
 ## that waits for a commit (Api.wait_saved) take minutes
@@ -57,6 +60,25 @@ def pick_stack(environ: dict[str, str] | os._Environ[str]) -> None:
 
 
 pick_stack(os.environ)
+
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    """With BWTIDY_E2E_PROFILE, append the phase's node id, seconds and outcome to the worker's
+    phases-WORKER.jsonl there. Never a report's text: it can hold vault values."""
+    directory = os.environ.get(PROFILE_VAR)
+    ## xdist's controller gets every worker's report again, with the worker as report.node
+    if not directory or getattr(report, "node", None) is not None:
+        return
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
+    line = {
+        "nodeid": report.nodeid,
+        "when": report.when,
+        "duration": report.duration,
+        "outcome": report.outcome,
+        "worker": worker,
+    }
+    with (Path(directory) / f"phases-{worker}.jsonl").open("a") as phases:
+        phases.write(json.dumps(line) + "\n")
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:

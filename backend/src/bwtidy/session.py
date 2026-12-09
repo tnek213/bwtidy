@@ -48,8 +48,8 @@ CHECK_INTERVAL = 10.0
 ## exit stops bw serve), but the next login waits for that lock before it unlocks
 LOCK_LIMIT = 10.0
 ## how much longer a login waits for a lock that gave no answer within LOCK_LIMIT before it
-## gives up: bw serve still runs it and would lock the new unlock again (docs/spec.md, Session
-## and access)
+## gives up: bw serve still runs it and would lock the new unlock again
+## (docs/architecture/backend.md)
 LATE_LOCK_LIMIT = 20.0
 ## how long a session's end waits for the background backup's running step before it cancels
 ## the backup, which stops its bw
@@ -76,7 +76,7 @@ class SessionEnded(Exception):
 
 
 class WorkerExits(Exception):
-    """The worker is on its way out and starts no new session (docs/spec.md, Worker mode)."""
+    """The worker is on its way out and starts no new session."""
 
 
 class TooManyTries(Exception):
@@ -100,7 +100,7 @@ class SessionHooks:
     ## given BACKUP_STOP_LIMIT: stops a running background backup and drops the decrypted one
     on_ended: Callable[[float], Awaitable[None]]
     ## once a session ended and bw serve is locked, but not when a new login replaces the
-    ## session: a worker exits there (docs/spec.md, Worker mode)
+    ## session: a worker exits there
     after_end: Callable[[], None]
 
 
@@ -189,8 +189,8 @@ class SessionManager:
     async def login(self, password: str) -> str:
         """Unlock bw serve and start a new session, replacing a running one.
 
-        While a session runs, the password must be that session's one (docs/spec.md, Session and
-        access): else WrongPassword, and the running session stays untouched. Raises
+        While a session runs, the password must be that session's one (docs/explanation/login.md,
+        The session): else WrongPassword, and the running session stays untouched. Raises
         WrongPassword when bw serve refuses the unlock, TooManyTries while the next check has to
         wait, WorkerExits on a worker on its way out, ToolNoteError when the tool note cannot be
         found or written, BwError when anything else fails.
@@ -389,7 +389,7 @@ class SessionManager:
 
     async def _check_backups(self, note: dict[str, Any], password: str) -> ReencryptResult | None:
         """Tell whether the master password changed since the last login, and what that makes
-        of the backups (docs/spec.md, The backup passwords). Re-encrypts nothing.
+        of the backups (docs/explanation/login.md). Re-encrypts nothing.
 
         The stored identity for hidden values tells it in one scrypt pass: one that does not
         open with the master password is kept aside, the password changed, a new generation
@@ -506,7 +506,7 @@ class SessionManager:
     async def _end(self, reason: str, replaced: bool = False) -> None:
         """End the running session: the work before the end, then the wipe and the lock.
 
-        Every step logs a line (docs/spec.md, Worker mode), so a session's end that stops
+        Every step logs a line, so a session's end that stops
         somewhere shows where.
         """
         if self._token is None:

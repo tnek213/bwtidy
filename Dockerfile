@@ -196,10 +196,12 @@ COPY --from=backend /app/backend/.venv /app/backend/.venv
 ## one command, not the venv's bin on PATH, so python3 (the health check's) stays the image's own.
 RUN ln -s /app/backend/.venv/bin/bwtidy /usr/local/bin/bwtidy
 COPY --from=frontend /src/frontend/dist /app/static
-## every backup holds it as RESTORE.md (collect.RESTORE_DOC). The worker that reads it runs as
-## the account's uid. Every file the app stage copies from the build context gets its mode here, as
-## a checkout made with umask 077 leaves them 0600. Its directory is made above.
+## every backup holds them as RESTORE.md and restore.py (collect.RESTORE_DOC and RESTORE_SCRIPT).
+## The worker that reads them runs as the account's uid. Every file the app stage copies from the
+## build context gets its mode here, as a checkout made with umask 077 leaves them 0600. Their
+## directory is made above.
 COPY --chmod=0644 docs/restore.md /app/docs/restore.md
+COPY --chmod=0644 docs/restore.py /app/docs/restore.py
 COPY --from=docs /site /app/site
 
 ENV BWTIDY_HOST=0.0.0.0 \

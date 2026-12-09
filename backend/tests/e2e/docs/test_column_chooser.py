@@ -1,5 +1,5 @@
-"""The column chooser with its two boxes per column (docs/spec.md, Grid, the Columns button): the
-checkbox on the left shows or hides the column, the box on the right selects it for a merge.
+"""The column chooser with its two boxes per column: the checkbox on the left shows or hides the
+column, the box on the right selects it for a merge.
 
 One shot per step of docs/how-to/show-hide-columns.md. Hidden columns live in the page only, and
 the Merge columns dialog is shot open and cancelled, so the vault stays as seeded.

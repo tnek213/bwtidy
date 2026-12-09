@@ -1,7 +1,7 @@
-"""The session of session.py (docs/spec.md, Session): the login, the heartbeat and the timeouts,
-the logout, the limits of the session's end and of a login after a lock without an answer, what a
-login does when the master password changed, and the one-time migration of the plain passwords
-an earlier version kept in the tool note."""
+"""The session of session.py (docs/explanation/login.md, The session): the login, the
+heartbeat and the timeouts, the logout, the limits of the session's end and of a login after a
+lock without an answer, what a login does when the master password changed, and the one-time
+migration of the plain passwords an earlier version kept in the tool note."""
 
 import asyncio
 import base64
@@ -312,7 +312,7 @@ def record_ends(env: AppEnv) -> list[str]:
 
 
 def test_a_wrong_password_while_a_session_runs_leaves_it_untouched(env: AppEnv):
-    """A routing cookie and a guess must not end the session (docs/spec.md, Session and access)."""
+    """A routing cookie and a guess must not end the session (docs/architecture/gateway.md)."""
     assert env.login().status_code == 200
     ends = record_ends(env)
     token = env.client.cookies[COOKIE]
@@ -614,7 +614,7 @@ def test_an_upgrade_whose_backups_all_open_shows_nothing(tmp_path: Path):
 def test_the_migration_removes_the_fields_then_pushes_their_history_out(tmp_path: Path):
     """bw serve keeps the stored password history whatever a PUT sends, and adds the value of
     each hidden field the PUT removes. A throwaway field then pushes those entries out
-    (docs/spec.md, The backup passwords)."""
+    (docs/explanation/tool-note.md, What it holds)."""
     earlier = {"lastUsedDate": "2026-02-01T00:00:00.000Z", "password": "backup-password: x"}
     note = tool_note(PASSWORD)
     note["passwordHistory"] = [earlier, KEPT_ENTRY]
@@ -1147,7 +1147,7 @@ def test_a_session_end_waits_for_the_background_backups_bw_and_sends_it_no_sigte
     caplog: pytest.LogCaptureFixture,
 ):
     """A bw cut off in its write can leave the CLI's lock file behind, which holds up the next
-    POST /lock for 10 s (see Worker mode)."""
+    POST /lock for 10 s."""
     env = with_login
     caplog.set_level(logging.INFO)
     marks_at_lock: list[str] = []

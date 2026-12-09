@@ -1,8 +1,8 @@
 """Spawning and stopping a bw process without breaking the CLI state all bw processes share.
 
-The spec's rule for every bw the backend starts (docs/spec.md, Worker mode): SIGTERM first,
-SIGKILL only when it is still there 5 seconds later. `run_cli` is the one place a bw command is
-spawned, waited for and stopped on a timeout or a cancel.
+The rule for every bw the backend starts (docs/architecture/gateway.md, Stopping processes):
+SIGTERM first, SIGKILL only when it is still there 5 seconds later. `run_cli` is the one place a
+bw command is spawned, waited for and stopped on a timeout or a cancel.
 """
 
 import asyncio
@@ -53,8 +53,7 @@ async def stop_bw(proc: asyncio.subprocess.Process, timeout: float = STOP_TIMEOU
     bw rewrites the whole data.json for a change (truncate, then write). SIGKILL between the two
     leaves an empty file, so the CLI is logged out and a running bw serve hangs on its next
     unlock, and it leaves data.json.lock, which holds up the others until it counts as stale.
-    On SIGTERM node finishes the synchronous write and removes the lock (docs/spec.md, Worker
-    mode).
+    On SIGTERM node finishes the synchronous write and removes the lock.
     """
     if proc.returncode is None:
         with contextlib.suppress(ProcessLookupError):

@@ -56,10 +56,10 @@ in `backend/`).
 - A worktree checked out with umask 077 has directories of mode 0700 and
   files of mode 0600, which no worker's uid can read. So the scripts never
   run a worker from the mount and leave the worktree's modes alone. Before a
-  run root copies `docs/restore.md` to `/app/docs/restore.md` with mode 0644
-  (every backup holds it). Before it starts the gateway it also copies the
-  package `bwtidy` to `/usr/local/lib/bwtidy-src`, readable by every uid and
-  writable by root alone (see
+  run root copies `docs/restore.md` and `docs/restore.py` to `/app/docs` with
+  mode 0644 (every backup holds them). Before it starts the gateway it also
+  copies the package `bwtidy` to `/usr/local/lib/bwtidy-src`, readable by
+  every uid and writable by root alone (see
   [The gateway in the dev stack](#the-gateway-in-the-dev-stack)).
   `BITWARDENCLI_APPDATA_DIR=/data/bw` and `BWTIDY_DATA_DIR=/data/app` (the
   single-user backend of the integration tests) and the gateway's
@@ -193,8 +193,8 @@ first.
 `seed` adds to the personal vault after the import: the files of
 `dev/attachments/` by the name of their item, and the items it moves to the
 trash. The demo's controller seeds each demo vault from the same files
-(dev/demo.md). All data is made up. The shape follows "The vault
-it is made for" in `docs/spec.md`.
+(dev/demo.md). All data is made up. The shape follows the vault bwtidy is
+made for, which `docs/explanation/overview.md` describes.
 
 Personal vault, 73 items imported:
 
@@ -265,7 +265,7 @@ items up by name.
 ## The gateway in the dev stack
 
 `scripts/dev-app`, `scripts/manual` and `scripts/e2e` run the gateway
-(docs/spec.md, Gateway), never the single-user backend. They first run
+(docs/architecture/gateway.md), never the single-user backend. They first run
 `uv sync --locked` in the container as uid 1000 (the venv `/home/app/venv` is that
 user's), then start `/home/app/venv/bin/bwtidy-gateway` as root
 (`scripts/dev-vault exec --root`) with `BWTIDY_ALLOWED_SERVERS=https://vaultwarden`

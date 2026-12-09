@@ -1,4 +1,4 @@
-"""The operations of a write (docs/spec.md, Writes): what a batch can ask the vault to do.
+"""The operations of a write: what a batch can ask the vault to do.
 
 An operation is one change the user or an agent asks for: set or remove a leaf, move, trash,
 convert, rename, merge, create, restore, rename or delete a folder, rename an attachment, save
@@ -385,7 +385,7 @@ def shown_attachment(op: Operation) -> dict[str, tuple[str, str]]:
     """The attachment a rename is about, by item id: its id and the name the proposer saw.
 
     Adding or deleting an attachment leaves the item's revisionDate as it is on Vaultwarden, so
-    only the name tells a rename made elsewhere (docs/spec.md, Writes, renameAttachment).
+    only the name tells a rename made elsewhere.
     """
     if isinstance(op, RenameAttachment):
         return {op.itemId: (op.attachmentId, op.shownFileName)}
@@ -408,7 +408,7 @@ def shown(op: Operation) -> dict[str, tuple[str, Any]]:
 
     A partial update of the Bitwarden clients (folder, favorite) and Vaultwarden's collections
     leave the revisionDate as it is, so only these values tell such a change made elsewhere
-    (docs/spec.md, Writes). An operation without them is checked by its revisionDates only.
+    (docs/explanation/edits.md). An operation without them is checked by its revisionDates only.
     The URIs change with a new revisionDate, but bwtidy's own write of them follows the
     revisionDate's chain, and a whole new list would undo it.
     """
@@ -458,7 +458,7 @@ def columns(op: Operation) -> list[str]:
     """The coordinates a change log row records for the operation, as the grid names them.
 
     A coordinate is never a value, but a custom field's name is vault content, recorded since
-    knowing what changed is worth it (docs/spec.md, Writes). Whole-item kinds
+    knowing what changed is worth it. Whole-item kinds
     (trash, create, restore, a section of the tool note) record none, the folder kinds folder,
     a merge of items the columns of the item it keeps that take a value of the other (that one
     goes to the trash). A conversion and a template also write coordinates their item decides,

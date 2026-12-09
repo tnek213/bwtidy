@@ -1,4 +1,4 @@
-"""Deleting the account's data, or the whole account (docs/spec.md, Settings, Deleting data).
+"""Deleting the account's data, or the whole account (docs/reference/ui.md, Settings).
 
 POST /api/account/delete-data removes the backups, the change log, the backup fingerprints and
 the decided queue entries of the logged in account. POST /api/account/delete does the same with
@@ -46,8 +46,8 @@ class DeleteRequest(BaseModel):
 def write_delete_marker(data_dir: Path) -> None:
     """Write app/delete-requested as a small regular file, mode 0600, for the gateway to find.
 
-    The gateway deletes the account directory when the worker exits and this marker is there
-    (docs/spec.md, Gateway). O_NOFOLLOW so the worker never writes it through a symlink.
+    The gateway deletes the account directory when the worker exits and this marker is there.
+    O_NOFOLLOW so the worker never writes it through a symlink.
     """
     path = data_dir / DELETE_MARKER
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)

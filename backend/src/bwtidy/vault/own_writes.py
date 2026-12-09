@@ -23,7 +23,7 @@ class OwnWrites:
     """What the write path wrote this session, followed by the checks of later writes.
 
     revisions remembers, for every item the write path wrote this session, the revisionDate
-    before each write and the one bw serve answered after it (docs/spec.md, Writes). A check
+    before each write and the one bw serve answered after it. A check
     of an edit based on a "before" is made against the "after" instead, following the chain,
     so an edit queued while bwtidy committed never conflicts with bwtidy's own commit. Only
     revisionDates from the write path's own PUT answers ever go in here. A revisionDate is
@@ -36,7 +36,7 @@ class OwnWrites:
     conversions remembers, for every conversion the write path made this session (convertItem,
     moveToPersonal, an applyTemplate that changed the type), the new item's id by the old one,
     so a queued change of the tool note's sections that names the old id lands on the new one
-    (docs/spec.md, The tool note).
+    (docs/explanation/tool-note.md).
     """
 
     def __init__(self) -> None:

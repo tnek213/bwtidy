@@ -64,7 +64,7 @@ def with_values_decrypted(q: QueueState, op: Operation) -> Operation:
 
 def waits_for_earlier(q: QueueState, row: dict[str, Any], operation: dict[str, Any]) -> bool:
     """Whether the entry holds a hidden value that only an earlier master password can open
-    (docs/spec.md, Hidden values). Only a pending or failed entry can still be written."""
+    (docs/reference/ui.md, Queue). Only a pending or failed entry can still be written."""
     if not row["value_encrypted"] or row["status"] not in (PENDING, FAILED):
         return False
     if operation.get("kind") == "createItem":

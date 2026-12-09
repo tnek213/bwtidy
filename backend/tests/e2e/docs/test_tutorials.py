@@ -2,7 +2,7 @@
 
 A reader takes the tutorials one after the other, so each test continues from the vault the one
 before left: Your first template finds the field Password renamed to password by Your first
-cleanup, and Your first MCP-assisted cleanup finds the two logins that Your first template made
+cleanup, and Your first MCP cleanup finds the two logins that Your first template made
 in no folder. The vault is put back once, after the last test (one_vault), together with the
 templates and datatypes of the bwtidy note. A test whose predecessor did not pass in this run
 skips, so a run of one later tutorial alone takes no image (-k test_tutorials runs them all).
@@ -61,7 +61,7 @@ from tests.support.docs_shots import (
 )
 from tests.support.section_changes import datatype_changes, template_changes
 
-## the product's default (docs/spec.md, Auto-commit)
+## the product's default (docs/explanation/edits.md)
 DEFAULT_AUTO_COMMIT = {"afterSeconds": 180, "maxEntries": 20}
 COMMIT_MS = COMMIT_TIMEOUT * 1000
 
@@ -552,7 +552,7 @@ def convert_and_fill(page: Page, api: Api) -> None:
     )
 
 
-## Your first MCP-assisted cleanup (docs/tutorial/mcp.md): an MCP token made in the app, MCP
+## Your first MCP cleanup (docs/tutorial/mcp.md): an MCP token made in the app, MCP
 ## switched on, an agent's proposals in the Queue, Approve selected, and the write with its backup
 ## in the Change log.
 

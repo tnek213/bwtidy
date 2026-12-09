@@ -92,9 +92,10 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
 
-  # the image compose.demo.yaml pins by tag and digest: the demo's Vaultwarden. The
-  # other compose files name no image with a fixed tag. A new Vaultwarden version goes into
-  # compose.dev.yaml in the same pull request, by hand: a repo test keeps the two the same.
+  # the images compose.demo.yaml and compose.vault-only.yaml pin by tag and digest: the demo's
+  # Vaultwarden, and the CoreDNS and nginx of the override. The other compose files name no
+  # image with a fixed tag. A new Vaultwarden version goes into compose.dev.yaml in the same pull
+  # request, by hand: a repo test keeps the two the same.
   - package-ecosystem: docker-compose
     directory: /
     labels: [dependencies, "no release note"]

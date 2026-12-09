@@ -1,5 +1,5 @@
 """Datatype routes: the datatypes section of the tool note and the checks behind the live previews
-(docs/spec.md, Datatypes).
+(docs/reference/ui.md, Datatypes).
 
 A save queues changes of single datatypes (add, set, delete, by id) and starts a commit at once,
 like a templates save. The check routes take text that can be a secret being typed: it goes

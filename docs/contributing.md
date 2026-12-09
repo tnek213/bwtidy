@@ -112,5 +112,5 @@ extension for VS Code). A build asks a Kroki server only for a picture it
 has not cached. `dev/release.md` (Diagrams) names that server and says how
 to use your own.
 
-You find the spec, the architecture and the developer guide under
+You find the architecture and the developer guide under
 [For contributors](index.md#for-contributors) on the home page.

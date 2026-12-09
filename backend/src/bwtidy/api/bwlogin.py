@@ -1,4 +1,4 @@
-"""The Bitwarden CLI login from the web UI (docs/spec.md, Session and access).
+"""The Bitwarden CLI login from the web UI (docs/explanation/login.md).
 
 POST /api/bw-login starts it and answers a login token, which every later call carries in the
 header X-Bwtidy-Login. These routes never answer 401, the frontend reads that as "locked".

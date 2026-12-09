@@ -81,7 +81,7 @@ class VaultCache:
         self.trash_ids: set[str] = set()
         ## the archived items, which every other listing leaves out: those that are not in the
         ## trash (archived) and those that are (archived_trash). The backups' fingerprint, the
-        ## restores and the folder checks read them (docs/spec.md, Backups)
+        ## restores and the folder checks read them
         self.archived: list[dict[str, Any]] = []
         self.archived_trash: list[dict[str, Any]] = []
         ## the ids of the archived items bw serve does not list but answers by id (the tool note
@@ -112,8 +112,7 @@ class VaultCache:
 
     def listed_archived(self) -> list[dict[str, Any]]:
         """The archived items outside the trash that a backup's fingerprint counts: the
-        listing's and the unlisted ones, not those only bw's CLI state names (docs/spec.md,
-        Backups)."""
+        listing's and the unlisted ones, not those only bw's CLI state names."""
         return [i for i in self.archived if i.get("id") not in self.from_state]
 
     def set_aside(self) -> list[dict[str, Any]]:
@@ -165,7 +164,7 @@ class VaultCache:
 
         The answer goes among the archived items when it has an archivedDate and among the
         active ones when it has none: without premium bw takes an archived item it edits out
-        of the archive (docs/spec.md, The tool note).
+        of the archive (docs/explanation/tool-note.md, How bwtidy writes it).
         """
         if item.get("id") != item_id:
             return
@@ -219,8 +218,8 @@ class VaultCache:
         besides, fetched by id.
 
         Without premium bw lists no archived item, so the listing is empty and only the CLI
-        state names them (docs/spec.md, Backups). With premium the listing has them all and
-        nothing is fetched. A CLI state that cannot be read leaves the listing.
+        state names them. With premium the listing has them all and nothing is fetched. A CLI
+        state that cannot be read leaves the listing.
         """
         listed = await self._client.list_archived(trash=True)
         if state is None:
@@ -237,8 +236,7 @@ class VaultCache:
         has, fetched by id, to the archived items, their ids to from_state.
 
         Without premium bw lists no archived item, and a restore would take such an item for
-        gone (docs/spec.md, Restoring a change log row). With premium the listing has them
-        all and nothing is fetched.
+        gone. With premium the listing has them all and nothing is fetched.
         """
         if state is None:
             return

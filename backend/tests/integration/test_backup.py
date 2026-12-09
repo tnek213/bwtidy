@@ -114,6 +114,7 @@ def test_every_member_is_there(backup: Backup, served_items: list[dict]):
     assert sorted(backup.archive.namelist()) == sorted(
         [
             "RESTORE.md",
+            "restore.py",
             "personal-export.zip",
             *(f"org-{org['id']}-export.json" for org in orgs.values()),
             *attachments,
@@ -130,7 +131,7 @@ def test_every_member_is_there(backup: Backup, served_items: list[dict]):
 
 def test_personal_export_is_the_import_format(backup: Backup):
     """The personal export stays as bw import takes it. Its attachments folders are not the
-    source of attachments: they are filed by item name, which collides (see the spec)."""
+    source of attachments: they are filed by item name, which collides (see docs/restore.md)."""
     with zipfile.ZipFile(io.BytesIO(backup.archive.read("personal-export.zip"))) as export:
         names = export.namelist()
         assert "data.json" in names

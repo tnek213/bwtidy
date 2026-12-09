@@ -1,4 +1,4 @@
-"""What the gateway, the worker and the frontend agree on (docs/spec.md, Gateway).
+"""What the gateway, the worker and the frontend agree on.
 
 The rule: a string that two of the three sides read lives here, so the gateway imports it from
 this module and never from the worker's. The frontend has its own copy of the cookie names and
@@ -35,7 +35,7 @@ ACCOUNTS_DIR = "/data/accounts"
 
 MCP_DISABLED_TEXT = "bwtidy MCP is disabled. A logged in user must enable it in the web UI."
 
-## the usage stats (docs/spec.md, Usage stats): the file in the parent of the accounts
+## the usage stats: the file in the parent of the accounts
 ## directory, the variable the gateway sets for a worker it starts with stats on, the worker's
 ## path (never proxied) that lists its route templates and tool names, and the header of a
 ## worker's 500 that carries the exception's type and frames, which the gateway always strips
@@ -51,7 +51,7 @@ PENDING_MARKER = ".pending"
 WORKER_LOG = "worker.log"
 ## the files in app/: the SQLite file, the MCP token's hash, the CLI's login state and the file
 ## a worker writes to ask the gateway to delete the whole account directory when the worker
-## exits (docs/spec.md, Settings, Deleting data, and Gateway)
+## exits (docs/architecture/gateway.md)
 DB_FILE = "bwtidy.sqlite"
 TOKEN_FILE = "mcp-token.sha256"
 LOGIN_STATE_FILE = "bw-login-state"

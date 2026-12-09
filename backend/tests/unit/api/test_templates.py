@@ -1,5 +1,5 @@
-"""The template routes (docs/spec.md, Templates): GET and PUT /api/templates, the template matches,
-applyTemplate and the tool note they live in."""
+"""The template routes (docs/reference/ui.md, Templates): GET and PUT /api/templates, the template
+matches, applyTemplate and the tool note they live in."""
 
 import copy
 import json

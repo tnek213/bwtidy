@@ -1,6 +1,6 @@
 [project]
 name = "bwtidy"
-version = "1.0.0b8"
+version = "1.0.0b9"
 description = "Self-hosted web UI and MCP server for keeping a Bitwarden or Vaultwarden vault consistent"
 authors = [
     { name = "Kent Larsson", email = "kent.larsson@gmail.com" }
@@ -50,6 +50,8 @@ extra-paths = ["typings", "../scripts"]
 [tool.ruff]
 line-length = 100
 target-version = "py313"
+## the restore script of every backup runs on a stock python3
+per-file-target-version = { "../docs/restore.py" = "py38" }
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]

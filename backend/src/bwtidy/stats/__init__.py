@@ -1,4 +1,4 @@
-"""The opt-in usage stats (docs/spec.md, Usage stats): what the gateway records, its file and the
+"""The opt-in usage stats: what the gateway records, its file and the
 summary of it.
 
 Only the gateway writes the file, the worker only reports its names and an exception's type and

@@ -1,5 +1,5 @@
 """The writes of the tool note's notes: a section save and the move of a converted item's
-entries to its new id, both through _write_note (docs/spec.md, The bwtidy note).
+entries to its new id, both through _write_note (docs/explanation/tool-note.md).
 
 The note is read from bw serve right before the write, so the saves of one batch build on each
 other, and it is PUT only when the notes changed. generator reads the generator settings the

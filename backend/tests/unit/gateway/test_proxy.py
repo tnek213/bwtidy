@@ -1,4 +1,4 @@
-"""The gateway's proxy (docs/spec.md, Gateway): which worker a request reaches and what it passes
+"""The gateway's proxy: which worker a request reaches and what it passes
 on either way."""
 
 import json

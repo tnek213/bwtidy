@@ -1,4 +1,4 @@
-"""The generator section (docs/spec.md, The tool note): the password generator's default and
+"""The generator section (docs/explanation/tool-note.md): the password generator's default and
 the settings of single items, by item id, and its changes.
 
 The options are checked by parse_options, so a refused change reads like a refused section.
