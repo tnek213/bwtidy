@@ -124,10 +124,10 @@ def main(argv=None):
     directory = os.path.dirname(os.path.abspath(__file__))
     try:
         print("The bwtidy restore script. " + WRITTEN_FOR)
-        bw_path = check_tools(directory)
+        command = check_tools(directory)
         backup = read_backup(directory)
         with ExitStack() as temporary_state:
-            bw = log_in(bw_path, directory, options, temporary_state)
+            bw = log_in(command, directory, options, temporary_state)
             progress = Progress(directory, destination(bw.status()))
             check_account(bw, progress, options)
             orgs = check_organizations(bw, backup, progress, options)
@@ -259,8 +259,8 @@ def system():
 class Bw:
     """Run bw with the restore's CLI state and, once unlocked, the session key."""
 
-    def __init__(self, path, appdata, session=None):
-        self.path = path
+    def __init__(self, command, appdata, session=None):
+        self.command = command
         self.appdata = appdata
         self.session = session
 
@@ -274,7 +274,7 @@ class Bw:
     def call(self, args, data, stdout):
         try:
             return subprocess.run(
-                [self.path, *args, "--nointeraction"],
+                [*self.command, *args, "--nointeraction"],
                 env=self.env(),
                 input=data or b"",
                 stdout=stdout,
@@ -311,7 +311,7 @@ class Bw:
         """Keep bw's terminal input and display only known authentication prompts."""
         try:
             with subprocess.Popen(
-                [self.path, *args, "--raw"],
+                [*self.command, *args, "--raw"],
                 env=self.env(),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -643,7 +643,7 @@ class Progress:
 
 
 def check_tools(directory):
-    """The path of bw. Stops with a hint for each tool that is missing."""
+    """The command that starts bw. Stops with a hint for each tool that is missing."""
     step("Checking Python and the Bitwarden CLI")
     found = {tool: shutil.which(tool) for tool in HINTS}
     missing = [tool for tool, path in found.items() if path is None]
@@ -654,12 +654,34 @@ def check_tools(directory):
     if missing:
         raise Stop("Install what is missing and run the script again.")
     # the full path finds bw.cmd of an npm install on Windows too
-    path = str(found["bw"])
+    command = bw_command(str(found["bw"]))
     # bw starts with its state even for its version, so it gets the restore's own
-    version = Bw(path, local_state(directory)).run("--version").strip()
+    version = Bw(command, local_state(directory)).run("--version").strip()
     found_version = "bw " + CLI_VERSION if version == CLI_VERSION else "bw is available"
     result("Python " + platform.python_version() + ", " + found_version)
-    return path
+    return command
+
+
+def bw_command(path):
+    """The command that starts bw at path, Node.js with the script of an npm install for a
+    batch file on Windows."""
+    # Windows runs a batch file through cmd.exe, which reads & and % in the arguments
+    if system() != "windows" or not path.lower().endswith((".cmd", ".bat")):
+        return [path]
+    folder = os.path.dirname(path)
+    script = os.path.join(folder, "node_modules", "@bitwarden", "cli", "build", "bw.js")
+    node = os.path.join(folder, "node.exe")
+    if not os.path.isfile(node):
+        node = shutil.which("node") or ""
+    if os.path.isfile(script) and node.lower().endswith(".exe"):
+        return [node, script]
+    raise Stop(
+        "bw on your PATH is a batch file the script cannot start safely. Install bw with `"
+        + NPM
+        + "` or take bw.exe from "
+        + DOWNLOAD
+        + "windows and put it first on your PATH."
+    )
 
 
 def read_backup(directory):
@@ -716,7 +738,7 @@ def matches_destination(status, server, email):
     )
 
 
-def log_in(bw_path, directory, options, temporary_state):
+def log_in(command, directory, options, temporary_state):
     """bw unlocked in the account to restore into."""
     step("Logging in")
     appdata = os.environ.get("BITWARDENCLI_APPDATA_DIR")
@@ -732,7 +754,7 @@ def log_in(bw_path, directory, options, temporary_state):
             if os.path.isfile(state_file):
                 shutil.copyfile(state_file, os.path.join(snapshot, "data.json"))
             appdata = snapshot
-        bw = Bw(bw_path, appdata, session)
+        bw = Bw(command, appdata, session)
         status = bw.status()
         if status.get("status") == "unlocked":
             if not matches_destination(status, options.server, options.email):
@@ -743,7 +765,7 @@ def log_in(bw_path, directory, options, temporary_state):
             result("Using the unlocked session of BW_SESSION and BITWARDENCLI_APPDATA_DIR")
             return bw
         result("BW_SESSION did not unlock the vault. The script will log in.")
-    bw = Bw(bw_path, local_state(directory))
+    bw = Bw(command, local_state(directory))
     os.makedirs(bw.appdata, exist_ok=True)
     status = bw.status()
     if status.get("status") != "unauthenticated":

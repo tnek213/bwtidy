@@ -296,11 +296,13 @@ counts. A line that starts with `!` is a problem. The script shows legacy
 password fields only on request.
 
 It first checks for the Bitwarden CLI (`bw`) and tells you how to install it
-when it is missing. It keeps bw's state in `bw-state` in the restore directory,
-apart from any CLI state on the machine. Then it asks for your server
-(`https://vault.bitwarden.com` unless you self-host) and the email of the
-account you restore into. bw asks for the master password and any code of
-two-step login. For a new device bitwarden.com mails you a one-time code.
+when it is missing. On Windows it starts an npm install of bw with Node.js
+directly instead of through `bw.cmd`. It keeps bw's state in `bw-state` in
+the restore directory, apart from any CLI state on the machine. Then it asks
+for your server (`https://vault.bitwarden.com` unless you self-host) and the
+email of the account you restore into. bw asks for the master password and any
+code of two-step login. For a new device bitwarden.com mails you a one-time
+code.
 
 If you pass an unlocked session through `BW_SESSION` and
 `BITWARDENCLI_APPDATA_DIR`, its account must match any server or email you

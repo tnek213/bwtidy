@@ -198,6 +198,89 @@ def test_without_bw_it_stops_before_anything_with_a_hint_for_the_system(
     assert sorted(backup.rglob("*")) == before
 
 
+## --- how bw starts on Windows
+
+
+@pytest.fixture
+def npm_bw(tmp_path: Path) -> Path:
+    """bw.cmd of an npm install on Windows, with the package's script beside it."""
+    folder = tmp_path / "npm"
+    script = folder / "node_modules" / "@bitwarden" / "cli" / "build" / "bw.js"
+    script.parent.mkdir(parents=True)
+    script.write_text("")
+    (folder / "bw.cmd").write_text("")
+    return folder
+
+
+def started_on_windows(monkeypatch, backup: Path, bw: Path, node: str | None) -> list[list[str]]:
+    """Each command line the script starts for bw on a Windows with bw at bw, node on the
+    PATH at node, until it uploads a file whose path holds what cmd.exe would read."""
+    script = load_script()
+    monkeypatch.setattr(sys, "platform", "win32")
+    tools = {"bw": str(bw), "node": node}
+    monkeypatch.setattr(script.shutil, "which", lambda tool: tools.get(tool))
+    started = []
+
+    def run(command, **kwargs):
+        started.append(command)
+        return subprocess.CompletedProcess(command, 0, script.CLI_VERSION.encode(), b"")
+
+    monkeypatch.setattr(script.subprocess, "run", run)
+    command = script.check_tools(str(backup))
+    script.Bw(command, str(backup / "bw-state")).tried(
+        "create", "attachment", "--file", "C:\\r\\a&b%PATH%.txt", "--itemid", "id"
+    )
+    return started
+
+
+def test_bw_cmd_of_npm_starts_as_node_with_its_script(monkeypatch, backup: Path, npm_bw: Path):
+    (npm_bw / "node.exe").write_text("")
+    script = str(npm_bw / "node_modules" / "@bitwarden" / "cli" / "build" / "bw.js")
+    started = started_on_windows(monkeypatch, backup, npm_bw / "bw.cmd", None)
+    assert started == [
+        [str(npm_bw / "node.exe"), script, "--version", "--nointeraction"],
+        [
+            str(npm_bw / "node.exe"),
+            script,
+            "create",
+            "attachment",
+            "--file",
+            "C:\\r\\a&b%PATH%.txt",
+            "--itemid",
+            "id",
+            "--nointeraction",
+        ],
+    ]
+
+
+def test_bw_cmd_of_npm_takes_node_from_the_path(
+    monkeypatch, backup: Path, npm_bw: Path, tmp_path: Path
+):
+    node = str(tmp_path / "nodejs" / "node.exe")
+    started = started_on_windows(monkeypatch, backup, npm_bw / "bw.cmd", node)
+    assert all(command[0] == node for command in started)
+
+
+@pytest.mark.parametrize("missing", ["script", "node"])
+def test_a_batch_file_without_node_and_its_script_stops_before_bw_runs(
+    monkeypatch, backup: Path, npm_bw: Path, missing: str
+):
+    if missing == "script":
+        shutil.rmtree(npm_bw / "node_modules")
+        (npm_bw / "node.exe").write_text("")
+    with pytest.raises(Exception, match="batch file") as stopped:
+        started_on_windows(monkeypatch, backup, npm_bw / "bw.cmd", None)
+    assert type(stopped.value).__name__ == "Stop"
+    assert "bw.exe" in str(stopped.value)
+
+
+def test_bw_exe_starts_as_it_is(monkeypatch, backup: Path, tmp_path: Path):
+    exe = tmp_path / "bw.exe"
+    started = started_on_windows(monkeypatch, backup, exe, None)
+    assert [command[0] for command in started] == [str(exe)] * 2
+    assert "C:\\r\\a&b%PATH%.txt" in started[1]
+
+
 def test_every_system_has_a_hint_of_one_or_two_lines():
     script = load_script()
     assert set(script.HINTS["bw"]) == {"linux", "macos", "windows", "other"}

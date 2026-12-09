@@ -1006,7 +1006,7 @@ def test_the_trash_imports_as_docs_restore_says(backup: Backup, restore: Restore
             return out
 
     progress = script.Progress(str(backup.root), script.destination(restore.json("status")))
-    dropped = Dropped(shutil.which("bw"), restore.cli.appdata, restore.key)
+    dropped = Dropped([shutil.which("bw")], restore.cli.appdata, restore.key)
     with pytest.raises(script.Stop):
         script.import_trash(
             dropped, script.Backup(str(backup.root)), progress, SimpleNamespace(trash=True)
