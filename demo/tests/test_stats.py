@@ -383,7 +383,9 @@ def test_the_start_page_renders_the_numbers_and_tables_without_javascript(env: E
     values = {label: (value, today) for value, label, today in tiles}
     assert values["UI operations"] == ("2", "2 today")
     assert values["MCP calls"] == ("3", "3 today")
-    assert values["succeeded"] == ("80%", "80% today")
+    seen = db.stamp(max(now - timedelta(minutes=5), now.replace(hour=0, minute=0)))
+    assert values["unexpected error in 7 days"] == ("1", f"last at {seen[11:16]} UTC")
+    assert "succeeded" not in values
     ## the samples of the days before count in the totals only
     assert values["demo vaults used"] == ("4", "1 today")
     assert values["Demos started"] == ("4", "All time · 1 today")
@@ -457,7 +459,11 @@ def test_the_chart_days_start_at_the_utc_midnight_thirteen_days_back(tmp_path: P
 def test_an_empty_database_shows_zeros_and_says_so(env: Env):
     usage = section(env.request("GET", "/demo").text)
     assert '<span class="value">0</span><span class="label">demo vaults used</span>' in usage
-    assert '<span class="value">none yet</span><span class="label">succeeded</span>' in usage
+    assert (
+        '<span class="value">0</span><span class="label">unexpected errors in 7 days</span>'
+        '<span class="today">none today</span>'
+    ) in usage
+    assert "succeeded" not in usage
     assert "No operations yet." in usage
     assert "No errors so far." in usage
     assert "No days sampled yet." in usage
@@ -611,11 +617,101 @@ def test_the_start_page_keeps_its_notes_with_the_usage(env: Env):
     assert page.index("Start demo") < page.index('<section class="card usage"')
 
 
-def test_the_share_never_rounds_a_failure_away():
-    assert stats.share(0, 0) == "none yet"
-    assert stats.share(4, 1) == "80%"
-    assert stats.share(9999, 1) == "99.9%"
-    assert stats.share(5, 0) == "100%"
+## --- the unexpected errors and their window
+
+
+def seen(at: datetime, fingerprint: str, kind: str, version: str = "B") -> db.ErrorSeen:
+    return db.ErrorSeen(db.stamp(at), fingerprint, kind, "[]", "ui", "GET /api/grid", version)
+
+
+def versioned(at: datetime, version: str) -> db.Event:
+    return db.Event(db.stamp(at), "a", "ui", "GET /api/grid", True, 200, 10, version)
+
+
+def usage_of(
+    tmp_path: Path, events: list[db.Event], errors: list[db.ErrorSeen]
+) -> tuple[dict[str, Any], str, dict[str, tuple[str, str]]]:
+    """What /demo/stats.json answers at NOW, the Usage section and its tiles by label."""
+    conn = db.open_stats(tmp_path / "stats.db")
+    try:
+        db.write(conn, events, errors, [])
+    finally:
+        conn.close()
+    usage = stats.read_usage(tmp_path / "stats.db", NOW)
+    page = stats.render(usage)
+    tiles = re.findall(
+        r'<span class="value">(.*?)</span><span class="label">(.*?)</span>'
+        r'<span class="today">(.*?)</span>',
+        page,
+    )
+    return usage, page, {label: (value, today) for value, label, today in tiles}
+
+
+def test_the_errors_cover_7_days_when_the_version_is_newer(tmp_path: Path):
+    events = [versioned(NOW - timedelta(days=30), "A"), versioned(NOW - timedelta(days=2), "B")]
+    errors = [
+        seen(NOW - timedelta(days=10), "1" * 64, "KeyError", "A"),
+        seen(NOW - timedelta(days=5), "2" * 64, "ValueError", "A"),
+        seen(NOW - timedelta(days=5), "2" * 64, "ValueError", "A"),
+    ]
+    usage, page, tiles = usage_of(tmp_path, events, errors)
+    assert usage["demo"]["errors_window"] == {
+        "since": db.stamp(NOW - timedelta(days=7)),
+        "version": None,
+    }
+    assert tiles["unexpected errors in 7 days"] == ("2", "none today")
+    assert cells(page, "Errors by operation") == [
+        ["Web UI", "Load the vault grid", "ValueError", "2"]
+    ]
+    assert "how often it happened,\n    in the last 7 days.</p>" in page
+
+
+def test_the_errors_cover_the_running_version_when_it_is_older(tmp_path: Path):
+    events = [versioned(NOW - timedelta(days=30), "A"), versioned(NOW - timedelta(days=20), "B")]
+    errors = [
+        seen(NOW - timedelta(days=25), "1" * 64, "KeyError", "A"),
+        seen(NOW - timedelta(days=15), "2" * 64, "ValueError"),
+    ]
+    usage, page, tiles = usage_of(tmp_path, events, errors)
+    assert usage["demo"]["errors_window"] == {
+        "since": db.stamp(NOW - timedelta(days=20)),
+        "version": "B",
+    }
+    assert tiles["unexpected error since B"] == ("1", "none today")
+    assert cells(page, "Errors by operation") == [
+        ["Web UI", "Load the vault grid", "ValueError", "1"]
+    ]
+    assert "how often it happened,\n    since B.</p>" in page
+    assert usage["errors"] == [
+        {"channel": "ui", "operation": "GET /api/grid", "type": "ValueError", "count": 1}
+    ]
+
+
+def test_the_errors_window_never_starts_before_the_200_days(tmp_path: Path):
+    events = [versioned(NOW - timedelta(days=stats.DAYS + 5), "B"), versioned(NOW, "B")]
+    usage, _, _ = usage_of(tmp_path, events, [])
+    assert usage["demo"]["errors_window"] == {
+        "since": db.stamp(NOW - timedelta(days=stats.DAYS)),
+        "version": "B",
+    }
+
+
+def test_an_error_seen_today_shows_when_it_was_last_seen(tmp_path: Path):
+    yesterday = seen(MIDNIGHT - timedelta(hours=3), "1" * 64, "KeyError")
+    usage, _, tiles = usage_of(tmp_path, [versioned(NOW, "B")], [yesterday])
+    assert usage["demo"]["today"]["errors_last_seen"] is None
+    assert tiles["unexpected error in 7 days"] == ("1", "none today")
+    again = seen(MIDNIGHT + timedelta(hours=9, minutes=5), "1" * 64, "KeyError")
+    usage, _, tiles = usage_of(tmp_path, [], [again])
+    assert usage["demo"]["today"]["errors_last_seen"] == "2026-11-28T09:05:00Z"
+    assert tiles["unexpected errors in 7 days"] == ("2", "last at 09:05 UTC")
+
+
+def test_the_operations_keep_their_200_days(tmp_path: Path):
+    events = [versioned(NOW - timedelta(days=100), "A"), versioned(NOW, "B")]
+    usage, page, _ = usage_of(tmp_path, events, [])
+    assert usage["totals"]["ok"] == 2
+    assert cells(page, "Operations by channel") == [["Web UI", "Load the vault grid", "2", "0"]]
 
 
 ## --- the static files and the vendored uPlot
