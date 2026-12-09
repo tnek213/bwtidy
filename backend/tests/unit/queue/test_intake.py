@@ -33,7 +33,7 @@ from tests.support.queue_helpers import (
     raw_sqlite,
     status,
 )
-from tests.support.quiet import assert_absent, assert_present
+from tests.support.quiet import assert_absent, assert_not_stored, assert_present
 from tests.support.section_changes import add_template, changes
 from tests.support.writes_helpers import PIN_SECRET, raw_sqlite_text, store_templates
 
@@ -112,7 +112,7 @@ def test_a_secret_into_name_from_mcp_is_stored_rejected(env: AppEnv, tmp_path: P
     assert_absent("tidier", json.dumps(stored), "the stored entry")
     raw = raw_sqlite(tmp_path)
     for secret in ALL_SECRETS:
-        assert_absent(secret.encode(), raw, "the stored bytes")
+        assert_not_stored(secret, raw, "the stored bytes")
     assert_absent(b"tidier", raw, "the stored bytes")
 
 
@@ -171,8 +171,8 @@ def test_the_sqlite_file_holds_no_secret_value(env: AppEnv, tmp_path: Path):
     assert env.item("login-2")["login"]["password"] == "shop-secret-31"
     raw = b"".join(p.read_bytes() for p in tmp_path.glob(f"{DB_FILE}*"))
     assert raw
-    leaked = [secret for secret in ALL_SECRETS if secret.encode() in raw]
-    assert leaked == []
+    for secret in ALL_SECRETS:
+        assert_not_stored(secret, raw, "the stored bytes")
 
 
 def test_ui_enqueue_queues_one_entry_per_operation_in_order(env: AppEnv):
