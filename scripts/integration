@@ -23,6 +23,7 @@ up afterwards, scripts/dev-vault down stops them all.
 --root runs pytest as root in the container, for the tests that switch uids
 (test_gateway.py, which skips otherwise):
 scripts/integration --root tests/integration/test_gateway.py.
+It refuses to run on a stack without its venv: run a plain scripts/integration there first.
 """
 
 import os
@@ -47,14 +48,22 @@ SUITE = "tests/integration"
 OPTIONS = ["--root"]
 ## short tracebacks, so a failure never prints an item (and its secrets) as a fixture value
 PYTEST = 'cd /src/backend && {env}exec uv run --locked --quiet {sync}pytest --tb=short {cache}"$@"'
-## the root run must leave nothing root-owned in the mounted worktree: no bytecode, no cache.
-## Its workers import the readable copy of bwtidy (devlib/gateway.py, SOURCE_COPY).
+## the root run must leave nothing root-owned in the mounted worktree (no bytecode, no pytest
+## cache) nor in /home/app (uv's cache, so --no-cache). Its workers import the readable copy
+## of bwtidy (devlib/gateway.py, SOURCE_COPY).
 AS_ROOT = {
     "env": f"export PYTHONDONTWRITEBYTECODE=1 PYTHONPATH={gateway.SOURCE_COPY} && ",
-    "sync": "--no-sync ",
+    "sync": "--no-sync --no-cache ",
     "cache": "-p no:cacheprovider ",
 }
 PLAIN = {"env": "", "sync": "", "cache": ""}
+## the stack's venv, which a plain run creates as uid 1000. A root run without it fails and leaves
+## /home/app/venv and uv's cache root-owned, so every later plain run of the stack fails too.
+VENV_PYTEST = "/home/app/venv/bin/pytest"
+NO_VENV = (
+    "integration: the dev stack has no venv yet, so --root refuses to run. "
+    "Run a plain scripts/integration first, it creates the venv as uid 1000."
+)
 ## the file that also runs as root, after a plain run on its stack created the venv as uid 1000
 ROOT_FILE = "test_gateway.py"
 ## pytest seconds of each run on the dev stack, the scheduler starts the longest first and a
@@ -377,6 +386,14 @@ def run_scheduled(todo: list[Job], numbers: list[int], extra: list[str]) -> int:
     return report(todo, results, numbers, time.monotonic() - started)
 
 
+def venv_ready() -> bool:
+    """Whether the app container of the stack has the venv, checked as uid 1000."""
+    result = subprocess.run(
+        [str(DEV_VAULT), "exec", "test", "-x", VENV_PYTEST], stdin=subprocess.DEVNULL
+    )
+    return result.returncode == 0
+
+
 def main(args: list[str]) -> int:
     if suites.wants_help(args):
         print(__doc__)
@@ -396,6 +413,9 @@ def main(args: list[str]) -> int:
         subprocess.run([str(DEV_VAULT), "setup"], check=True)
     exec_args = ["exec"]
     command_options = PLAIN
+    if "--root" in options and not venv_ready():
+        print(NO_VENV, file=sys.stderr, flush=True)
+        return 1
     if "--root" in options:
         exec_args.append("--root")
         command_options = AS_ROOT
