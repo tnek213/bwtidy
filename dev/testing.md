@@ -461,6 +461,7 @@ happens in `test_reencrypt.py` and in an e2e run on the same stack.
 scripts/e2e                       # reset three dev stacks, run backend/tests/e2e on them
 scripts/e2e --no-reset -k logout  # keep the vault, extra arguments go to pytest
 scripts/e2e --stacks 2 -vv        # on two stacks, -vv shows each test's xdist worker
+scripts/e2e --profile             # also write where the time goes into .cache/
 scripts/e2e --help                # the usage, starts no stack
 ```
 
@@ -524,6 +525,25 @@ compose project of its own. The stack's Vaultwarden is the only vault host.
 It logs the dev account in through that bwtidy and checks that no other host
 is reachable from its container. It removes the project and the image at the
 end.
+
+### Profiling the suite
+
+`scripts/e2e --profile` measures where the run spends its time. It takes the
+other options and test paths as usual, so `scripts/e2e --profile` profiles the
+whole suite on the default stacks. The run ends by naming its directory.
+
+The directory is `.cache/e2e-profile/STAMP`, where STAMP is the start time as
+`YYYYMMDD-HHMMSS`. Each xdist worker writes `phases-WORKER.jsonl` there with
+one line per test phase (node id, phase, seconds, outcome and worker). The
+summary goes into `summary.json` and `summary.md` beside them, also when tests
+fail. It sums the setup, call and teardown time of each test file and lists the
+slowest phases. It also counts the unlocks (`POST /api/session`) in each
+stack's `backend.log` of this run with their total, median and longest time.
+The code is in `scripts/devlib/e2e_profile.py`.
+
+`.cache/` is in `.gitignore`, so the profiles stay out of git. The files hold
+node ids, numbers and outcomes only, never a test's output or vault values.
+Run the profile again after a speed-up and compare the two summaries.
 
 ### Writing an e2e test
 
