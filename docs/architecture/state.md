@@ -7,17 +7,55 @@ existing data is a change of the architecture
 
 ## The places
 
+The picture shows the places of the container and your server with the
+process that writes each.
+
+```graphviz alt="The gateway writes the routing cookies and the running workers in its RAM, the usage stats file stats.db and, in the account directory, the directory itself with .pending and worker.log. The worker writes the session's keys and the vault in its RAM, app/bwtidy.sqlite and the files app/mcp-token.sha256, app/bw-login-state and app/delete-requested as well as the backups. bw, which the worker runs, writes the CLI state bw/ and the vault items and the tool note on your server."
+digraph {
+  rankdir=LR
+  nodesep=0.15
+  ranksep=0.5
+  fontname="sans-serif"
+  node [fontname="sans-serif" fontsize=13 shape=box style="rounded,filled" fillcolor="#ffffff" color="#5c6bc0" margin="0.12,0.06"]
+  edge [fontname="sans-serif" fontsize=12 color="#455a64"]
+  gateway [label="Gateway\nas root" fillcolor="#e8eaf6"]
+  worker [label="Worker as the\naccount's uid" fillcolor="#e8eaf6"]
+  bw [label="bw as the\naccount's uid" fillcolor="#e8eaf6"]
+  node [fillcolor="#f1f8e9" color="#558b2f"]
+  routes [label="Gateway RAM:\nrouting cookies,\nrunning workers"]
+  stats [label="stats.db, with\nBWTIDY_STATS=1" shape=cylinder]
+  ram [label="Worker RAM:\nthe session's keys,\nthe vault and more"]
+  backups [label="Backups\n*.zip.age" shape=cylinder]
+  subgraph cluster_account {
+    label="/data/accounts/HOST/EMAIL/" labelloc=b labeljust=r style="rounded" color="#558b2f" fontcolor="#33691e"
+    made [label="The directory,\n.pending, worker.log"]
+    sqlite [label="app/bwtidy.sqlite" shape=cylinder]
+    files [label="app/mcp-token.sha256\napp/bw-login-state\napp/delete-requested"]
+    cli [label="bw/, the\nCLI state"]
+  }
+  vault [label="Your server:\nthe vault items\nand the tool note" fillcolor="#e8eaf6" color="#5c6bc0"]
+  gateway -> routes
+  gateway -> stats
+  gateway -> made [label=" makes"]
+  worker -> ram [minlen=2]
+  worker -> sqlite
+  worker -> files
+  worker -> backups [minlen=2]
+  worker -> bw [label=" runs"]
+  bw -> cli
+  bw -> vault
+}
+```
+
 - Worker RAM goes with the session. It holds the master password with its
   hash and the session key (`session.py`) as well as the vault and the chain
   of own writes (`vault/`). It also holds the hidden identity and the last
   decrypted backup. When each UI entry was queued is kept there too along with
   the format results and the pattern counters.
-- Gateway RAM holds the routing cookie's account and the running workers. A
-  restart forgets both, and the browser logs in again.
-- The usage stats exist only with `BWTIDY_STATS=1`. The gateway keeps them in
-  `stats.db` (`stats/db.py`), which lies next to the accounts directory
-  unless `BWTIDY_STATS_DB` names another place. The file survives restarts
-  and updates through its migrations.
+- Gateway RAM is forgotten at a restart, and the browser logs in again.
+- `stats.db` (`stats/db.py`) lies next to the accounts directory unless
+  `BWTIDY_STATS_DB` names another place. It survives restarts and updates
+  through its migrations.
 - SQLite in `app/bwtidy.sqlite` (`db.py`) survives a restart and a deploy.
   Its schema has one version in `PRAGMA user_version`, and a worker refuses
   to start on a file of any other version and leaves it unchanged. At a
@@ -29,11 +67,9 @@ existing data is a change of the architecture
   each in `sections/`). It holds no password.
 - The account directory `/data/accounts/HOST/EMAIL/`
   ([Files and volumes](../reference/configuration.md#files-and-volumes)) is
-  made at the account's first vault login. It holds `app/` with the SQLite
-  file and `mcp-token.sha256` as well as `bw-login-state` and the delete
-  marker. Next to it lie the CLI state `bw/` as well as `home/` and
-  `worker.log`. The sockets lie in the account's socket directory under
-  `/data/accounts/.run/`, which the gateway empties at its start.
+  made at the account's first vault login. It also holds `home/`. The sockets
+  lie in the account's socket directory under `/data/accounts/.run/`, which
+  the gateway empties at its start.
 - The backups `*.zip.age` live under the backups root in
   `/backups/HOST/EMAIL/` with `compose.yaml`. Otherwise they live in
   `app/backups/` of the account directory, or where `BWTIDY_BACKUPS_DIR`

@@ -1,0 +1,10 @@
+# vault-dns of compose.vault-only.yaml: every A query gets the address of vault-gate, every
+# other query an empty answer. vault-gate decides which hosts a connection may reach.
+. {
+    template IN A {
+        answer "{{ .Name }} 60 IN A {$VAULT_GATE_ADDRESS}"
+    }
+    template ANY ANY {
+        rcode NOERROR
+    }
+}

@@ -64,7 +64,7 @@ The unlock sends the master password to the account's `bw serve`, which
 decrypts the vault. Then bwtidy syncs and loads the vault into the worker's
 memory. It makes sure [its note](tool-note.md) is there and checks whether
 your master password changed since the last login (see
-[The backups after a master password change](#the-backups-after-a-master-password-change)).
+[Backups after a new password](#backups-after-a-new-password)).
 The vault login unlocks with the password you typed for it, so you type it
 only once.
 
@@ -105,7 +105,7 @@ When `bw serve` exits during a session, bwtidy starts it again and unlocks it
 with the password in memory. So the session goes on. It ends only when that
 unlock fails.
 
-## What the master password is used for
+## What the master password does
 
 bwtidy needs your master password for these things:
 
@@ -120,7 +120,7 @@ goes to disk, not even in [the bwtidy note](tool-note.md). It never reaches
 a log or the SQLite file. The browser's storage and agents never get it
 either.
 
-## The backups after a master password change
+## Backups after a new password
 
 Every backup is encrypted with the master password you had when bwtidy wrote
 it. bwtidy keeps no copy of your master password, so after you change it the

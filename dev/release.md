@@ -377,9 +377,10 @@ pull request's base, head and labels. It fails when the pull request changes
 a path of `USER_VISIBLE` in `scripts/devlib/release.py` but leaves
 `## Unreleased` of `docs/releases.md` as it was where the branch left main.
 Those paths are `backend/` without its tests, `frontend/` without its tests,
-`docker/` without the Docker Hub overview, `Dockerfile`, `compose.yaml` and
-`example.env`. The label `no release note` passes such a pull request, for a
-change that no user notices (a refactor, a routine dependency bump). A
+`docker/` without the Docker Hub overview, `Dockerfile`, `compose.yaml`,
+`compose.vault-only.yaml` with its folder `vault-only/` and `example.env`.
+The label `no release note` passes such a pull request, for a change that no
+user notices (a refactor, a routine dependency bump). A
 release pull request passes without the label: when the head's
 `docs/releases.md` has a `## VERSION` entry that it lacked where the branch
 left main, and VERSION is the version of the head's `frontend/package.json`,

@@ -1,4 +1,4 @@
-# Find and merge duplicate items
+# Find and merge duplicates
 
 bwtidy does not look for duplicate items by itself. The grid shows your whole
 vault in one place though, so duplicates are easy to spot. This page shows

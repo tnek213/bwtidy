@@ -255,6 +255,14 @@ def test_a_changed_browser_file_is_selected_on_its_own():
     assert suite_scope.select([f"backend/{path}"]) == suite_scope.Selection(e2e={path})
 
 
+@pytest.mark.parametrize(
+    "path", ["compose.yaml", "compose.vault-only.yaml", "vault-only/Corefile", "example.env"]
+)
+def test_a_compose_change_selects_the_vault_only_stack_test(path):
+    expected = {"tests/e2e/test_vault_only_compose.py"} if path != "example.env" else set()
+    assert suite_scope.select([path]) == suite_scope.Selection(e2e=expected)
+
+
 def test_a_removed_browser_file_selects_the_whole_suite():
     selected = suite_scope.select(["backend/tests/e2e/test_removed.py"])
     assert selected.full_e2e
