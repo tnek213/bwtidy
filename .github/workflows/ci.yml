@@ -43,20 +43,20 @@ jobs:
           fi
       # setup-uv publishes no major version tag, only full versions
       # v10.4.0
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         if: ${{ steps.changes.outputs.changed == 'true' }}
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       # v7.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         if: ${{ steps.changes.outputs.changed == 'true' }}
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: tools/markdownlint/package-lock.json
       # v4.3.0
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         if: ${{ steps.changes.outputs.changed == 'true' }}
         with:
           path: .cache/kroki
@@ -93,7 +93,7 @@ jobs:
           fi
       # setup-uv publishes no major version tag, only full versions
       # v10.4.0
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         if: ${{ steps.changes.outputs.changed == 'true' }}
         with:
           enable-cache: true
@@ -125,7 +125,7 @@ jobs:
           fi
       # setup-uv publishes no major version tag, only full versions
       # v10.4.0
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         if: ${{ steps.changes.outputs.changed == 'true' }}
         with:
           enable-cache: true
@@ -159,7 +159,7 @@ jobs:
           fi
       # setup-uv publishes no major version tag, only full versions
       # v10.4.0
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         if: ${{ steps.changes.outputs.changed == 'true' }}
         with:
           enable-cache: true
@@ -189,7 +189,7 @@ jobs:
             fi
           fi
       # v7.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         if: ${{ steps.changes.outputs.changed == 'true' }}
         with:
           node-version: "24"
@@ -225,7 +225,7 @@ jobs:
           fetch-depth: 0
       # setup-uv publishes no major version tag, only full versions
       # v10.4.0
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock

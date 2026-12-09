@@ -21,7 +21,7 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.0,<10",
     "ruff>=0.17,<0.18",
-    "ty>=0.0.1,<0.1",
+    "ty>=1.2.0,<2",
 ]
 
 [tool.uv.sources]

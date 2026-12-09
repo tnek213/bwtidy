@@ -267,14 +267,14 @@
   },
   {
     "name": "@mui/x-date-pickers",
-    "version": "9.18.0",
+    "version": "9.19.0",
     "ecosystem": "npm",
     "license": "MIT",
     "direct": true
   },
   {
     "name": "@mui/x-internals",
-    "version": "9.18.0",
+    "version": "9.19.0",
     "ecosystem": "npm",
     "license": "MIT",
     "direct": false
@@ -288,14 +288,14 @@
   },
   {
     "name": "@tanstack/query-core",
-    "version": "5.108.4",
+    "version": "5.108.5",
     "ecosystem": "npm",
     "license": "MIT",
     "direct": false
   },
   {
     "name": "@tanstack/react-query",
-    "version": "5.108.4",
+    "version": "5.108.5",
     "ecosystem": "npm",
     "license": "MIT",
     "direct": true
@@ -442,7 +442,7 @@
   },
   {
     "name": "cryptography",
-    "version": "50.0.2",
+    "version": "51.0.1",
     "ecosystem": "PyPI",
     "license": "Apache-2.0 OR BSD-3-Clause",
     "direct": true
@@ -505,7 +505,7 @@
   },
   {
     "name": "fastapi",
-    "version": "0.165.0",
+    "version": "0.165.2",
     "ecosystem": "PyPI",
     "license": "MIT",
     "direct": true
@@ -561,14 +561,14 @@
   },
   {
     "name": "httpcore2",
-    "version": "2.16.2",
+    "version": "2.18.0",
     "ecosystem": "PyPI",
     "license": "BSD-3-Clause",
     "direct": false
   },
   {
     "name": "httpx2",
-    "version": "2.16.2",
+    "version": "2.18.0",
     "ecosystem": "PyPI",
     "license": "BSD-3-Clause",
     "direct": true

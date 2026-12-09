@@ -13,7 +13,6 @@ per CACHE_SECONDS. A start page render also adds one to the recorder's UTC day c
 import asyncio
 import html
 import logging
-import math
 import sqlite3
 import statistics
 import time
@@ -32,6 +31,8 @@ log = logging.getLogger(__name__)
 
 ## what the summary covers: the 200 days bwtidy keeps every event of
 DAYS = 200
+## the shortest window of the errors tile and table, longer while one version runs
+ERRORS_DAYS = 7
 ## what the chart shows, a bar per UTC day
 CHART_DAYS = 14
 CACHE_SECONDS = 60.0
@@ -153,6 +154,9 @@ def today(conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
     ):
         counts[channel, ok] = counts.get((channel, ok), 0) + count
     found = extras(conn, start)
+    errors_last_seen = conn.execute(
+        "SELECT max(last_seen) FROM errors WHERE last_seen >= ?", (start,)
+    ).fetchone()[0]
     return {
         "since": start,
         "vaults_started": found["vaults_started"],
@@ -161,7 +165,37 @@ def today(conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
         "mcp_operations": counts[MCP, 1] + counts[MCP, 0],
         "ok": sum(count for (_, ok), count in counts.items() if ok),
         "failed": sum(count for (_, ok), count in counts.items() if not ok),
+        "errors_last_seen": errors_last_seen,
     }
+
+
+def errors_window(conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
+    """Where the errors tile and table start: the earlier of ERRORS_DAYS ago and the first
+    event of the newest event's version, never before DAYS ago. version names the version
+    when its first event won, else it is None."""
+    week = stamp(now - timedelta(days=ERRORS_DAYS))
+    newest = conn.execute("SELECT version FROM events ORDER BY at DESC LIMIT 1").fetchone()
+    if newest is None:
+        return {"since": week, "version": None}
+    first = conn.execute("SELECT min(at) FROM events WHERE version = ?", newest).fetchone()[0]
+    first = max(first, stamp(now - timedelta(days=DAYS)))
+    if first < week:
+        return {"since": first, "version": newest[0]}
+    return {"since": week, "version": None}
+
+
+def window_errors(conn: sqlite3.Connection, start: str) -> list[dict[str, Any]]:
+    """The errors by operation and type last seen since start, each with its whole count."""
+    rows = conn.execute(
+        "SELECT channel, operation, exception_type, sum(count) AS total FROM errors"
+        " WHERE last_seen >= ? GROUP BY channel, operation, exception_type"
+        " ORDER BY total DESC, channel, operation, exception_type",
+        (start,),
+    ).fetchall()
+    return [
+        {"channel": channel, "operation": operation, "type": kind, "count": count}
+        for channel, operation, kind, count in rows
+    ]
 
 
 def days(conn: sqlite3.Connection, now: datetime) -> list[dict[str, Any]]:
@@ -262,9 +296,12 @@ def read_usage(path: Path, now: datetime, demos: int = DEMOS) -> dict[str, Any]:
     try:
         conn.execute("BEGIN")
         found = summary(conn, DAYS, now)
+        window = errors_window(conn, now)
         return {
             **found,
+            "errors": window_errors(conn, window["since"]),
             "demo": {
+                "errors_window": window,
                 **extras(conn, found["since"]),
                 "active_time": active_time(conn, found["since"], now, demos),
                 "today": today(conn, now),
@@ -329,12 +366,17 @@ def count(value: int | None) -> str:
     return f"{value or 0:,}"
 
 
-def share(ok: int, failed: int) -> str:
-    done = ok + failed
-    if not done:
-        return "none yet"
-    ## rounded down, so a single failure never shows as 100%
-    return f"{math.floor(1000 * ok / done) / 10:g}%"
+def window_words(window: dict[str, Any]) -> str:
+    """The errors' window as the tile names it."""
+    version = window["version"]
+    return f"since {html.escape(version)}" if version else f"in {ERRORS_DAYS} days"
+
+
+def errors_tile(errors: list[dict[str, Any]], window: dict[str, Any], day: dict[str, Any]) -> str:
+    total = sum(error["count"] for error in errors)
+    label = f"unexpected error{'' if total == 1 else 's'} {window_words(window)}"
+    last = day["errors_last_seen"]
+    return tile(count(total), label, f"last at {last[11:16]} UTC" if last else "none today")
 
 
 def seconds(value: float | None) -> str:
@@ -455,11 +497,7 @@ def render(usage: dict[str, Any] | None) -> str:
                 "MCP calls",
                 f"{count(day['mcp_operations'])} today",
             ),
-            tile(
-                share(totals["ok"], totals["failed"]),
-                "succeeded",
-                f"{share(day['ok'], day['failed'])} today",
-            ),
+            errors_tile(usage["errors"], demo["errors_window"], day),
         ]
     )
     away = demo["turned_away"]
@@ -526,6 +564,12 @@ def render(usage: dict[str, Any] | None) -> str:
         if errors
         else "<p>No errors so far.</p>"
     )
+    window = demo["errors_window"]
+    covers = (
+        f"since {html.escape(window['version'])}"
+        if window["version"]
+        else f"in the last {ERRORS_DAYS} days"
+    )
     chart_days = demo["chart_days"]
     return f"""<section class="card usage" aria-labelledby="usage-title">
   <h2 id="usage-title">Usage</h2>
@@ -541,7 +585,8 @@ def render(usage: dict[str, Any] | None) -> str:
   <h3>Operations</h3>
   {operations_table}
   <h3>Errors</h3>
-  <p>Per operation, the type of an error bwtidy did not expect and how often it happened.</p>
+  <p>Per operation, the type of an error bwtidy did not expect and how often it happened,
+    {covers}.</p>
   {errors_table}
   {render_traffic(demo["traffic"], day["vaults_started"])}
 </section>
