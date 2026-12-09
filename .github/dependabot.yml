@@ -4,11 +4,20 @@
 # "no release note", as the release notes leave a routine bump out (dev/release.md), and
 # Dependabot's own label dependencies, which a list of labels replaces. Those of the Bitwarden CLI
 # keep only dependencies, as dependabot-cli-pin.yml writes their release note.
+#
+# A version update waits after a release, as a compromised release is usually pulled within days:
+# 7 days for uv, npm and GitHub Actions packages (14 for a new major version of an npm or uv
+# package). The base images of the root Dockerfile wait 1 day, as their bumps carry Debian's
+# security fixes. The demo's images and the Compose files wait 3 days. The cooldown never delays a
+# security update.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /backend
     labels: [dependencies, "no release note"]
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
     schedule:
       interval: weekly
     groups:
@@ -19,6 +28,9 @@ updates:
   - package-ecosystem: uv
     directory: /demo
     labels: [dependencies, "no release note"]
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
     schedule:
       interval: weekly
     groups:
@@ -29,6 +41,9 @@ updates:
   - package-ecosystem: npm
     directory: /frontend
     labels: [dependencies, "no release note"]
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
     schedule:
       interval: weekly
     groups:
@@ -38,9 +53,12 @@ updates:
 
   # the Bitwarden CLI of the image, pinned to one version in its package.json. Its pull requests get
   # the pin commit, with their release note, from dependabot-cli-pin.yml by themselves and merge
-  # once ci passes on it.
+  # once ci passes on it. The 7 days of its cooldown are the only wait before they merge.
   - package-ecosystem: npm
     directory: /docker/bitwarden-cli
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
     schedule:
       interval: weekly
     groups:
@@ -53,6 +71,9 @@ updates:
   - package-ecosystem: npm
     directory: /tools/markdownlint
     labels: [dependencies, "no release note"]
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
     schedule:
       interval: weekly
     groups:
@@ -63,6 +84,8 @@ updates:
   - package-ecosystem: docker
     directory: /
     labels: [dependencies, "no release note"]
+    cooldown:
+      default-days: 1
     schedule:
       interval: weekly
     groups:
@@ -74,6 +97,8 @@ updates:
   - package-ecosystem: docker
     directory: /demo
     labels: [dependencies, "no release note"]
+    cooldown:
+      default-days: 3
     schedule:
       interval: weekly
     groups:
@@ -85,6 +110,8 @@ updates:
   - package-ecosystem: docker
     directory: /demo/edge
     labels: [dependencies, "no release note"]
+    cooldown:
+      default-days: 3
     schedule:
       interval: weekly
     groups:
@@ -99,6 +126,8 @@ updates:
   - package-ecosystem: docker-compose
     directory: /
     labels: [dependencies, "no release note"]
+    cooldown:
+      default-days: 3
     schedule:
       interval: weekly
     groups:
@@ -109,6 +138,8 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     labels: [dependencies, "no release note"]
+    cooldown:
+      default-days: 7
     schedule:
       interval: weekly
     groups:
