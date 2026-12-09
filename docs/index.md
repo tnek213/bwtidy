@@ -134,8 +134,8 @@ the first starts from the vault as the one before it left it.
   the grid and merging one item into another.
 - [Rename an attachment](how-to/rename-attachment.md) of an item.
 - [Restore a vault from a backup](restore.md) into an empty account without
-  bwtidy. All you need is age and Python 3 along with bash and the Bitwarden
-  CLI.
+  bwtidy. All you need is age and Python 3 to run the script every backup
+  holds, which helps you install the Bitwarden CLI.
 
 ## Reference
 

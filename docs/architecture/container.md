@@ -103,10 +103,10 @@ digraph {
 
 The venv holds the backend with its dependencies but no tests. bw runs with
 `docker/unref-share-timers.js`, which makes a bw command exit as soon as it has
-answered. `docs/restore.md` sits at `/app/docs/restore.md` because every
-backup holds it as its RESTORE.md. The venv's `bwtidy` command is linked into
-`/usr/local/bin` for `bwtidy stats`, so the image's own python3 stays first on
-PATH.
+answered. `docs/restore.md` and `docs/restore.py` sit in `/app/docs` because
+every backup holds them as its RESTORE.md and its `restore.py`. The venv's
+`bwtidy` command is linked into `/usr/local/bin` for `bwtidy stats`, so the
+image's own python3 stays first on PATH.
 
 That bw is the open source build of the Bitwarden CLI from the commit of
 Bitwarden's source that `docker/bitwarden-cli/source.json` pins. It replaces

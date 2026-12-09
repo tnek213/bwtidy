@@ -11,6 +11,11 @@ Changes on main that are not yet in a versioned Docker image.
 - Let bwtidy reach only your vault's server with the optional
   compose.vault-only.yaml, as Run bwtidy describes under Reach only your vault
   ([#461](https://github.com/tnek213/bwtidy/pull/461))
+- Restore a vault from a backup with the restore.py script every backup now
+  holds next to RESTORE.md. It asks its questions, checks that the account is
+  empty and does every step after decrypting and unzipping, in place of the six
+  programs the restore page had you save
+  ([#462](https://github.com/tnek213/bwtidy/pull/462))
 
 ## 1.0.0-beta.9
 

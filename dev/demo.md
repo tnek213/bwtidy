@@ -962,8 +962,9 @@ Both images set the mode of every file they copy from the build context
 from the checkout: a checkout made with umask 077 leaves its files 0600. The
 controller imports `dev/fixture-personal.json` and attaches the files of
 `dev/attachments/` as its own user, and a worker
-reads `docs/restore.md` for every backup's `RESTORE.md` as its account's uid,
-so neither could read a file of mode 0600 owned by root.
+reads `docs/restore.md` and `docs/restore.py` for every backup's `RESTORE.md`
+and `restore.py` as its account's uid, so neither could read a file of mode
+0600 owned by root.
 
 The demo runs only a release. The default base is `latest`, the newest
 release. A deployment builds the demo layer from a release's git tag on the

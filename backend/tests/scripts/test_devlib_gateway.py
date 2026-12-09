@@ -167,6 +167,7 @@ def test_the_copy_of_a_worktree_is_readable_by_every_uid(tmp_path: Path, umask_m
     (package / "gateway/app.py").write_text("")
     (worktree / "docs").mkdir()
     (worktree / "docs/restore.md").write_text("# Restore\n")
+    (worktree / "docs/restore.py").write_text("print()\n")
     for path in worktree.rglob("*"):
         path.chmod(umask_mode if path.is_dir() else file_mode)
     worktree.chmod(umask_mode)
@@ -191,4 +192,6 @@ def test_the_copy_of_a_worktree_is_readable_by_every_uid(tmp_path: Path, umask_m
     }
     assert stat.S_IMODE((app_docs / "restore.md").stat().st_mode) == 0o644
     assert (app_docs / "restore.md").read_text() == "# Restore\n"
+    assert stat.S_IMODE((app_docs / "restore.py").stat().st_mode) == 0o644
+    assert (app_docs / "restore.py").read_text() == "print()\n"
     assert modes(worktree) == before

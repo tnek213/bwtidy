@@ -400,7 +400,8 @@ def main(args: list[str]) -> int:
         exec_args.append("--root")
         command_options = AS_ROOT
     command = PYTEST.format(**command_options)
-    ## the backups the tests make read docs/restore.md, test_backup_import.py as the worktree has it
+    ## the backups the tests make read docs/restore.md and docs/restore.py, test_backup_import.py
+    ## as the worktree has them
     prepare = gateway.COPY_SOURCE if "--root" in options else gateway.RESTORE_COPY
     subprocess.run(
         [str(DEV_VAULT), "exec", "--root", "sh", "-c", prepare],

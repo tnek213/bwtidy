@@ -114,6 +114,7 @@ def test_every_member_is_there(backup: Backup, served_items: list[dict]):
     assert sorted(backup.archive.namelist()) == sorted(
         [
             "RESTORE.md",
+            "restore.py",
             "personal-export.zip",
             *(f"org-{org['id']}-export.json" for org in orgs.values()),
             *attachments,

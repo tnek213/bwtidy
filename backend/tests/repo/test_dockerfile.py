@@ -54,6 +54,8 @@ def test_every_copy_from_the_build_context_into_the_images_sets_its_mode():
     for line in copies:
         assert re.match(r"COPY --chmod=0(644|755) ", line), line
     assert "COPY --chmod=0644 docs/restore.md /app/docs/restore.md" in copies
+    ## where backups/collect.py reads the script every backup holds (RESTORE_SCRIPT)
+    assert "COPY --chmod=0644 docs/restore.py /app/docs/restore.py" in copies
     assert "COPY --chmod=0644 dev/fixture-personal.json /app/demo/fixture-personal.json" in copies
 
 
@@ -76,7 +78,7 @@ def test_every_copy_with_a_mode_goes_into_a_directory_made_0755_before_it():
     demo = (ROOT / "demo" / "Dockerfile").read_text()
     copies = copies_with_a_mode_and_the_directories_made_before(stage("app"))
     copies += copies_with_a_mode_and_the_directories_made_before(demo)
-    assert len(copies) == 5
+    assert len(copies) == 6
     for destination, made in copies:
         directory = Path(destination) if destination.endswith("/") else Path(destination).parent
         assert str(directory) in made, destination

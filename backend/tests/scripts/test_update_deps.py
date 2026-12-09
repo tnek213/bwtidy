@@ -385,13 +385,10 @@ def test_update_uv_upgrades_the_lock_of_the_project_it_is_given(deps, monkeypatc
     ]
 
 
-RESTORE = """These commands install the version that bwtidy uses.
-
-```sh
-npm install --prefix "$CLI" --no-fund --no-audit @bitwarden/cli@2026.10.0
-```
-
-bw 2026.10.0 refuses an SSH key item without its public key.
+RESTORE = """WRITTEN_FOR = "Written for bwtidy COMMIT."
+# the version of the Bitwarden CLI that bwtidy uses
+CLI_VERSION = "2026.10.0"
+# bw 2026.10.0 refuses an SSH key item without its public key
 """
 
 
@@ -410,7 +407,7 @@ def cli_root(deps, tmp_path):
         "commit": SHA,
     }
     (cli / "source.json").write_text(json.dumps(source, indent=2) + "\n")
-    (tmp_path / "docs" / "restore.md").write_text(RESTORE)
+    (tmp_path / "docs" / "restore.py").write_text(RESTORE)
     (tmp_path / "docs" / "releases.md").write_text("# Release notes\n\n## Unreleased\n")
     return tmp_path
 
@@ -440,7 +437,7 @@ def test_the_cli_pin_writes_the_tag_the_commit_and_every_doc(deps, cli_root, mon
             f"cli-v2026.10.0 {SHA[:7]}",
             f"cli-v2026.11.0 {SHA2[:7]}",
         ),
-        ("docs/restore.md", "2026.10.0", "2026.11.0"),
+        ("docs/restore.py", "2026.10.0", "2026.11.0"),
     ]
     assert tree(cli_root) == before
     assert deps.update_cli_pin(cli_root, False, errors) == found
@@ -451,8 +448,8 @@ def test_the_cli_pin_writes_the_tag_the_commit_and_every_doc(deps, cli_root, mon
         "tag": "cli-v2026.11.0",
         "commit": SHA2,
     }
-    restore = (cli_root / "docs" / "restore.md").read_text()
-    assert "@bitwarden/cli@2026.11.0\n" in restore
+    restore = (cli_root / "docs" / "restore.py").read_text()
+    assert '\nCLI_VERSION = "2026.11.0"\n' in restore
     ## what one version did stays an observation of that version
     assert "bw 2026.10.0 refuses an SSH key item" in restore
     assert asked[0][:3] == ["git", "ls-remote", "https://github.com/bitwarden/clients"]
@@ -532,21 +529,21 @@ def test_the_cli_pin_asks_only_bitwardens_repository(deps, cli_root, monkeypatch
 
 def test_the_cli_pin_writes_through_no_link(deps, cli_root, monkeypatch, tmp_path_factory):
     ls_remote(deps, monkeypatch, ANNOTATED)
-    elsewhere = tmp_path_factory.mktemp("elsewhere") / "restore.md"
+    elsewhere = tmp_path_factory.mktemp("elsewhere") / "restore.py"
     elsewhere.write_text(RESTORE)
-    (cli_root / "docs" / "restore.md").unlink()
-    (cli_root / "docs" / "restore.md").symlink_to(elsewhere)
+    (cli_root / "docs" / "restore.py").unlink()
+    (cli_root / "docs" / "restore.py").symlink_to(elsewhere)
     errors: list[str] = []
     assert deps.update_cli_pin(cli_root, False, errors) == []
-    assert "docs/restore.md" in errors[0]
+    assert "docs/restore.py" in errors[0]
     assert elsewhere.read_text() == RESTORE
     assert "cli-v2026.10.0" in (cli_root / "docker" / "bitwarden-cli" / "source.json").read_text()
 
 
 def test_a_doc_that_no_longer_states_the_version_fails_naming_it(deps, cli_root, monkeypatch):
     ls_remote(deps, monkeypatch, ANNOTATED)
-    (cli_root / "docs" / "restore.md").write_text("Install the CLI that bwtidy uses.\n")
+    (cli_root / "docs" / "restore.py").write_text('NPM = "npm install -g @bitwarden/cli"\n')
     errors: list[str] = []
     found = deps.update_cli_pin(cli_root, False, errors)
     assert [name for name, _, _ in found][1:] == []
-    assert errors == ["docs/restore.md no longer states the CLI version, update CLI_PIN_DOCS"]
+    assert errors == ["docs/restore.py no longer states the CLI version, update CLI_PIN_DOCS"]

@@ -65,7 +65,9 @@ USAGE = "usage: ci [--fix] [--tier quick|normal|deep] [--group GROUP], or ci --c
 ## scripts carry no .py, so ruff and ty skip them unless they are named outright
 SCRIPT_FILES = [str(p) for p in sorted(SCRIPTS.iterdir()) if p.is_file()]
 PACKAGE_FILES = [str(p) for p in sorted((SCRIPTS / "devlib").glob("*.py"))]
-SCRIPTS_CHECKED = [*SCRIPT_FILES, *PACKAGE_FILES]
+## the restore script of every backup (docs/restore.py), linted and typed for Python 3.8
+RESTORE_SCRIPT = str(ROOT / "docs" / "restore.py")
+SCRIPTS_CHECKED = [*SCRIPT_FILES, *PACKAGE_FILES, RESTORE_SCRIPT]
 ## a step in process: it answers why it failed, None when it passed
 Inline = Callable[[], str | None]
 
@@ -234,7 +236,7 @@ CHECKS = [
     Check(
         "ty check",
         BACKEND,
-        uv("ty", "check", ".", str(SCRIPTS / "third-party"), *PACKAGE_FILES),
+        uv("ty", "check", ".", str(SCRIPTS / "third-party"), *PACKAGE_FILES, RESTORE_SCRIPT),
         group="backend",
     ),
     ## its cache keeps a module whose file went back to an older mtime, and a full run is as fast
@@ -388,6 +390,9 @@ def scoped_checks(paths: list[str]) -> list[Check]:
             labels.update({"docs-lint", "docs-site"})
         if path.endswith(".md"):
             labels.add("markdownlint")
+        if path in suite_scope.RESTORE_FILES:
+            groups.add("backend")
+            test_paths.update(suite_scope.RESTORE_TESTS)
         if path == "docs/releases.md":
             labels.add("versions")
         if path.startswith("backend/"):
