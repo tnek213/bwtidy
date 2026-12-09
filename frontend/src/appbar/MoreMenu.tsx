@@ -20,34 +20,38 @@ export default function MoreMenu({ account, onSettings, onAbout }: MoreMenuProps
       <IconButton color="inherit" aria-label="More actions" onClick={(event) => setAnchor(event.currentTarget)}>
         <MoreIcon />
       </IconButton>
-      <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}>
-        <MenuItem
-          onClick={() => {
-            setAnchor(null)
-            onSettings()
-          }}
-        >
-          Settings
-        </MenuItem>
-        {account !== null && (
+      {/* A closed Menu stays in the page until its exit transition ends, and its invisible backdrop
+          takes every click until then. In a busy e2e run that transition never ended. */}
+      {anchor !== null && (
+        <Menu anchorEl={anchor} open onClose={() => setAnchor(null)}>
           <MenuItem
             onClick={() => {
               setAnchor(null)
-              void switchAccount(queryClient, true)
+              onSettings()
             }}
           >
-            Switch account
+            Settings
           </MenuItem>
-        )}
-        <MenuItem
-          onClick={() => {
-            setAnchor(null)
-            onAbout()
-          }}
-        >
-          About bwtidy
-        </MenuItem>
-      </Menu>
+          {account !== null && (
+            <MenuItem
+              onClick={() => {
+                setAnchor(null)
+                void switchAccount(queryClient, true)
+              }}
+            >
+              Switch account
+            </MenuItem>
+          )}
+          <MenuItem
+            onClick={() => {
+              setAnchor(null)
+              onAbout()
+            }}
+          >
+            About bwtidy
+          </MenuItem>
+        </Menu>
+      )}
     </>
   )
 }
