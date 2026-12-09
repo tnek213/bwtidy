@@ -15,10 +15,10 @@ Nothing yet.
 2026-12-09 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.11)
 · [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.10...v1.0.0-beta.11)
 
-A backup you made with an earlier version holds the earlier restore.py, which
-has both flaws. Before you restore from one, copy `docs/restore.py` from this
-version's bwtidy checkout over the script in the unzipped backup. New backups
-hold the fixed script.
+A backup made with 1.0.0-beta.10 holds the restore.py of that version, which
+has both flaws. Before you restore from such a backup, copy `docs/restore.py`
+from a current bwtidy checkout over the script in the unzipped backup. Backups
+made with this version hold the fixed script.
 
 ### Security
 
