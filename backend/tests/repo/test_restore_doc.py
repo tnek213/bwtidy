@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -315,6 +316,174 @@ def test_a_second_run_adds_only_what_is_missing_and_says_so(backup: Path, accoun
     assert "  0 uploaded, 1 already there" in lines
     assert account.items() == before
     assert not [c for c in account.calls()[earlier:] if c[0] in ("import", "create", "edit")]
+
+
+## --- a run that stops during an import
+
+
+def imports(account: FakeAccount) -> list[list[str]]:
+    return [c for c in account.calls() if c[0] == "import"]
+
+
+def saved(directory: Path) -> dict:
+    return json.loads((directory / "restore-progress.json").read_text())
+
+
+def test_a_run_that_stops_after_the_personal_import_goes_on_without_importing_again(
+    tmp_path: Path, account: FakeAccount
+):
+    directory = tmp_path / "restore"
+    ## two notes the same but for their ids, which both come back
+    twin = {**NOTE, "id": "old-twin"}
+    write_backup(directory, [ACTIVE, NOTE, twin], trash=[TRASHED], files=FILES)
+    account.set(import_endings=["after"])
+    first = run_script(directory, account, *QUIET)
+    assert first.returncode == 1
+    assert first.stderr.startswith("bw import failed.")
+    assert saved(directory)["pending"] == {
+        "what": "personal",
+        "owner": None,
+        "before": 0,
+        "adds": 3,
+    }
+    done = run_script(directory, account, *QUIET)
+    assert done.returncode == 0, done.stderr
+    lines = done.stdout.splitlines()
+    assert "  An earlier run stopped during an import. This run checks whether it finished." in (
+        lines
+    )
+    finished = (
+        "  An earlier run stopped after the import of the personal export, which is all there"
+    )
+    assert finished in lines
+    assert "  0 of 1 exports, an earlier run imported the others" in lines
+    assert "  1 uploaded, 0 already there" in lines
+    assert "  They match" in lines
+    assert len(imports(account)) == 1
+    assert sorted(i["name"] for i in account.items()) == ["Mail", "Note", "Note"]
+    assert "pending" not in saved(directory)
+    again = run_script(directory, account, *QUIET)
+    assert again.returncode == 0, again.stderr
+    assert "  0 uploaded, 1 already there" in again.stdout
+    assert len(imports(account)) == 1
+
+
+def test_a_run_that_stops_before_the_personal_import_adds_anything_imports_it_again(
+    backup: Path, account: FakeAccount
+):
+    account.set(import_endings=["before"])
+    assert run_script(backup, account, *QUIET).returncode == 1
+    done = run_script(backup, account, *QUIET)
+    assert done.returncode == 0, done.stderr
+    lines = done.stdout.splitlines()
+    assert "  It is empty, so the restore starts from the beginning" in lines
+    assert "  The personal export and 0 organization exports" in lines
+    assert "  1 uploaded, 0 already there" in lines
+    assert len(imports(account)) == 2
+    assert sorted(i["name"] for i in account.items()) == ["Mail", "Note"]
+
+
+def test_a_full_account_that_was_allowed_is_not_asked_again_after_a_stopped_import(
+    backup: Path, full: FakeAccount
+):
+    full.set(import_endings=["before"])
+    assert run_script(backup, full, "--yes", *QUIET).returncode == 1
+    done = run_script(backup, full, *QUIET)
+    assert done.returncode == 0, done.stderr
+    ## the items the account held before stay and count
+    assert [p for p in problems(done) if not p.startswith("They differ.")] == []
+    assert "  An earlier run stopped before the import of the personal export added anything" in (
+        done.stdout.splitlines()
+    )
+    assert len(imports(full)) == 2
+    assert sum(i["name"] == "Mail" for i in full.items()) == 1
+
+
+def test_an_import_that_stopped_halfway_stops_the_next_run_with_what_to_do(
+    backup: Path, full: FakeAccount
+):
+    full.set(import_endings=["halfway"])
+    assert run_script(backup, full, "--yes", *QUIET).returncode == 1
+    done = run_script(backup, full, *QUIET)
+    assert done.returncode == 1
+    assert done.stderr.startswith(
+        "An earlier run stopped during the import of the personal export and the script cannot "
+        "tell whether it finished. Before it the personal vault held 2 items, the import adds 2 "
+        "and now it holds 3."
+    )
+    assert "until 2 items remain" in done.stderr
+    assert "Purge vault" in done.stderr
+    assert len(imports(full)) == 1
+    ## once the account holds what it held before, the next run imports again
+    full.save({**full.load(), "store": [i for i in full.items() if i["name"] != "Mail"]})
+    after = run_script(backup, full, *QUIET)
+    assert after.returncode == 0, after.stderr
+    assert len(imports(full)) == 2
+    assert sum(i["name"] == "Mail" for i in full.items()) == 1
+
+
+def test_a_run_that_stops_after_an_organization_import_goes_on_without_importing_again(
+    tmp_path: Path, account: FakeAccount
+):
+    directory = tmp_path / "restore"
+    shared = {**NOTE, "id": "old-shared", "name": "Shared", "organizationId": "old-org"}
+    write_backup(directory, [ACTIVE, NOTE, shared], files=FILES)
+    personal = json.dumps({"encrypted": False, "folders": [], "items": [ACTIVE, NOTE]})
+    with zipfile.ZipFile(directory / "personal-export.zip", "w") as export:
+        export.writestr("data.json", personal)
+    (directory / "raw" / "organizations.json").write_text(
+        json.dumps([{"id": "old-org", "name": "Team"}])
+    )
+    (directory / "org-old-org-export.json").write_text(
+        json.dumps({"encrypted": False, "collections": [], "items": [shared]})
+    )
+    account.set(organizations=[{"id": "org-1", "name": "Team"}], import_endings=["ok", "after"])
+    first = run_script(directory, account, *QUIET)
+    assert first.returncode == 1
+    assert saved(directory)["pending"]["owner"] == "org-1"
+    done = run_script(directory, account, *QUIET)
+    assert done.returncode == 0, done.stderr
+    assert problems(done) == []
+    lines = done.stdout.splitlines()
+    assert "  It holds what an earlier run imported. This run adds only what is missing." in lines
+    assert (
+        "  An earlier run stopped after the import of the export of organization old-org, "
+        "which is all there" in lines
+    )
+    assert "  0 of 2 exports, an earlier run imported the others" in lines
+    assert "  1 uploaded, 0 already there" in lines
+    assert "  They match" in lines
+    assert len(imports(account)) == 2
+    assert [i["organizationId"] for i in account.items() if i.get("organizationId")] == ["org-1"]
+
+
+@pytest.mark.parametrize("ending", ["after", "before"])
+def test_a_run_that_stops_during_the_trash_import_brings_the_trash_back_once(
+    tmp_path: Path, account: FakeAccount, ending: str
+):
+    directory = tmp_path / "restore"
+    trashed = {**TRASHED, "attachments": [{"id": "att-2", "fileName": "old.txt"}]}
+    write_backup(
+        directory, [ACTIVE, NOTE], trash=[trashed], files={**FILES, "old-trashed/old.txt": b"x"}
+    )
+    options = [o for o in QUIET if o != "--no-trash"]
+    account.set(import_endings=["ok", ending])
+    first = run_script(directory, account, *options, "--trash")
+    assert first.returncode == 1
+    assert saved(directory)["pending"]["what"] == "trash"
+    done = run_script(directory, account, *options, "--trash")
+    assert done.returncode == 0, done.stderr
+    assert problems(done) == []
+    assert "  The backup:  3 items, 2 attachments" in done.stdout
+    assert "  They match" in done.stdout
+    assert len(imports(account)) == (2 if ending == "after" else 3)
+    assert sum(i["name"] == "Binned" for i in account.items()) == 1
+    [binned] = [i for i in account.items() if i["name"] == "Binned"]
+    assert [a["fileName"] for a in binned["attachments"]] == ["old.txt"]
+    again = run_script(directory, account, *options, "--trash")
+    assert again.returncode == 0, again.stderr
+    assert "  Imported by an earlier run" in again.stdout
+    assert len(imports(account)) == (2 if ending == "after" else 3)
 
 
 def test_clean_up_logs_out_and_deletes_the_restore_directory(backup: Path, account: FakeAccount):

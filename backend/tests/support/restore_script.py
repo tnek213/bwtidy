@@ -99,13 +99,24 @@ elif args[0] == "import":
     with open(args[2], encoding="utf-8") as file:
         data = json.load(file)
     org = args[args.index("--organizationid") + 1] if "--organizationid" in args else None
-    for item in data.get("items", []):
+    # how each import ends, in the order of the imports: ok, or failing before, after or
+    # halfway through what it adds
+    endings = vault.get("import_endings") or []
+    ending = endings.pop(0) if endings else "ok"
+    items = data.get("items", [])
+    if ending == "before":
+        items = []
+    elif ending == "halfway":
+        items = items[: len(items) // 2]
+    for item in items:
         new = {{k: v for k, v in item.items() if k not in ("id", "attachments")}}
         new["id"] = "new-%d" % len(store)
         if org:
             new["organizationId"] = org
         store.append(new)
     save()
+    if ending != "ok":
+        fail("The connection was lost.")
 elif args[:2] == ["create", "attachment"]:
     item = by_id(args[args.index("--itemid") + 1])
     file_name = os.path.basename(args[args.index("--file") + 1])
