@@ -46,6 +46,11 @@ they lose the files of items with the same name. The script takes attachments
 from `item-attachments` only. When an item has two attachments with the same
 file name, the second one is stored as `<attachmentId>-<fileName>`.
 
+The script uploads an attachment only when its file name is a plain file name
+on your system, with no folder, drive or `..` in it. It reports any other as
+not uploaded and reads or writes no file for it. On Windows that includes a
+name with `\`, which a vault app on Linux or macOS allows.
+
 `raw/archived.json` also holds the archived items of an account without
 premium, such as one whose premium ended. bw lists no archived item without
 premium and no export holds a trashed one. So the ids come from bw's CLI state

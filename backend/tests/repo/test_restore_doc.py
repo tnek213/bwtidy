@@ -668,6 +668,65 @@ def test_one_missing_duplicate_attachment_is_retried_with_its_original_name(
     assert [attachment["fileName"] for attachment in restored["attachments"]] == ["codes.txt"] * 2
 
 
+@pytest.mark.parametrize("where", ["absolute", "relative"])
+def test_an_attachment_file_name_cannot_lead_out_of_the_restore_directory(
+    tmp_path: Path, account: FakeAccount, where: str
+):
+    """A file name from the vault that holds a path is neither read nor written, even when
+    the backup holds a file for its second use as <attachmentId>-<fileName>."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    planted = outside / "planted"
+    name = str(planted) if where == "absolute" else "../../../outside/planted"
+    directory = tmp_path / "restore"
+    attachments = [{"id": "att-1", "fileName": name}, {"id": "att-2", "fileName": name}]
+    write_backup(
+        directory,
+        [{**ACTIVE, "attachments": attachments}],
+        files={f"old-login/att-2-{name}": b"from the vault\n"},
+    )
+    done = run_script(directory, account, *QUIET)
+    assert done.returncode == 0, done.stderr
+    assert not planted.exists()
+    assert not any(c[:2] == ["create", "attachment"] for c in account.calls())
+    found = problems(done)
+    for attachment in ("att-1", "att-2"):
+        assert (
+            f"attachment {attachment} of backup item old-login: its file name is no plain "
+            "file name on this system, not uploaded"
+        ) in found
+
+
+def test_an_attachment_file_name_cannot_point_at_another_file_of_the_backup(
+    tmp_path: Path, account: FakeAccount
+):
+    directory = tmp_path / "restore"
+    attachments = [{"id": "att-1", "fileName": "../../raw/items.json"}]
+    write_backup(directory, [{**ACTIVE, "attachments": attachments}], files=FILES)
+    done = run_script(directory, account, *QUIET)
+    assert done.returncode == 0, done.stderr
+    assert not any(c[:2] == ["create", "attachment"] for c in account.calls())
+    assert "att-1 of backup item old-login: its file name is no plain" in done.stdout
+
+
+def test_attachment_file_names_with_dots_spaces_and_letters_upload(
+    tmp_path: Path, account: FakeAccount
+):
+    names = ["..hidden", "two words.txt", "räksmörgås.pdf", "a..b", "x.tar.gz"]
+    directory = tmp_path / "restore"
+    attachments = [{"id": f"att-{i}", "fileName": n} for i, n in enumerate(names)]
+    write_backup(
+        directory,
+        [{**ACTIVE, "attachments": attachments}],
+        files={f"old-login/{n}": n.encode() for n in names},
+    )
+    done = run_script(directory, account, *QUIET)
+    assert done.returncode == 0, done.stderr
+    assert f"{len(names)} uploaded, 0 already there" in done.stdout
+    [restored] = account.items()
+    assert [a["fileName"] for a in restored["attachments"]] == names
+
+
 ## two attachments of one item whose names differ only in case, with bytes of their own
 CASE_TWINS = {
     **ACTIVE,

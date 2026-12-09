@@ -1110,12 +1110,13 @@ def upload_attachments(bw, backup, old, pairs):
         renamed = renamed_on_windows(names)
         # unzipped on Windows, the file of such a name is missing or holds another's bytes
         mangled = os.name == "nt" or any(
-            not os.path.isfile(backup.path("item-attachments", item["id"], name))
+            not os.path.isfile(inside(backup.path("item-attachments"), item["id"], name) or "")
             for name in renamed
         )
         for attachment, file_name, member in listed:
             said = "attachment " + attachment + " of backup item " + item["id"]
-            source = backup.path("item-attachments", item["id"], member)
+            source = inside(backup.path("item-attachments"), item["id"], member)
+            staged = inside(backup.path(UPLOAD), attachment, file_name)
             from_archive = member in shared or (member in renamed and (archive or mangled))
             if target is None:
                 failed += 1
@@ -1127,6 +1128,9 @@ def upload_attachments(bw, backup, old, pairs):
                 failed += 1
                 foreign += 1
                 problem(said + ": Windows does not allow its file name, not uploaded")
+            elif source is None or staged is None:
+                failed += 1
+                problem(said + ": its file name is no plain file name on this system, not uploaded")
             elif from_archive and not archive:
                 failed += 1
                 unpacked += 1
@@ -1139,7 +1143,7 @@ def upload_attachments(bw, backup, old, pairs):
                 problem(said + ": no file in the backup, not uploaded")
             else:
                 content = packed(backup, item["id"], member) if from_archive else None
-                outcome = upload(bw, backup, source, attachment, file_name, target["id"], content)
+                outcome = upload(bw, source, staged, target["id"], content)
                 if outcome == "ok":
                     uploaded += 1
                 elif outcome == "premium":
@@ -1169,16 +1173,53 @@ def upload_attachments(bw, backup, old, pairs):
         result("Run the script again once the cause is fixed, it uploads only what is missing.")
 
 
+def upload(bw, source, staged, item_id, content=None):
+    """Upload the file (or content, the bytes from backup.zip) under its original file name, the
+    last part of staged."""
+    # bw names an attachment after its file
+    os.makedirs(os.path.dirname(staged), exist_ok=True)
+    if content is None:
+        shutil.copyfile(source, staged)
+    else:
+        with open(staged, "wb") as file:
+            file.write(content)
+    return bw.tried("create", "attachment", "--file", staged, "--itemid", item_id)
+
+
+def inside(base, *names):
+    """base with names below it, None unless each name is one plain file name of this system and
+    the path stays in base."""
+    # the names come from the vault, where an attachment's file name can hold anything
+    for name in names:
+        if (
+            name in ("", ".", "..")
+            or "\0" in name
+            or os.path.basename(name) != name
+            or os.path.splitdrive(name)[0]
+        ):
+            return None
+    path = os.path.join(base, *names)
+    root = os.path.realpath(base)
+    try:
+        if os.path.commonpath([root, os.path.realpath(path)]) == root:
+            return path
+    except ValueError:
+        pass
+    return None
+
+
 def shared_files(backup, item_id, names):
     """The names among the item's files that open the same file as another of them.
 
     A file system that ignores case (or how an accented letter is encoded), as on Windows
     and macOS, unzips two such members into one file that holds the bytes of only one.
     """
-    paths = [backup.path("item-attachments", item_id, name) for name in names]
+    paths = [inside(backup.path("item-attachments"), item_id, name) for name in names]
     shared = set()
     for index, path in enumerate(paths):
         for other in range(index + 1, len(paths)):
+            if path is None or paths[other] is None:
+                continue
             both = os.path.isfile(path) and os.path.isfile(paths[other])
             if both and os.path.samefile(path, paths[other]):
                 shared.update((names[index], names[other]))
@@ -1214,20 +1255,6 @@ def packed(backup, item_id, member):
     """The bytes of an attachment's member in backup.zip."""
     with zipfile.ZipFile(backup.path(ARCHIVE)) as archive:
         return archive.read("item-attachments/" + item_id + "/" + member)
-
-
-def upload(bw, backup, source, attachment, file_name, item_id, content=None):
-    """Upload the file (or content, the bytes from backup.zip) under its original file name."""
-    # bw names an attachment after its file
-    folder = backup.path(UPLOAD, attachment)
-    os.makedirs(folder, exist_ok=True)
-    target = os.path.join(folder, file_name)
-    if content is None:
-        shutil.copyfile(source, target)
-    else:
-        with open(target, "wb") as file:
-            file.write(content)
-    return bw.tried("create", "attachment", "--file", target, "--itemid", item_id)
 
 
 def import_trash(bw, backup, progress, options):
