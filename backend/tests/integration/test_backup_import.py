@@ -37,7 +37,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any, NamedTuple
 
 import pytest
@@ -983,7 +983,9 @@ def test_on_a_file_system_that_ignores_case_the_case_twins_come_from_backup_zip(
 
 
 def test_the_trash_imports_as_docs_restore_says(backup: Backup, restore: Restore, imported):
-    """Runs last: it adds the trash items to the restore account, then their attachments."""
+    """Runs last: it adds the trash items to the restore account, then their attachments.
+    The trash import is done by a run that stops once bw is done, and the script goes on
+    without importing it again."""
     trash = trashed(backup)
     assert {i["name"] for i in trash} == {
         "Old forum account",
@@ -992,8 +994,29 @@ def test_the_trash_imports_as_docs_restore_says(backup: Backup, restore: Restore
         "Shelved and binned",
     }
     options = [option for option in OPTIONS if option != "--no-trash"]
+    ## a run that bw leaves after the trash import is done, as when the connection drops
+    script = script_module(backup)
+    assert restore.cli.appdata is not None
+
+    class Dropped(script.Bw):
+        def run(self, *args: str) -> str:
+            out = super().run(*args)
+            if args[0] == "import":
+                raise script.Stop("The connection was lost.")
+            return out
+
+    progress = script.Progress(str(backup.root), script.destination(restore.json("status")))
+    dropped = Dropped(shutil.which("bw"), restore.cli.appdata, restore.key)
+    with pytest.raises(script.Stop):
+        script.import_trash(
+            dropped, script.Backup(str(backup.root)), progress, SimpleNamespace(trash=True)
+        )
+    assert progress.pending["adds"] == len(trash)
     run = run_restore(backup, restore, *options, "--trash")
     assert run.problems() == []
+    assert "  An earlier run stopped after the import of the trash, which is all there" in (
+        run.lines
+    )
     ## the attachments of the other items are there already, then those of the trash come
     first, then = run.numbers(UPLOADED)
     assert first[0] == 0

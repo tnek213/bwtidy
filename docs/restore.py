@@ -566,30 +566,55 @@ def same_names(listing):
 
 
 class Progress:
-    """What earlier runs imported, so a second run adds only what is missing."""
+    """What earlier runs imported, so a second run adds only what is missing.
+
+    pending is the import that started and has not been marked done: what it imports, the
+    owner it imports into (None for the personal vault), how many items the owner held before
+    and how many it adds. A run that stops during an import leaves it for the next run.
+    """
 
     def __init__(self, directory, account):
         self.path = os.path.join(directory, PROGRESS)
         self.account = account
         self.imported = []
+        self.pending = None
         if os.path.isfile(self.path):
             saved = load(self.path)
-            if saved.get("imported") and saved.get("account") != self.account:
+            started = saved.get("imported") or saved.get("pending")
+            if started and saved.get("account") != self.account:
                 raise Stop(
                     "This directory has restore progress for a different account. "
                     "Unzip the backup into a new directory to restore to this account."
                 )
             self.imported = saved.get("imported", [])
+            self.pending = saved.get("pending")
+
+    def started(self):
+        """Whether an earlier run imported something or began to."""
+        return bool(self.imported or self.pending)
 
     def done(self, what):
         return what in self.imported
 
+    def interrupted(self, what):
+        return bool(self.pending) and self.pending["what"] == what
+
+    def start(self, what, owner, before, adds):
+        self.pending = {"what": what, "owner": owner, "before": before, "adds": adds}
+        self.save()
+
     def mark(self, what):
         self.imported.append(what)
+        self.pending = None
+        self.save()
+
+    def clear(self):
+        self.pending = None
         self.save()
 
     def reset(self):
         self.imported = []
+        self.pending = None
         self.save()
 
     def save(self):
@@ -597,7 +622,10 @@ class Progress:
             mode="w", encoding="utf-8", dir=os.path.dirname(self.path), delete=False
         ) as file:
             path = file.name
-            json.dump({"account": self.account, "imported": self.imported}, file)
+            saved = {"account": self.account, "imported": self.imported}
+            if self.pending:
+                saved["pending"] = self.pending
+            json.dump(saved, file)
         try:
             os.replace(path, self.path)
         finally:
@@ -741,7 +769,7 @@ def check_account(bw, progress, options):
     held = account_contents(bw)
     personal = held["items"] or held["trash"] or held["folders"]
     if not personal and not held["in organizations"]:
-        if progress.imported:
+        if progress.started():
             progress.reset()
             result("It is empty, so the restore starts from the beginning")
         else:
@@ -749,6 +777,10 @@ def check_account(bw, progress, options):
         return
     if progress.imported:
         result("It holds what an earlier run imported. This run adds only what is missing.")
+        return
+    # an earlier run that stopped during its first import was already allowed to import
+    if progress.pending:
+        result("An earlier run stopped during an import. This run checks whether it finished.")
         return
     if not personal:
         result("It is empty")
@@ -867,6 +899,7 @@ def check_organizations_empty(bw, backup, orgs, progress, options):
         if org["id"] in orgs.by_backup_id
         and held.get(orgs.by_backup_id[org["id"]])
         and not progress.done("org " + org["id"])
+        and not progress.interrupted("org " + org["id"])
     ]
     if not full:
         return
@@ -882,22 +915,77 @@ def check_organizations_empty(bw, backup, orgs, progress, options):
         )
 
 
+def held(bw, owner):
+    """How many items outside the trash the owner holds, None for the personal vault."""
+    bw.run("sync")
+    ids = {i["id"] for i in bw.json("list", "items") if i.get("organizationId") == owner}
+    for item in bw.json("list", "items", "--archived"):
+        if item.get("archivedDate") and item.get("organizationId") == owner:
+            ids.add(item["id"])
+    # bw lists archived items only for an account with premium, its CLI state holds them all
+    state = cli_state(bw.appdata)
+    for cipher_id, cipher in ((state_ciphers(state) if state else None) or {}).items():
+        if cipher.get("organizationId") == owner and not cipher.get("deletedDate"):
+            ids.add(cipher_id)
+    return len(ids)
+
+
+def imported_earlier(bw, progress, what, said):
+    """Whether the import that an earlier run stopped during finished. Forgets one that did
+    not start and stops when the count cannot tell."""
+    if not progress.interrupted(what):
+        return False
+    pending = progress.pending
+    now = held(bw, pending["owner"])
+    if now == pending["before"] + pending["adds"]:
+        progress.mark(what)
+        result("An earlier run stopped after the import of " + said + ", which is all there")
+        return True
+    if now == pending["before"]:
+        progress.clear()
+        result("An earlier run stopped before the import of " + said + " added anything")
+        return False
+    owner = "the organization" if pending["owner"] else "the personal vault"
+    raise Stop(
+        "An earlier run stopped during the import of " + said + " and the script cannot tell "
+        f"whether it finished. Before it {owner} held {pending['before']} items, the import "
+        f"adds {pending['adds']} and now it holds {now}. In the web vault delete what the "
+        f"import added until {pending['before']} items remain, then run the script again. "
+        "To start over, empty the account with Purge vault and run the script again. "
+        "RESTORE.md says more."
+    )
+
+
+def import_once(bw, progress, what, owner, path, *args):
+    """Import the file at path and mark it done, with what it starts saved before bw runs."""
+    with open(path, encoding="utf-8") as file:
+        adds = len(json.load(file).get("items") or [])
+    progress.start(what, owner, held(bw, owner), adds)
+    bw.run("import", "bitwardenjson", path, *args)
+    progress.mark(what)
+
+
 def import_exports(bw, backup, orgs, progress):
     """The personal export, then each organization export into its organization."""
     step("Importing the exports")
     before = len(progress.imported)
-    if not progress.done("personal"):
+    finished = 0
+    if imported_earlier(bw, progress, "personal", "the personal export"):
+        finished += 1
+    elif not progress.done("personal"):
         with zipfile.ZipFile(backup.path("personal-export.zip")) as personal:
             personal.extract("data.json", backup.directory)
-        bw.run("import", "bitwardenjson", backup.path("data.json"))
-        progress.mark("personal")
+        import_once(bw, progress, "personal", None, backup.path("data.json"))
     for backup_id, account_id in orgs.by_backup_id.items():
-        if progress.done("org " + backup_id):
+        what = "org " + backup_id
+        if imported_earlier(bw, progress, what, "the export of organization " + backup_id):
+            finished += 1
+            continue
+        if progress.done(what):
             continue
         export = backup.path("org-" + backup_id + "-export.json")
-        bw.run("import", "bitwardenjson", export, "--organizationid", account_id)
-        progress.mark("org " + backup_id)
-    imported = len(progress.imported) - before
+        import_once(bw, progress, what, account_id, export, "--organizationid", account_id)
+    imported = len(progress.imported) - before - finished
     wanted = 1 + len(orgs.by_backup_id)
     if imported == wanted:
         result(f"The personal export and {len(orgs.by_backup_id)} organization exports")
@@ -1100,6 +1188,8 @@ def import_trash(bw, backup, progress, options):
     if progress.done("trash"):
         result("Imported by an earlier run")
         return False
+    if imported_earlier(bw, progress, "trash", "the trash"):
+        return True
     if options.trash is None:
         wanted = yes_or_no(
             f"The backup has {len(trashed)} items in the trash. Bring them back as items "
@@ -1116,10 +1206,9 @@ def import_trash(bw, backup, progress, options):
         items = [{k: v for k, v in item.items() if k != "id"} for item in trashed]
         json.dump({"encrypted": False, "items": items}, file)
     try:
-        bw.run("import", "bitwardenjson", path)
+        import_once(bw, progress, "trash", None, path)
     finally:
         os.remove(path)
-    progress.mark("trash")
     result(
         f"{len(trashed)} items, as personal items in no folder. Move them to the trash in the "
         "web vault if that is where they belong."
