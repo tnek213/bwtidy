@@ -48,7 +48,7 @@ editor of the grid.
 ## The routes of each part
 
 The browser sends every call to the gateway, which proxies it to the worker
-([The gateway and the workers](gateway.md)). It can refuse a worker start
+([The gateway and workers](gateway.md)). It can refuse a worker start
 with 422 for an account error or 429 for a limit. It answers 503 if the
 worker fails to start and 502 if the worker fails to answer. The gateway turns
 off FastAPI's Swagger UI and ReDoc pages. Its `/openapi.json` describes the

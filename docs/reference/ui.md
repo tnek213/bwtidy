@@ -229,7 +229,7 @@ disabled.
   the list keeps the target's URIs first and adds those it lacks, each with
   its own match setting. An agent's merge always replaces. A new field keeps
   the type of its source, so a hidden value stays hidden. See
-  [Find and merge duplicate items](../how-to/merge-duplicates.md).
+  [Find and merge duplicates](../how-to/merge-duplicates.md).
 - Move to trash moves the item to the trash after a question.
 
 ### Header menu
@@ -335,7 +335,7 @@ Organization when you belong to one.
   password changes again. The backups stay and their yellow Restore still
   takes an earlier password. You can also restore them by hand with that
   password (see
-  [The backups after a master password change](../explanation/login.md#the-backups-after-a-master-password-change)).
+  [Backups after a new password](../explanation/login.md#backups-after-a-new-password)).
 - Backups need an earlier master password shows after the first login of
   this version when the master password that an earlier version kept in the
   bwtidy note did not open some backups. It names the files and keeps them.
@@ -590,7 +590,7 @@ master password opens a dialog that takes the master password you had then.
 Open recovers those values and re-encrypts the old backups it opens. The
 Queue then lets you approve or retry the entries. This works whether or not
 old backups exist and also after Continue without it (see [Logging
-in](../explanation/login.md#the-backups-after-a-master-password-change)).
+in](../explanation/login.md#backups-after-a-new-password)).
 
 On Pending:
 

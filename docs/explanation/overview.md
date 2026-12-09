@@ -50,7 +50,7 @@ flowchart LR
 - Each worker runs its own `bw serve`, the Bitwarden CLI's local API.
   `bw serve` holds the unlocked vault and does the reads and writes of your
   edits. The login and the backups run single `bw` commands. See
-  [How bwtidy uses the Bitwarden CLI](bw-cli.md).
+  [bwtidy and the Bitwarden CLI](bw-cli.md).
 - Each account's worker runs as a Linux user of its own, so accounts cannot
   read each other's data. See [How accounts are kept apart](isolation.md).
 
@@ -88,4 +88,4 @@ The gateway and the worker are two entry points of one Python package. The
 gateway serves the built frontend and proxies `/api/*` and `/mcp` to the
 worker of the account over a unix socket. The code behind this page is in
 [The container](../architecture/container.md) and
-[The gateway and the workers](../architecture/gateway.md) of the architecture.
+[The gateway and workers](../architecture/gateway.md) of the architecture.

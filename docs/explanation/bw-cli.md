@@ -1,4 +1,4 @@
-# How bwtidy uses the Bitwarden CLI
+# bwtidy and the Bitwarden CLI
 
 bwtidy never talks to your server itself. Every read and every
 write of your vault goes through the official Bitwarden CLI

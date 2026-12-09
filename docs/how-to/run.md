@@ -90,7 +90,7 @@ ends and what happens to your unsaved changes then.
 > Do not run `bw unlock`, `bw lock` or `bw logout` in the container while you
 > are logged in to the web UI. Each of them invalidates the session key
 > bwtidy uses for backups (see
-> [How bwtidy uses the Bitwarden CLI](../explanation/bw-cli.md)).
+> [bwtidy and the Bitwarden CLI](../explanation/bw-cli.md)).
 
 ## Build the image yourself
 

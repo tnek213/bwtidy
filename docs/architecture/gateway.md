@@ -1,4 +1,4 @@
-# The gateway and the workers
+# The gateway and workers
 
 The gateway is the container's only listener and runs as root. Each worker
 serves one account as that account's uid. Keeping them apart means the process
