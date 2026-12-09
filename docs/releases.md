@@ -26,6 +26,10 @@ Changes on main that are not yet in a versioned Docker image.
   you restore a backup on macOS or Windows, where unzipping merged them into one
   file and the restore uploaded its bytes for both
   ([#474](https://github.com/tnek213/bwtidy/pull/474))
+- Restore attachments whose file names Windows does not allow, such as a:b.txt,
+  with their own names and bytes from a backup unzipped on Windows, where they
+  came back missing or with the bytes of another attachment
+  ([#477](https://github.com/tnek213/bwtidy/pull/477))
 
 ## 1.0.0-beta.9
 
