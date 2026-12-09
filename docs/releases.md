@@ -8,6 +8,13 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.10
+
+2026-12-09 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.10)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.9...v1.0.0-beta.10)
+
 - Let bwtidy reach only your vault's server with the optional
   compose.vault-only.yaml, as Run bwtidy describes under Reach only your vault
   ([#461](https://github.com/tnek213/bwtidy/pull/461))
