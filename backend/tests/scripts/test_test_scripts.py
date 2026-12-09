@@ -106,6 +106,7 @@ def test_root_still_comes_first(monkeypatch, integration):
     exec_call = calls[-1]
     assert exec_call[1:3] == ["exec", "--root"]
     assert "no:cacheprovider" in exec_call[5]
+    assert "--no-sync --no-cache " in exec_call[5]
     assert f"PYTHONPATH={gateway.SOURCE_COPY}" in exec_call[5]
     assert exec_call[6:] == ["sh", path]
     assert calls[-2][1:] == ["exec", "--root", "sh", "-c", gateway.COPY_SOURCE]
@@ -113,6 +114,24 @@ def test_root_still_comes_first(monkeypatch, integration):
     assert calls[-1][1:3] == ["exec", "sh"]
     assert calls[-1][5:] == ["sh", path]
     assert calls[-2][1:] == ["exec", "--root", "sh", "-c", gateway.RESTORE_COPY]
+
+
+def test_a_root_run_refuses_a_stack_without_its_venv(monkeypatch, capsys, integration):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        code = 1 if command[1:] == ["exec", "test", "-x", integration.VENV_PYTEST] else 0
+        return subprocess.CompletedProcess(command, code)
+
+    monkeypatch.setattr(integration.subprocess, "run", run)
+    path = "tests/integration/test_gateway.py"
+    assert integration.main(["--root", path]) == 1
+    assert not any("--root" in command for command in calls)
+    assert "Run a plain scripts/integration first" in capsys.readouterr().err
+    calls.clear()
+    assert integration.main([path]) == 0
+    assert ["exec", "test", "-x", integration.VENV_PYTEST] not in [c[1:] for c in calls]
 
 
 def test_no_reset_still_comes_first(e2e):
