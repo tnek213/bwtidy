@@ -8,7 +8,18 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+### Security
+
+- Restore a backup without an attachment's file name writing a file outside
+  the restore folder, when someone who can edit a shared item gave the
+  attachment a crafted name, as advisory
+  [GHSA-jjr5-hrh6-75jv](https://github.com/tnek213/bwtidy/security/advisories/GHSA-jjr5-hrh6-75jv)
+  describes ([#483](https://github.com/tnek213/bwtidy/pull/483))
+- Restore a backup on Windows with the npm install of the Bitwarden CLI without
+  an attachment's file name running a command, when someone who can edit a
+  shared item gave the attachment a crafted name, as advisory
+  [GHSA-m8fx-7hxq-6fvm](https://github.com/tnek213/bwtidy/security/advisories/GHSA-m8fx-7hxq-6fvm)
+  describes ([#483](https://github.com/tnek213/bwtidy/pull/483))
 
 ## 1.0.0-beta.10
 
