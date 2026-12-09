@@ -170,6 +170,109 @@ default, while nginx needs `proxy_set_header Host $host`.
 [Configuration](../reference/configuration.md#set-in-env) has the details of
 both settings.
 
+## Reach only your vault
+
+Docker's usual network lets the container open a connection to any address.
+bwtidy and its Bitwarden CLI only need your server. For a tighter setup the
+optional file `compose.vault-only.yaml` lets bwtidy reach the hosts of your
+vault and nothing else. bwtidy runs as well without it.
+
+With it bwtidy sits alone on an internal network without a route out. Two
+small containers come along:
+
+- `vault-dns` answers every name that bwtidy looks up with the address of
+  `vault-gate`. It asks no other server, so no lookup leaves the host.
+- `vault-gate` passes an encrypted connection on to the host it names (its
+  TLS server name) when that host is in `BWTIDY_VAULT_HOSTS`. It never
+  decrypts it and closes every other connection. It also publishes the web
+  page on the host's 127.0.0.1, as a container on an internal network cannot
+  publish a port.
+
+So bwtidy reaches neither the internet nor your local network nor the host's
+own services. Only port 443 of the listed hosts gets through.
+
+```mermaid alt="The bwtidy container sits on an internal network without a route out. It looks up every name at vault-dns, which answers with the address of vault-gate. vault-gate passes connections on port 443 on to the hosts in BWTIDY_VAULT_HOSTS and closes the connections to any other host. It also publishes the web page on the host's 127.0.0.1:8765."
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "rankSpacing": 32, "nodeSpacing": 24}}}%%
+flowchart LR
+  browser["Browser"]
+  subgraph host["Your host"]
+    subgraph internal["Internal network"]
+      bwtidy["bwtidy container"]
+      dns["vault-dns"]
+    end
+    gate["vault-gate"]
+    bwtidy -- "looks up<br/>every name" --> dns
+    bwtidy -- "TLS on 443" --> gate
+  end
+  vault["The hosts in<br/>BWTIDY_VAULT_HOSTS"]
+  other["Any other host"]
+  browser -- "HTTP to<br/>127.0.0.1:8765" --> gate
+  gate -- "passed on" --> vault
+  gate -. "closed" .-x other
+```
+
+The override needs the folder `vault-only/` beside it, so run it from a clone
+(see [Start it](#start-it)). Then start bwtidy with both files.
+
+```sh
+docker compose -f compose.yaml -f compose.vault-only.yaml up -d
+```
+
+Every other Compose command needs both files too. With
+`COMPOSE_FILE=compose.yaml:compose.vault-only.yaml` in `.env` Compose takes
+both by itself, so the plain commands of this page work as they are. On
+Windows the two names are separated by `;` instead.
+
+### The hosts of your vault
+
+`BWTIDY_VAULT_HOSTS` in `.env` lists the host names (comma separated) that
+bwtidy may reach. For bitwarden.com and bitwarden.eu it holds five hosts of
+the service, as the Bitwarden CLI may use more than the vault's own.
+
+Every name resolves to the private address of `vault-gate` there. So the
+gateway's check for a public address would refuse your server, and
+`BWTIDY_ALLOWED_SERVERS` must name it. `vault-gate` takes over that check, as
+it reaches only the listed hosts.
+
+For bitwarden.com you set nothing. Both variables fall back to it when they
+are empty in `.env`.
+
+For bitwarden.eu set these two lines in `.env`.
+
+```sh
+BWTIDY_VAULT_HOSTS=vault.bitwarden.eu,api.bitwarden.eu,identity.bitwarden.eu,notifications.bitwarden.eu,events.bitwarden.eu
+BWTIDY_ALLOWED_SERVERS=https://vault.bitwarden.eu
+```
+
+For your own server set its host name and its URL, here for
+`https://vault.example`. It must listen on port 443, as `vault-gate` passes
+on no other port.
+
+```sh
+BWTIDY_VAULT_HOSTS=vault.example
+BWTIDY_ALLOWED_SERVERS=https://vault.example
+```
+
+Then run the command above again. The override makes the network
+`10.213.47.0/29`. Set `BWTIDY_VAULT_NET` when that clashes with a network of
+the host (see [Configuration](../reference/configuration.md#compose-and-the-build)).
+
+### Check it
+
+This command tries to reach a host outside the list from inside the
+container. It fails with "Connection reset by peer".
+
+```sh
+docker exec bwtidy python3 -c "import urllib.request; urllib.request.urlopen('https://example.com', timeout=10)"
+```
+
+The log of `vault-gate` has a line for every connection with its host. A
+closed one has the status 500 and no upstream address.
+
+```sh
+docker compose -f compose.yaml -f compose.vault-only.yaml logs vault-gate
+```
+
 ## Update, stop and logs
 
 - To update the published image, change `BWTIDY_VERSION` in `.env` or keep

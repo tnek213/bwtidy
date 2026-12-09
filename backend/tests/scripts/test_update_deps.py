@@ -339,6 +339,7 @@ def test_the_repo_pins_every_image_by_digest_and_every_action_by_sha(deps):
         "demo/Dockerfile",
         "demo/edge/Dockerfile",
         "compose.demo.yaml",
+        "compose.vault-only.yaml",
     ]
     for path in deps.IMAGE_FILES:
         refs = deps.image_refs(path.read_text())
