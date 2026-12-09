@@ -20,6 +20,8 @@ Changes on main that are not yet in a versioned Docker image.
   first showed up, in the demo's usage numbers, in place of the share that
   succeeded, which counted expected refusals as failures
   ([#472](https://github.com/tnek213/bwtidy/pull/472))
+- Run an image with Debian's security fixes for glibc, on a newer base image
+  that has them ([#475](https://github.com/tnek213/bwtidy/pull/475))
 
 ## 1.0.0-beta.9
 
