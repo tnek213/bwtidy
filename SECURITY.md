@@ -17,7 +17,9 @@ Only the newest release and the `main` branch.
   Actions workflows. It runs weekly and on pull requests.
 - Dependabot proposes weekly version updates for uv and npm as well as Docker
   images in Dockerfiles and Compose files. It also updates GitHub Actions and
-  opens security updates for vulnerable dependencies.
+  opens security updates for vulnerable dependencies. A version update waits a
+  few days after a release (a week for uv, npm and GitHub Actions), while
+  security updates come at once.
 - GitHub secret scanning looks for exposed credentials. Push protection blocks
   pushes that contain supported secrets.
 - Docker Scout scans the latest published image daily and sends findings with
