@@ -55,13 +55,15 @@ RESTORE_EMAIL = "restore@bwtidy.test"
 ORG_TWINS = {"Family": b"family\n", "Club": b"club\n"}
 
 TWINS = {"first twin": b"one\n", "second twin": b"two\n"}
+## the two attachments of one item whose names differ only in case, by file name
+CASE_TWINS = {"Case.txt": b"upper case\n", "case.txt": b"lower case\n"}
 SEEDED_ITEMS = 83
 SEEDED_ATTACHMENTS = 4
-## the twins, the org twins, the four below and the two archived notes that are not in the
-## trash (in raw/archived.json): the trashed notes are in neither file
-MADE_ITEMS = 10
-## one each for the twins, the org twins and those two archived notes
-MADE_ATTACHMENTS = 6
+## the twins, the org twins, the case twins' item, the four below and the two archived notes
+## that are not in the trash (in raw/archived.json): the trashed notes are in neither file
+MADE_ITEMS = 11
+## one each for the twins, the org twins and those two archived notes, two for the case twins
+MADE_ATTACHMENTS = 8
 ## archived notes made for the backup, by their notes: name, file name and bytes
 ARCHIVED = {
     "shelved": ("Shelved", "shelved.txt", b"archived\n"),
@@ -212,6 +214,8 @@ class Backup:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             self.members = archive.namelist()
             archive.extractall(root)
+        ## kept beside the unzipped files until the restore is done, as docs/restore.md says
+        (root / "backup.zip").write_bytes(data)
         self.root = root
         ## the twins' and the trashed note's ids in the dev vault, by their notes
         self.made = made
@@ -322,6 +326,19 @@ def make_probes(elsewhere: Elsewhere, places: Places, made: dict[str, str]) -> N
         )
 
 
+def make_case_twins(elsewhere: Elsewhere, bw_cli: BwCli, tmp: Path, made: dict[str, str]) -> None:
+    """The note with the case twins as its two attachments."""
+    [(first, content), (second, other)] = CASE_TWINS.items()
+    item_id = elsewhere.note_with_attachment("Case twins", first, content, "case twins")
+    path = tmp / "case twins" / second
+    path.parent.mkdir(parents=True)
+    path.write_bytes(other)
+    bw_cli.run(
+        "create", "attachment", "--file", str(path), "--itemid", item_id, session=elsewhere.key
+    )
+    made["case twins"] = item_id
+
+
 @pytest.fixture(scope="module")
 def backup(app: App, bw_cli: BwCli) -> Iterator[Backup]:
     assert app.login().status_code == 200
@@ -338,6 +355,8 @@ def backup(app: App, bw_cli: BwCli) -> Iterator[Backup]:
             for notes, content in TWINS.items():
                 elsewhere.beat()
                 made[notes] = elsewhere.note_with_attachment("Twin", "same.txt", content, notes)
+            elsewhere.beat()
+            make_case_twins(elsewhere, bw_cli, root / "made", made)
             places = Places(elsewhere)
             for org, content in ORG_TWINS.items():
                 elsewhere.beat()
@@ -797,6 +816,20 @@ def test_each_twin_gets_its_own_file(backup: Backup, restore: Restore, imported:
         assert same, f"{twin['notes']}: not its own same.txt"
 
 
+def test_the_case_twins_keep_their_names_and_bytes(
+    backup: Backup, restore: Restore, raw: dict, imported: dict
+):
+    """From the backup's members through the unzipped files to the uploaded attachments."""
+    item_id = backup.made["case twins"]
+    expected = sorted(CASE_TWINS.items())
+    members = sorted(m for m in backup.members if m.startswith(f"item-attachments/{item_id}/"))
+    assert members == sorted(f"item-attachments/{item_id}/{name}" for name in CASE_TWINS)
+    assert backup.attachments(raw[item_id]) == expected
+    out = backup.root.parent / "case twins"
+    out.mkdir()
+    assert restore.attachments(imported[item_id], out) == expected
+
+
 def test_each_org_twin_gets_its_own_organizations_file(
     backup: Backup, restore: Restore, imported: dict
 ):
@@ -906,6 +939,47 @@ def test_a_full_account_makes_the_script_warn_and_stop(
     finally:
         shutil.rmtree(again)
     assert revisions(restore) == before
+
+
+def test_on_a_file_system_that_ignores_case_the_case_twins_come_from_backup_zip(
+    backup: Backup, restore: Restore, imported: dict, uploaded: int
+):
+    """docs/restore.md, Unzip the backup: on Windows or macOS both names of the case twins
+    open one file, which holds the bytes of the member unzipped last. Without backup.zip the
+    script uploads neither of them, with it both with their own names and bytes."""
+    item_id = backup.made["case twins"]
+    target = imported[item_id]["id"]
+    for attachment in restore.json("get", "item", target)["attachments"]:
+        restore.run("delete", "attachment", attachment["id"], "--itemid", target)
+    folder = backup.root / "item-attachments" / item_id
+    [(first, _), (second, last)] = CASE_TWINS.items()
+    archive = backup.root / "backup.zip"
+    aside = backup.root.parent / "backup.zip"
+    (folder / second).unlink()
+    (folder / first).write_bytes(last)
+    os.link(folder / first, folder / second)
+    archive.rename(aside)
+    try:
+        run = run_restore(backup, restore, *OPTIONS)
+        shared = [line for line in run.problems() if "shares its file" in line]
+        assert len(shared) == len(CASE_TWINS), run.problems()
+        restore.run("sync")
+        assert not restore.json("get", "item", target).get("attachments")
+        aside.rename(archive)
+        run = run_restore(backup, restore, *OPTIONS)
+        assert run.problems() == []
+        assert run.numbers(UPLOADED) == [(len(CASE_TWINS), uploaded - len(CASE_TWINS))]
+    finally:
+        if aside.exists():
+            aside.rename(archive)
+        (folder / second).unlink()
+        for name, content in CASE_TWINS.items():
+            (folder / name).write_bytes(content)
+    out = backup.root.parent / "folded"
+    out.mkdir()
+    restore.run("sync")
+    restored = restore.json("get", "item", target)
+    assert restore.attachments(restored, out) == sorted(CASE_TWINS.items())
 
 
 def test_the_trash_imports_as_docs_restore_says(backup: Backup, restore: Restore, imported):

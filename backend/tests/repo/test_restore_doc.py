@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -105,7 +106,16 @@ def test_the_script_opens_its_files_as_utf_8():
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open"
     ]
     assert calls
-    assert all(any(k.arg == "encoding" for k in call.keywords) for call in calls)
+    binary = [
+        call
+        for call in calls
+        if len(call.args) > 1
+        and isinstance(call.args[1], ast.Constant)
+        and "b" in str(call.args[1].value)
+    ]
+    assert all(
+        any(k.arg == "encoding" for k in call.keywords) for call in calls if call not in binary
+    )
 
 
 def test_the_script_says_what_it_does_and_how_to_run_it():
@@ -488,6 +498,70 @@ def test_one_missing_duplicate_attachment_is_retried_with_its_original_name(
     assert "1 uploaded, 1 already there" in after.stdout
     [restored] = account.items()
     assert [attachment["fileName"] for attachment in restored["attachments"]] == ["codes.txt"] * 2
+
+
+## two attachments of one item whose names differ only in case, with bytes of their own
+CASE_TWINS = {
+    **ACTIVE,
+    "attachments": [
+        {"id": "att-1", "fileName": "Codes.txt"},
+        {"id": "att-2", "fileName": "codes.txt"},
+    ],
+}
+CASE_FILES = {"old-login/Codes.txt": b"upper\n", "old-login/codes.txt": b"lower\n"}
+
+
+def pack(directory: Path) -> None:
+    """backup.zip in directory with the case twins' members, as docs/restore.md keeps it."""
+    with zipfile.ZipFile(directory / "backup.zip", "w") as archive:
+        for path, content in CASE_FILES.items():
+            archive.writestr(f"item-attachments/{path}", content)
+
+
+def fold_case(directory: Path) -> None:
+    """The case twins as a file system that ignores case unzips them: both names open one
+    file, which holds the bytes of the member unzipped last."""
+    folder = directory / "item-attachments" / "old-login"
+    (folder / "codes.txt").unlink()
+    (folder / "Codes.txt").write_bytes(CASE_FILES["old-login/codes.txt"])
+    os.link(folder / "Codes.txt", folder / "codes.txt")
+
+
+def test_attachments_whose_names_differ_only_in_case_keep_their_names_and_bytes(
+    tmp_path: Path, account: FakeAccount
+):
+    directory = tmp_path / "case"
+    write_backup(directory, [CASE_TWINS], files=CASE_FILES)
+    done = run_script(directory, account, *QUIET)
+    assert done.returncode == 0, done.stderr
+    assert "2 uploaded, 0 already there" in done.stdout
+    [restored] = account.items()
+    assert account.files(restored) == [("Codes.txt", b"upper\n"), ("codes.txt", b"lower\n")]
+
+
+def test_on_a_file_system_that_ignores_case_they_come_from_backup_zip(
+    tmp_path: Path, account: FakeAccount
+):
+    directory = tmp_path / "folded"
+    write_backup(directory, [CASE_TWINS], files=CASE_FILES)
+    fold_case(directory)
+    first = run_script(directory, account, *QUIET)
+    assert first.returncode == 0, first.stderr
+    assert [line for line in problems(first) if "shares its file" in line] == [
+        f"attachment {a} of backup item old-login: shares its file with another attachment, "
+        "not uploaded"
+        for a in ("att-1", "att-2")
+    ]
+    assert "Put backup.zip in the restore directory" in first.stdout
+    [restored] = account.items()
+    assert account.files(restored) == []
+    pack(directory)
+    after = run_script(directory, account, *QUIET)
+    assert after.returncode == 0, after.stderr
+    assert not problems(after)
+    assert "2 uploaded, 0 already there" in after.stdout
+    [restored] = account.items()
+    assert account.files(restored) == [("Codes.txt", b"upper\n"), ("codes.txt", b"lower\n")]
 
 
 ## --- an account that is not empty

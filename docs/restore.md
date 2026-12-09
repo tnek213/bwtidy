@@ -227,10 +227,15 @@ Windows:
 Expand-Archive -LiteralPath backup.zip -DestinationPath .
 ```
 
-Once unzipping succeeds you can delete `backup.zip` from the restore
-directory. Keep the original encrypted backup. If the unzipped backup has
-no script, copy `docs/restore.py` from a current bwtidy checkout into the
-restore directory.
+Keep `backup.zip` in the restore directory until the script is done. Windows
+and macOS ignore the case of file names by default. There two attachments of
+one item whose names differ only in case unzip into one file, and Expand-Archive
+reports that the file exists. The script finds such files and reads these
+attachments from `backup.zip` instead, with their own names and bytes.
+
+Keep the original encrypted backup too. If the unzipped backup has no script,
+copy `docs/restore.py` from a current bwtidy checkout into the restore
+directory.
 
 ## Run the script
 
