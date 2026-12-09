@@ -93,7 +93,7 @@ docs = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cryptography", specifier = ">=50.0.2,<52" },
+    { name = "cryptography", specifier = ">=51.0.1,<52" },
     { name = "fastapi", specifier = ">=0.165,<0.166" },
     { name = "httpx2", specifier = ">=2.16,<3" },
     { name = "mcp", specifier = ">=2.3.0,<3" },
