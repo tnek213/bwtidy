@@ -319,6 +319,25 @@ named for that id. Restore the original file name before uploading a file.
 Then log bwtidy in to the restored account. If the account changed, first use
 Log out in bwtidy with "Also log out of Bitwarden" checked.
 
+### A run that stops during an import
+
+A run can stop while bw imports an export or the trash. The connection may
+drop or you may press Ctrl+C. The server may have finished the import by then.
+So before each import the script saves in `restore-progress.json` how many
+items the personal vault or the organization holds and how many the import
+adds.
+
+The next run counts the items again before that import. When the import is
+all there it goes on without importing again. When nothing of it is there it
+imports it again. It also skips the question about an account or organization
+that is not empty, as the earlier run already had your answer.
+
+Any other count means the import is partly there or the items changed since.
+The script then stops and names both counts. Delete the items the import
+added in the web vault until the count from before remains. Then run the
+script again in the same directory. To start over instead, empty the account
+with Purge vault and run the script again.
+
 ### An account without premium
 
 Bitwarden takes an attachment of a personal item only from an account with
