@@ -8,6 +8,18 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.11
+
+2026-12-09 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.11)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.10...v1.0.0-beta.11)
+
+A backup you made with an earlier version holds the earlier restore.py, which
+has both flaws. Before you restore from one, copy `docs/restore.py` from this
+version's bwtidy checkout over the script in the unzipped backup. New backups
+hold the fixed script.
+
 ### Security
 
 - Restore a backup without an attachment's file name writing a file outside
