@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """e2e: run backend/tests/e2e, Playwright on the host against the app in this worktree's dev stack.
 
-  scripts/e2e [--no-reset | --prepared] [--stacks N] [PYTEST ARGS]
+  scripts/e2e [--no-reset | --prepared] [--stacks N] [--profile] [PYTEST ARGS]
   scripts/e2e -h | --help   print this and start nothing
 
 A test path (tests/... or backend/tests/..., a file, a directory or a node id) runs only those
@@ -23,6 +23,12 @@ its own) and stops every gateway (SIGTERM, a clean stop of it and its workers), 
 failure or Ctrl+C. TMPDIR goes to pytest as its canonical path, since Chromium cancels every
 download when TMPDIR holds a ".." component. The stacks stay up, scripts/dev-vault down
 removes them all. Exits with pytest's code.
+
+--profile writes where the run spends its time into .cache/e2e-profile/STAMP (STAMP the local
+start time as YYYYMMDD-HHMMSS, kept out of git): pytest gets the directory in
+BWTIDY_E2E_PROFILE and conftest.py writes one line per test phase, then summary.json and
+summary.md add up the phases per file and the unlocks (POST /api/session) of each stack's
+backend.log (scripts/devlib/e2e_profile.py). The summary is written also when tests fail.
 """
 
 import os
@@ -33,7 +39,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from devlib import gateway, health, stacks, suites
+from devlib import e2e_profile, gateway, health, stacks, suites
 from devlib.paths import ROOT
 
 BACKEND_DIR = ROOT / "backend"
@@ -45,7 +51,7 @@ URL_VAR = "BWTIDY_E2E_URL"
 PYTEST = ["uv", "run", "--locked", "--quiet", "pytest", "--tb=short", "-rxX"]
 SUITE = "tests/e2e"
 ## the script's options without a value, --stacks takes one
-OPTIONS = ["--no-reset", "--prepared"]
+OPTIONS = ["--no-reset", "--prepared", "--profile"]
 
 
 def log_path(stack: int) -> Path:
@@ -111,8 +117,14 @@ def stacks_for(count: int) -> list[int]:
     return [stacks.stack_number()] if count == 1 else list(range(1, count + 1))
 
 
-def pytest_env(urls: list[str]) -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if k not in (URL_VAR, URLS_VAR)}
+def profile_dir(options: dict[str, str | None], now: datetime) -> Path | None:
+    """The run's profile directory with --profile, else None."""
+    return e2e_profile.run_dir(ROOT, now) if "--profile" in options else None
+
+
+def pytest_env(urls: list[str], profile: Path | None = None) -> dict[str, str]:
+    dropped = (URL_VAR, URLS_VAR, e2e_profile.PROFILE_VAR)
+    env = {k: v for k, v in os.environ.items() if k not in dropped}
     ## Chromium cancels every download when its temporary directory holds a ".." component
     if env.get("TMPDIR"):
         env["TMPDIR"] = os.path.realpath(env["TMPDIR"])
@@ -120,6 +132,8 @@ def pytest_env(urls: list[str]) -> dict[str, str]:
         env[URL_VAR] = urls[0]
     else:
         env[URLS_VAR] = ",".join(urls)
+    if profile is not None:
+        env[e2e_profile.PROFILE_VAR] = str(profile)
     return env
 
 
@@ -154,6 +168,10 @@ def main(args: list[str]) -> int:
     count = stack_count(options.get("--stacks"), pytest)
     numbers = stacks_for(count)
     started = time.monotonic()
+    profile = profile_dir(options, datetime.now())
+    meta = e2e_profile.start_meta(numbers) if profile is not None else {}
+    if profile is not None:
+        profile.mkdir(parents=True)
     if count > 1:
         print(f"e2e: running on {count} stacks", flush=True)
     if "--prepared" in options:
@@ -180,11 +198,18 @@ def main(args: list[str]) -> int:
                 stack, url, backends[stack], "e2e", log_path(stack), stop_label(stack)
             )
         command = [*PYTEST, *xdist_args(count), *pytest]
-        code = subprocess.run(command, cwd=BACKEND_DIR, env=pytest_env(urls)).returncode
+        env = pytest_env(urls, profile)
+        code = subprocess.run(command, cwd=BACKEND_DIR, env=env).returncode
     finally:
         stop_backends(backends)
+    wall = time.monotonic() - started
+    if profile is not None:
+        meta |= {"wall_s": round(wall, 1), "exit_code": code}
+        e2e_profile.write_summary(profile, {stack: log_path(stack) for stack in numbers}, meta)
     still = "the stack is" if count == 1 else "the stacks are"
-    print(f"e2e: done in {time.monotonic() - started:.0f} s, {still} still up")
+    print(f"e2e: done in {wall:.0f} s, {still} still up")
+    if profile is not None:
+        print(f"e2e: the profile is in {profile.relative_to(ROOT)}")
     return code
 
 

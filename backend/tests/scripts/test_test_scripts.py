@@ -1,9 +1,12 @@
 import importlib.machinery
 import importlib.util
+import json
 import os
 import subprocess
 import time
+from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from devlib import gateway, health, stacks, suites
@@ -182,6 +185,7 @@ def test_reexec_falls_back_when_the_lock_is_refused(monkeypatch, capsys):
             {"--no-reset": None, "--stacks": "4"},
             ["-k", "x"],
         ),
+        (["-x", "--profile", "--stacks", "2"], {"--profile": None, "--stacks": "2"}, ["-x"]),
     ],
 )
 def test_e2e_options_go_anywhere(args, options, rest, e2e):
@@ -258,6 +262,23 @@ def test_e2e_passes_one_url_or_all_of_them(monkeypatch, e2e):
     assert e2e.URL_VAR not in several
 
 
+def test_e2e_profile_never_reaches_pytest_and_names_a_directory_for_it(monkeypatch, e2e):
+    assert e2e.pytest_args(["--profile", "-x"]) == ["tests/e2e", "-x"]
+    assert e2e.pytest_args(["tests/e2e/test_x.py", "--profile"]) == ["tests/e2e/test_x.py"]
+    options, _ = suites.split_options(["-x", "--profile"], e2e.OPTIONS)
+    profile = e2e.profile_dir(options, datetime(2026, 12, 8, 9, 5, 7))
+    assert profile == e2e.ROOT / ".cache" / "e2e-profile" / "20261208-090507"
+    assert e2e.pytest_env(["http://127.0.0.1:1"], profile)["BWTIDY_E2E_PROFILE"] == str(profile)
+
+
+def test_e2e_without_profile_leaves_its_variable_unset(monkeypatch, e2e):
+    monkeypatch.setenv("BWTIDY_E2E_PROFILE", "stale")
+    options, _ = suites.split_options(["-x"], e2e.OPTIONS)
+    assert e2e.profile_dir(options, datetime(2026, 12, 8)) is None
+    assert "BWTIDY_E2E_PROFILE" not in e2e.pytest_env(["http://127.0.0.1:1"], None)
+    assert "BWTIDY_E2E_PROFILE" not in e2e.pytest_env(["http://127.0.0.1:1", "http://127.0.0.1:2"])
+
+
 def test_e2e_gives_the_browser_the_canonical_tmpdir(monkeypatch, tmp_path, e2e):
     (tmp_path / "sub").mkdir()
     monkeypatch.setenv("TMPDIR", str(tmp_path / "sub" / ".."))
@@ -306,6 +327,47 @@ def test_each_xdist_worker_takes_its_own_stack(monkeypatch: pytest.MonkeyPatch):
     ## a worker xdist started in place of a crashed one has no stack
     with pytest.raises(pytest.UsageError):
         conftest.pick_stack({"BWTIDY_E2E_URLS": urls, "PYTEST_XDIST_WORKER": "gw3"})
+
+
+def report(**fields):
+    return SimpleNamespace(
+        nodeid="tests/e2e/test_x.py::test_y",
+        when="call",
+        duration=1.5,
+        outcome="failed",
+        longrepr="a vault value",
+        **fields,
+    )
+
+
+def test_a_profiled_worker_writes_each_phase_without_its_text(monkeypatch, tmp_path):
+    conftest = load_e2e_conftest(monkeypatch)
+    monkeypatch.setenv("BWTIDY_E2E_PROFILE", str(tmp_path))
+    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw1")
+    conftest.pytest_runtest_logreport(report())
+    ## the controller of xdist gets the report again, with the worker as its node
+    conftest.pytest_runtest_logreport(report(node="gw1"))
+    lines = (tmp_path / "phases-gw1.jsonl").read_text().splitlines()
+    assert [json.loads(line) for line in lines] == [
+        {
+            "nodeid": "tests/e2e/test_x.py::test_y",
+            "when": "call",
+            "duration": 1.5,
+            "outcome": "failed",
+            "worker": "gw1",
+        }
+    ]
+    monkeypatch.delenv("PYTEST_XDIST_WORKER")
+    conftest.pytest_runtest_logreport(report())
+    assert (tmp_path / "phases-main.jsonl").exists()
+
+
+def test_an_unprofiled_run_writes_no_phases(monkeypatch, tmp_path):
+    conftest = load_e2e_conftest(monkeypatch)
+    monkeypatch.delenv("BWTIDY_E2E_PROFILE", raising=False)
+    monkeypatch.chdir(tmp_path)
+    conftest.pytest_runtest_logreport(report())
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_the_scheduler_starts_the_longest_file_first_and_unknown_ones_last(integration):
