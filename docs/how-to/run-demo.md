@@ -59,7 +59,7 @@ starting points.
 
 ## Example setups
 
-### A VPS with its own reverse proxy
+### A VPS with a reverse proxy
 
 The demo and a reverse proxy run on one machine. The demo stays on loopback
 and the proxy holds the certificate. Besides the checklist you need a name in
@@ -79,7 +79,7 @@ An nginx server block with a certbot certificate works as well. Set
 [nginx block](https://github.com/tnek213/bwtidy/blob/main/dev/demo.md#on-a-vps)
 and the whole procedure.
 
-### A private host reached through a tunnel
+### A private host behind a tunnel
 
 The demo host opens no port. A VPN or tunnel container, the sidecar, carries
 the edge's network, and a small public machine runs the proxy that reaches

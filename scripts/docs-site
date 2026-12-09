@@ -54,14 +54,14 @@ backend/pyproject.toml spelled the semver way, then the commit, from BWTIDY_COMM
 Dockerfile passes it) or else the checkout's last commit, as `0.1.0-alpha.1 (261111 7db8830)`.
 It fails when the page lacks the line. `serve` shows the page as it is.
 
-A page offers a shell command for Bash and for Windows PowerShell as a pair (AGENTS.md, Writing
-docs): the paragraph "Linux, macOS, WSL (Bash):" and a ```sh block, then the paragraph
-"Windows (PowerShell):" and a ```powershell block. After the version is in, `build` turns each
-pair of its copy of docs/ into two content tabs (SHELL_TABS), titled by the labels without their
+A page offers shell commands for Linux, macOS and Windows as a group of three (AGENTS.md, Writing
+docs): the paragraph "Linux:" and a ```sh block, the paragraph "macOS:" and a ```sh block, then
+the paragraph "Windows:" and a ```powershell block. After the version is in, `build` turns each
+group of its copy of docs/ into three content tabs (SHELL_TABS), titled by the labels without their
 colon and with each code block indented by 4 spaces below its title, so the lines stay where they
-were. zensical.toml links the tabs, so a click on one shows the same shell in every tab group of
-the page and the choice is kept. A label not directly followed by its code block, or one half of
-a pair without the other, fails the build, naming the page and the line. The checkout keeps plain
+were. zensical.toml links the tabs, so a click on one shows the same system in every tab group of
+the page and the choice is kept. A label not directly followed by its code block, or a group that
+lacks one of the three, fails the build, naming the page and the line. The checkout keeps plain
 Markdown, which GitHub and a backup's RESTORE.md show as it is, and so does `serve`.
 
 Both `build` and `serve` hand the pages that version as extra.bwtidy_version (the link to the
@@ -134,9 +134,9 @@ BANNER_MARKER = "data-disclaimer"
 ## backend/src/bwtidy/backups/collect.py (a test checks they agree)
 RESTORE_PAGE = "restore.md"
 RESTORE_DOC_COMMIT = "Written for bwtidy COMMIT."
-## the label paragraphs of a pair of shell commands (AGENTS.md, Writing docs) and the language of
-## the fence each one comes with, in their order. The build makes the pair linked content tabs.
-SHELL_TABS = (("Linux, macOS, WSL (Bash):", "sh"), ("Windows (PowerShell):", "powershell"))
+## the label paragraphs of a group of shell commands (AGENTS.md, Writing docs) and the language
+## of the fence each one comes with, in their order. The build makes the group linked content tabs.
+SHELL_TABS = (("Linux:", "sh"), ("macOS:", "sh"), ("Windows:", "powershell"))
 ## what Zensical writes at the top of every site, so a directory that holds both is a build
 BUILD_MARKERS = ("index.html", "sitemap.xml")
 ## a command in the backend's group docs (Zensical and resvg-py), without bwtidy itself
@@ -1065,7 +1065,7 @@ def stamp(site: Path) -> int:
 
 
 class ShellTabsError(Exception):
-    """A label of a pair of shell commands that is not where the pair needs it, at line."""
+    """A label of a group of shell commands that is not where the group needs it, at line."""
 
     def __init__(self, line: int, message: str) -> None:
         super().__init__(message)
@@ -1103,14 +1103,15 @@ def tab_line(line: str, indent: str) -> str:
 
 
 def shell_tabs(text: str) -> str:
-    """The markdown text with each pair of shell commands as two linked content tabs.
+    """The markdown text with each group of shell commands as linked content tabs.
 
-    A pair is the paragraph of each label of SHELL_TABS directly followed by its code block, the
-    Bash one first. Each label becomes the title of a tab without its colon, and its code block
-    is indented by 4 spaces below it, so the text keeps its lines. A label without its code block
-    and one half of a pair without the other raise a ShellTabsError. A code block is copied whole,
-    so a label inside one stays as it is."""
-    (bash, bash_language), (powershell, powershell_language) = SHELL_TABS
+    A group is the paragraph of each label of SHELL_TABS directly followed by its code block, in
+    their order. Each label becomes the title of a tab without its colon, and its code block is
+    indented by 4 spaces below it, so the text keeps its lines. A label without its code block
+    and a group that lacks one of its labels raise a ShellTabsError. A code block is copied
+    whole, so a label inside one stays as it is."""
+    (first, first_language), *_ = SHELL_TABS
+    labels = [label for label, _ in SHELL_TABS]
     lines = text.split("\n")
     out: list[str] = []
     index = 0
@@ -1123,37 +1124,40 @@ def shell_tabs(text: str) -> str:
             index = end + 1
             continue
         indent = line[: len(line) - len(line.lstrip())]
-        if line.strip() == powershell:
+        if line.strip() in labels[1:]:
             raise ShellTabsError(
                 index + 1,
-                f"{powershell!r} without {bash!r} and its ```{bash_language} block before it",
+                f"{line.strip()!r} without {first!r} and its ```{first_language} block before it",
             )
-        if line.strip() != bash:
+        if line.strip() != first:
             out.append(line)
             index += 1
             continue
-        first = shell_fence(lines, index, indent, bash_language)
-        second_label = next_block(lines, first[1])
-        if second_label is None or lines[second_label].rstrip() != f"{indent}{powershell}":
-            raise ShellTabsError(
-                index + 1,
-                f"{bash!r} and its ```{bash_language} block without {powershell!r} and its "
-                f"```{powershell_language} block right after them",
-            )
-        second = shell_fence(lines, second_label, indent, powershell_language)
-        for label, (start, end) in ((index, first), (second_label, second)):
+        ## each tab as the line of its label and the first and last line of its code block
+        tabs: list[tuple[int, int, int]] = []
+        for label, language in SHELL_TABS:
+            at = index if not tabs else next_block(lines, tabs[-1][2])
+            if at is None or lines[at].rstrip() != f"{indent}{label}":
+                before = labels[len(tabs) - 1]
+                raise ShellTabsError(
+                    index + 1,
+                    f"{first!r} without {label!r} and its ```{language} block right after the "
+                    f"block of {before!r}",
+                )
+            tabs.append((at, *shell_fence(lines, at, indent, language)))
+        for position, (label, start, end) in enumerate(tabs):
             title = lines[label].strip().removesuffix(":")
             out.append(f'{indent}=== "{title}"')
             out += lines[label + 1 : start]
             out += [tab_line(fenced, indent) for fenced in lines[start : end + 1]]
-            if label == index:
-                out += lines[end + 1 : second_label]
-        index = second[1] + 1
+            if position + 1 < len(tabs):
+                out += lines[end + 1 : tabs[position + 1][0]]
+        index = tabs[-1][2] + 1
     return "\n".join(out)
 
 
 def make_shell_tabs(docs: Path) -> list[str]:
-    """Turn the pairs of shell commands of every page under docs into tabs, the problems found."""
+    """Turn the groups of shell commands of every page under docs into tabs, the problems found."""
     problems = []
     for page in sorted(docs.rglob("*.md")):
         text = page.read_text(encoding="utf-8")

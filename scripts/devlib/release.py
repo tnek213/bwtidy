@@ -27,7 +27,16 @@ MAIN = "refs/remotes/origin/main"
 NO_RELEASE_NOTE = "no release note"
 ## the paths whose change a user of the image sees, a prefix ending in / for a folder. Their
 ## tests (TESTS) and the Docker Hub overview, which the image does not hold, are left out.
-USER_VISIBLE = ("backend/", "frontend/", "docker/", "Dockerfile", "compose.yaml", "example.env")
+USER_VISIBLE = (
+    "backend/",
+    "frontend/",
+    "docker/",
+    "Dockerfile",
+    "compose.yaml",
+    "compose.vault-only.yaml",
+    "vault-only/",
+    "example.env",
+)
 TESTS = re.compile(
     r"backend/tests/.*"
     r"|frontend/(.*/)?([^/]+\.test\.[jt]sx?|test-[^/]+\.[jt]sx?|testSupport\.[jt]sx?)"

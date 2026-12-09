@@ -116,7 +116,7 @@ the first starts from the vault as the one before it left it.
 - In [Your first template](tutorial/template.md) you make a datatype and a
   template. The grid shows how well each item fits the template and each
   value its datatype. Then you use the template to turn notes into logins.
-- In [Your first MCP-assisted cleanup](tutorial/mcp.md) you make an MCP
+- In [Your first MCP cleanup](tutorial/mcp.md) you make an MCP
   token and connect your agent. Then you approve its proposals on the Queue
   page.
 
@@ -130,12 +130,12 @@ the first starts from the vault as the one before it left it.
   CLI and Gemini CLI.
 - [Show or hide columns](how-to/show-hide-columns.md) in the grid and pick
   the columns for a merge.
-- [Find and merge duplicate items](how-to/merge-duplicates.md) by sorting
+- [Find and merge duplicates](how-to/merge-duplicates.md) by sorting
   the grid and merging one item into another.
 - [Rename an attachment](how-to/rename-attachment.md) of an item.
 - [Restore a vault from a backup](restore.md) into an empty account without
-  bwtidy. All you need is age and Python 3 along with bash and the Bitwarden
-  CLI.
+  bwtidy. All you need is age and Python 3 to run the script every backup
+  holds, which helps you install the Bitwarden CLI.
 
 ## Reference
 
@@ -164,7 +164,7 @@ the first starts from the vault as the one before it left it.
   on the Queue page.
 - [The bwtidy note](explanation/tool-note.md) describes the note that bwtidy
   keeps in your vault and what it holds.
-- [How bwtidy uses the Bitwarden CLI](explanation/bw-cli.md) shows how
+- [bwtidy and the Bitwarden CLI](explanation/bw-cli.md) shows how
   `bw serve` does the reads and writes. Single `bw` commands handle the login
   and the backups.
 - [How accounts are kept apart](explanation/isolation.md) explains the Linux

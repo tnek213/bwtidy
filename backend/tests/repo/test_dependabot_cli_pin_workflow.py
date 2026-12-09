@@ -259,7 +259,7 @@ def head(tmp_path):
     head = tmp_path / "head"
     (head / "docs").mkdir(parents=True)
     (head / "docker" / "bitwarden-cli").mkdir(parents=True)
-    (head / "docs" / "restore.md").write_text("@bitwarden/cli@2026.10.0\n")
+    (head / "docs" / "restore.py").write_text('CLI_VERSION = "2026.10.0"\n')
     (head / SOURCE).write_text('{"tag": "cli-v2026.10.0"}\n')
     git(head, "init", "-q")
     git(head, "add", ".")
@@ -268,7 +268,7 @@ def head(tmp_path):
 
 
 def test_the_commit_sends_every_changed_file_to_the_api(tmp_path, head):
-    (head / "docs" / "restore.md").write_text("@bitwarden/cli@2026.11.0\n")
+    (head / "docs" / "restore.py").write_text('CLI_VERSION = "2026.11.0"\n')
     (head / SOURCE).write_text('{"tag": "cli-v2026.11.0"}\n')
     answer, request = commit_step(tmp_path)
     assert answer.returncode == 0, answer.stderr
@@ -285,8 +285,8 @@ def test_the_commit_sends_every_changed_file_to_the_api(tmp_path, head):
                     "contents": base64.b64encode(b'{"tag": "cli-v2026.11.0"}\n').decode(),
                 },
                 {
-                    "path": "docs/restore.md",
-                    "contents": base64.b64encode(b"@bitwarden/cli@2026.11.0\n").decode(),
+                    "path": "docs/restore.py",
+                    "contents": base64.b64encode(b'CLI_VERSION = "2026.11.0"\n').decode(),
                 },
             ]
         },
@@ -301,7 +301,7 @@ def test_the_commit_step_stops_when_nothing_changed(tmp_path, head):
 
 
 def test_the_commit_step_refuses_a_new_file(tmp_path, head):
-    (head / "docs" / "restore.md").write_text("@bitwarden/cli@2026.11.0\n")
+    (head / "docs" / "restore.py").write_text('CLI_VERSION = "2026.11.0"\n')
     (head / "new.md").write_text("x\n")
     answer, request = commit_step(tmp_path)
     assert answer.returncode == 1
@@ -326,7 +326,7 @@ def deps():
 
 
 def test_the_pin_writes_no_version_into_the_readme_or_the_hub_overview(deps):
-    assert list(deps.CLI_PIN_DOCS) == ["docs/restore.md"]
+    assert list(deps.CLI_PIN_DOCS) == ["docs/restore.py"]
 
 
 def test_the_workflow_passes_the_number_of_the_pull_request():
@@ -372,7 +372,7 @@ def cli_head(tmp_path: Path) -> Path:
     (cli / "package.json").write_text(json.dumps(package))
     source = {"repository": "https://github.com/bitwarden/clients", "tag": "cli-v2026.11.0"}
     (cli / "source.json").write_text(json.dumps({**source, "commit": SHA}))
-    (tmp_path / "docs" / "restore.md").write_text("npm install -g @bitwarden/cli@2026.11.0\n")
+    (tmp_path / "docs" / "restore.py").write_text('CLI_VERSION = "2026.11.0"\n')
     (tmp_path / "docs" / "releases.md").write_text(HEAD_NOTES + "Nothing yet.\n\n" + OLDER)
     return tmp_path
 

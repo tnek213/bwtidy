@@ -36,7 +36,8 @@ ask for docs changes.
       structure)
     - `docs/contributing.md`, cards that lead to the issue forms and the repo's
       contributing files, and how to add a diagram
-    - `docs/restore.md`, a how-to that every backup holds as RESTORE.md
+    - `docs/restore.md`, a how-to that every backup holds as RESTORE.md, and
+      `docs/restore.py`, the restore script that every backup holds beside it
 - `dev/` the developer guide and the dev vault's fixture:
     - `dev/README.md`: set up, the commands, the credentials
     - `dev/dev-vault.md`: the dev stacks, the snapshot, the fixture
@@ -154,7 +155,8 @@ The image builds the Bitwarden CLI from Bitwarden's source, the commit that
 1. Set the version of `@bitwarden/cli` in `docker/bitwarden-cli/package.json`.
 2. Run `npm install` there.
 3. Run `scripts/update-deps --cli-pin`. It sets the tag `cli-vVERSION` and its
-   commit in `source.json` and the version in the docs that state it.
+   commit in `source.json` and the version in `docs/restore.py`, the one place
+   besides `package.json` that names it.
 
 Dependabot's pull request for the CLI gets that commit from the workflow
 `dependabot-cli-pin.yml` (dev/release.md).
@@ -243,21 +245,24 @@ The tip box has this shape:
 > An agent connected through [MCP](mcp.md) can do this too. Ask it something like "PROMPT". Then approve its proposals on the [Queue](../reference/ui.md#queue) page.
 ```
 
-### Shell commands for Bash and PowerShell
+### Shell commands for Linux, macOS and Windows
 
-The one exception to the rule against tabs is a shell command for both Bash
-and Windows PowerShell. It is written as a pair in plain Markdown:
+The one exception to the rule against tabs is shell commands for Linux, macOS
+and Windows. They are written as a group of three in plain Markdown:
 
-1. A paragraph that is exactly `Linux, macOS, WSL (Bash):`, directly followed
-   by a ```` ```sh ```` block.
-2. A paragraph that is exactly `Windows (PowerShell):`, directly followed by a
+1. A paragraph that is exactly `Linux:`, directly followed by a
+   ```` ```sh ```` block.
+2. A paragraph that is exactly `macOS:`, directly followed by a
+   ```` ```sh ```` block.
+3. A paragraph that is exactly `Windows:`, directly followed by a
    ```` ```powershell ```` block.
 
-Only a blank line goes between each label and its block. The labels are plain
-paragraphs, not bold, as markdownlint's MD036 takes a bold line for a heading.
-`scripts/docs-site build` turns each pair into two linked tabs in its copy of
-the docs only. It fails on a label without its block or on half a pair
-(dev/release.md, "The documentation site").
+Only a blank line goes between each label and its block. Each block holds that
+system's commands with a short comment line above each command. The labels are
+plain paragraphs, not bold, as markdownlint's MD036 takes a bold line for a
+heading. `scripts/docs-site build` turns each group into three linked tabs in
+its copy of the docs only. It fails on a label without its block or on a group
+that lacks one of the three (dev/release.md, "The documentation site").
 
 ### Diagrams
 

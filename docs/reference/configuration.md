@@ -47,6 +47,8 @@ digraph {
 | `BWTIDY_BACKUPS` | `bwtidy-backups` | Where the backups are kept. It is the volume or a host directory such as another disk, a network share or a directory your backup tool reads. Its file system must let root chown. |
 | `BWTIDY_COMMIT` | | The commit the image is built from, which the build is given. `/api/health` and the About page show it after the version. |
 | `BWTIDY_KROKI_URL` | `https://kroki.io` | The Kroki server that renders the diagrams of the docs in a build from a checkout. |
+| `BWTIDY_VAULT_HOSTS` | the hosts of bitwarden.com | The host names (comma separated) that bwtidy may reach on port 443 when `compose.vault-only.yaml` runs too. The default is the five hosts of bitwarden.com that `example.env` lists. See [Reach only your vault](../how-to/run.md#reach-only-your-vault). |
+| `BWTIDY_VAULT_NET` | `10.213.47` | The first three numbers of the private network that `compose.vault-only.yaml` makes (`NET.0/29`). Change it when that network clashes with one of the host. |
 
 ## Gateway
 
@@ -62,7 +64,7 @@ and starts one worker for each open account (see
 | `BWTIDY_COOKIE_NOTICE` | `1` | `0` turns off the [cookie notice](#cookie-notice). |
 | `BWTIDY_MCP_HOSTS` | | Host names (comma separated) that `/mcp` accepts besides 127.0.0.1, localhost and ::1. Set it behind a reverse proxy. |
 | `BWTIDY_BW_BIN` | | Absolute path in the container of a Bitwarden CLI of your own. Empty means the image's `bw`. See [Run your own Bitwarden CLI](../explanation/bw-cli.md#run-your-own-bitwarden-cli). |
-| `BWTIDY_ALLOWED_SERVERS` | | Servers (comma separated URLs) that skip the check for a public address, like a Vaultwarden on your own network. Each is the https URL of a host only (a port may follow, no path), as the account form takes it. |
+| `BWTIDY_ALLOWED_SERVERS` | | Servers (comma separated URLs) that skip the check for a public address, like a Vaultwarden on your own network. Each is the https URL of a host only (a port may follow, no path), as the account form takes it. With `compose.vault-only.yaml` the default is `https://vault.bitwarden.com`. |
 | `BWTIDY_MAX_PENDING` | `2` | The most new accounts that wait for their first login at once. |
 | `BWTIDY_MAX_WORKERS` | `8` | The most accounts open at once, with one worker each. |
 | `BWTIDY_UID_BASE` | `70000` | The uids of the account workers start above it. With the default the first account gets 70001 and each new account the next uid. |
@@ -266,7 +268,7 @@ Change log names the fields that each write changed.
 
 Decrypt a backup with `age -d -o backup.zip FILE`. Its passphrase is the
 master password bwtidy last logged in with, and
-[step 1 of the restore](../restore.md#1-decrypt-the-backup) says
-when it is an earlier one. Every backup holds `RESTORE.md` with the steps
-that bring a lost vault back from it. The same steps are on the page
-[Restore a vault from a backup](../restore.md).
+[the restore](../restore.md#which-master-password-opens-a-backup) says
+when it is an earlier one. Every backup holds `RESTORE.md` and the script
+`restore.py` that bring a lost vault back from it. The same steps are on the
+page [Restore a vault from a backup](../restore.md).

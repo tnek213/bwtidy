@@ -25,7 +25,8 @@ pins and the commit that tag names, the source the image builds the CLI from, an
 state the version get it (the same as --cli-pin). markdownlint-cli2
 (tools/markdownlint) the same way as the CLI's lock file, as scripts/ci runs npm ci there once
 its lock file changed. The Dockerfile, demo/Dockerfile, demo/edge/Dockerfile (the demo's
-nginx) and compose.demo.yaml (the demo's Vaultwarden): each image keeps the tag it names and
+nginx), compose.demo.yaml (the demo's Vaultwarden) and compose.vault-only.yaml (its CoreDNS
+and nginx): each image keeps the tag it names and
 gets the digest that tag points to now. The workflows: each action moves to the newest release
 tag of its major version, with its commit SHA and that tag in the comment above it. Then it runs
 scripts/third-party and the version check, and prints what changed (package, old version, new
@@ -56,19 +57,21 @@ CLI = ROOT / "docker" / "bitwarden-cli"
 CLI_PACKAGE = "@bitwarden/cli"
 CLI_REPOSITORY = "https://github.com/bitwarden/clients"
 ## the docs that state the CLI version the image pins, by their path in the repo, each with a
-## pattern whose group "version" is that version. A line that tells what one version of bw did is
-## an observation of that version and stays as it is.
+## pattern whose group "version" is that version: the restore script of every backup, which names
+## it in its hint for a missing bw. A line that tells what one version of bw did is an observation
+## of that version and stays as it is.
 CLI_PIN_DOCS = {
-    "docs/restore.md": r"npm install .*@bitwarden/cli@(?P<version>\S+)",
+    "docs/restore.py": r'(?m)^CLI_VERSION = "(?P<version>[^"\n]+)"$',
 }
 MARKDOWNLINT = ROOT / "tools" / "markdownlint"
 DOCKERFILE = ROOT / "Dockerfile"
-## every file that pins images by tag and digest: the three Dockerfiles and the demo's compose file
+## every file that pins images by tag and digest: the three Dockerfiles and two compose files
 IMAGE_FILES = [
     DOCKERFILE,
     DEMO / "Dockerfile",
     DEMO / "edge" / "Dockerfile",
     ROOT / "compose.demo.yaml",
+    ROOT / "compose.vault-only.yaml",
 ]
 WORKFLOWS = ROOT / ".github" / "workflows"
 ## seconds for one network command or request, a registry with many tags pages through several

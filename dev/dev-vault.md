@@ -56,10 +56,10 @@ in `backend/`).
 - A worktree checked out with umask 077 has directories of mode 0700 and
   files of mode 0600, which no worker's uid can read. So the scripts never
   run a worker from the mount and leave the worktree's modes alone. Before a
-  run root copies `docs/restore.md` to `/app/docs/restore.md` with mode 0644
-  (every backup holds it). Before it starts the gateway it also copies the
-  package `bwtidy` to `/usr/local/lib/bwtidy-src`, readable by every uid and
-  writable by root alone (see
+  run root copies `docs/restore.md` and `docs/restore.py` to `/app/docs` with
+  mode 0644 (every backup holds them). Before it starts the gateway it also
+  copies the package `bwtidy` to `/usr/local/lib/bwtidy-src`, readable by
+  every uid and writable by root alone (see
   [The gateway in the dev stack](#the-gateway-in-the-dev-stack)).
   `BITWARDENCLI_APPDATA_DIR=/data/bw` and `BWTIDY_DATA_DIR=/data/app` (the
   single-user backend of the integration tests) and the gateway's

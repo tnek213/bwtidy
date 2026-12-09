@@ -2,9 +2,9 @@
 
 ## every image by tag and digest, so a rebuild starts from the same base (scripts/update-deps
 ## refreshes the digests, Dependabot proposes new ones)
-FROM ghcr.io/astral-sh/uv:0.13@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
+FROM ghcr.io/astral-sh/uv:0.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
 
-FROM node:26-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS node
+FROM node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS node
 
 FROM node AS frontend
 WORKDIR /src/frontend
@@ -196,10 +196,12 @@ COPY --from=backend /app/backend/.venv /app/backend/.venv
 ## one command, not the venv's bin on PATH, so python3 (the health check's) stays the image's own.
 RUN ln -s /app/backend/.venv/bin/bwtidy /usr/local/bin/bwtidy
 COPY --from=frontend /src/frontend/dist /app/static
-## every backup holds it as RESTORE.md (collect.RESTORE_DOC). The worker that reads it runs as
-## the account's uid. Every file the app stage copies from the build context gets its mode here, as
-## a checkout made with umask 077 leaves them 0600. Its directory is made above.
+## every backup holds them as RESTORE.md and restore.py (collect.RESTORE_DOC and RESTORE_SCRIPT).
+## The worker that reads them runs as the account's uid. Every file the app stage copies from the
+## build context gets its mode here, as a checkout made with umask 077 leaves them 0600. Their
+## directory is made above.
 COPY --chmod=0644 docs/restore.md /app/docs/restore.md
+COPY --chmod=0644 docs/restore.py /app/docs/restore.py
 COPY --from=docs /site /app/site
 
 ENV BWTIDY_HOST=0.0.0.0 \

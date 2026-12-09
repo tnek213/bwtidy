@@ -1074,65 +1074,81 @@ def test_the_types_are_kroki_s_thirty(docs_site):
     assert {"mermaid", "plantuml", "d2", "graphviz", "vegalite"} <= set(docs_site.KROKI_TYPES)
 
 
-BASH = "Linux, macOS, WSL (Bash):"
-POWERSHELL = "Windows (PowerShell):"
-PAIR = (
-    f"{BASH}\n\n```sh\nls -l\n\necho done\n```\n\n"
-    f"{POWERSHELL}\n\n```powershell\nGet-ChildItem\n```\n"
+LINUX = "Linux:"
+MACOS = "macOS:"
+WINDOWS = "Windows:"
+GROUP = (
+    f"{LINUX}\n\n```sh\n# list\nls -l\n\necho done\n```\n\n"
+    f"{MACOS}\n\n```sh\nls -lG\n```\n\n"
+    f"{WINDOWS}\n\n```powershell\nGet-ChildItem\n```\n"
 )
 TABS = (
-    '=== "Linux, macOS, WSL (Bash)"\n\n    ```sh\n    ls -l\n\n    echo done\n    ```\n\n'
-    '=== "Windows (PowerShell)"\n\n    ```powershell\n    Get-ChildItem\n    ```\n'
+    '=== "Linux"\n\n    ```sh\n    # list\n    ls -l\n\n    echo done\n    ```\n\n'
+    '=== "macOS"\n\n    ```sh\n    ls -lG\n    ```\n\n'
+    '=== "Windows"\n\n    ```powershell\n    Get-ChildItem\n    ```\n'
 )
 
 
-def test_a_pair_of_shell_commands_becomes_two_tabs(docs_site):
-    text = f"# Run\n\nRun this:\n\n{PAIR}\nThen go on.\n"
+def test_a_group_of_shell_commands_becomes_three_tabs(docs_site):
+    text = f"# Run\n\nRun this:\n\n{GROUP}\nThen go on.\n"
     assert docs_site.shell_tabs(text) == f"# Run\n\nRun this:\n\n{TABS}\nThen go on.\n"
 
 
-def test_two_pairs_on_one_page_both_become_tabs(docs_site):
-    text = f"# Run\n\n{PAIR}\nAnd then:\n\n{PAIR}"
+def test_two_groups_on_one_page_both_become_tabs(docs_site):
+    text = f"# Run\n\n{GROUP}\nAnd then:\n\n{GROUP}"
     assert docs_site.shell_tabs(text) == f"# Run\n\n{TABS}\nAnd then:\n\n{TABS}"
 
 
-def test_a_pair_in_a_list_step_keeps_its_indent(docs_site):
+def test_a_group_in_a_list_step_keeps_its_indent(docs_site):
     def indented(text: str) -> str:
         return "".join(f"    {line}" if line.strip() else line for line in text.splitlines(True))
 
-    text = f"1. Run:\n\n{indented(PAIR)}\n2. Done.\n"
+    text = f"1. Run:\n\n{indented(GROUP)}\n2. Done.\n"
     tabs = indented(TABS)
     assert docs_site.shell_tabs(text) == f"1. Run:\n\n{tabs}\n2. Done.\n"
 
 
-def test_a_page_without_a_pair_stays_as_it_is(docs_site):
+def test_a_page_without_a_group_stays_as_it_is(docs_site):
     text = (
-        f"# Run\n\n```sh\nls\n```\n\n````markdown\n{PAIR}````\n\n"
-        f"Text that names {BASH} inline.\n\n```powershell\ndir\n```"
+        f"# Run\n\n```sh\nls\n```\n\n````markdown\n{GROUP}````\n\n"
+        f"Text that names {LINUX} inline.\n\n```powershell\ndir\n```"
     )
     assert docs_site.shell_tabs(text) == text
+
+
+LINUX_BLOCK = f"{LINUX}\n\n```sh\nls\n```\n\n"
+MACOS_BLOCK = f"{MACOS}\n\n```sh\nls\n```\n\n"
+WINDOWS_BLOCK = f"{WINDOWS}\n\n```powershell\ndir\n```\n"
 
 
 @pytest.mark.parametrize(
     ("page", "line", "why"),
     [
+        (f"# Run\n\n{LINUX_BLOCK}Then go on.\n", 3, "without 'macOS:'"),
+        (f"# Run\n\n{LINUX_BLOCK}{MACOS_BLOCK}Then go on.\n", 3, "without 'Windows:'"),
+        (f"# Run\n\n{LINUX_BLOCK}{WINDOWS_BLOCK}", 3, "without 'macOS:'"),
+        (f"# Run\n\n{MACOS_BLOCK}{WINDOWS_BLOCK}", 3, "'macOS:' without 'Linux:'"),
+        (f"# Run\n\n{WINDOWS_BLOCK}", 3, "'Windows:' without 'Linux:'"),
+        (f"# Run\n\n{LINUX}\n\nls\n", 3, "is not directly followed by a ```sh block"),
+        (f"# Run\n\n{LINUX}\n\n```bash\nls\n```\n", 3, "is not directly followed by a ```sh"),
         (
-            f"# Run\n\n{BASH}\n\n```sh\nls\n```\n\nThen go on.\n",
-            3,
-            "without 'Windows (PowerShell):'",
-        ),
-        (f"# Run\n\n{POWERSHELL}\n\n```powershell\ndir\n```\n", 3, "without 'Linux, macOS"),
-        (f"# Run\n\n{BASH}\n\nls\n", 3, "is not directly followed by a ```sh block"),
-        (f"# Run\n\n{BASH}\n\n```bash\nls\n```\n", 3, "is not directly followed by a ```sh block"),
-        (
-            f"# Run\n\n{BASH}\n\n```sh\nls\n```\n\n{POWERSHELL}\n\nThen go on.\n",
-            9,
-            "'Windows (PowerShell):' is not directly followed by a ```powershell block",
+            f"# Run\n\n{LINUX_BLOCK}{MACOS_BLOCK}{WINDOWS}\n\nThen go on.\n",
+            15,
+            "'Windows:' is not directly followed by a ```powershell block",
         ),
     ],
-    ids=["bash-alone", "powershell-alone", "bash-without-block", "bash-wrong-language", "ps-bare"],
+    ids=[
+        "linux-alone",
+        "no-windows",
+        "no-macos",
+        "no-linux",
+        "windows-alone",
+        "linux-without-block",
+        "linux-wrong-language",
+        "windows-bare",
+    ],
 )
-def test_build_fails_naming_the_page_and_line_of_a_broken_pair(
+def test_build_fails_naming_the_page_and_line_of_a_broken_group(
     repo, monkeypatch, capsys, docs_site, page, line, why
 ):
     write(repo, "docs/how-to/run.md", page)
@@ -1146,7 +1162,7 @@ def test_build_fails_naming_the_page_and_line_of_a_broken_pair(
 def test_build_hands_zensical_the_tabs_and_keeps_the_page_in_the_checkout(
     repo, monkeypatch, tmp_path, docs_site
 ):
-    page = f"# Run\n\n{PAIR}"
+    page = f"# Run\n\n{GROUP}"
     write(repo, "docs/how-to/run.md", page)
     kept = tmp_path / "kept"
     fake_zensical(monkeypatch, {"index.html": f"<body>{BANNER}</body>"}, docs_site, keep=kept)
@@ -1157,7 +1173,7 @@ def test_build_hands_zensical_the_tabs_and_keeps_the_page_in_the_checkout(
 
 
 def test_the_restore_page_gets_its_version_and_its_tabs(repo, monkeypatch, docs_site):
-    restore = f"# Restore\n\n{RESTORE_DOC_COMMIT} The project: there\n\n{PAIR}"
+    restore = f"# Restore\n\n{RESTORE_DOC_COMMIT} The project: there\n\n{GROUP}"
     write(repo, "docs/restore.md", restore)
     seen = fake_zensical(monkeypatch, {"index.html": f"<body>{BANNER}</body>"}, docs_site)
     assert docs_site.build(None) == 0
@@ -1174,10 +1190,7 @@ def test_the_site_links_the_tabs_of_the_alternate_style():
 
 
 def test_the_labels_are_the_tab_titles_of_the_docs(docs_site):
-    assert docs_site.SHELL_TABS == (
-        ("Linux, macOS, WSL (Bash):", "sh"),
-        ("Windows (PowerShell):", "powershell"),
-    )
+    assert docs_site.SHELL_TABS == (("Linux:", "sh"), ("macOS:", "sh"), ("Windows:", "powershell"))
 
 
 def list_problems(tmp_path: Path, monkeypatch, docs_site, page: str) -> list[str]:
@@ -1266,15 +1279,15 @@ def test_a_paragraph_of_an_item_indented_by_2_spaces_is_reported(tmp_path, monke
     assert list_problems(tmp_path, monkeypatch, docs_site, fixed) == []
 
 
-def test_cards_icons_and_a_pair_of_shell_commands_pass(tmp_path, monkeypatch, docs_site):
-    indented_pair = "".join(
-        f"    {line}" if line.strip() else line for line in PAIR.splitlines(True)
+def test_cards_icons_and_a_group_of_shell_commands_pass(tmp_path, monkeypatch, docs_site):
+    indented_group = "".join(
+        f"    {line}" if line.strip() else line for line in GROUP.splitlines(True)
     )
     page = (
         '# Page\n\n<div class="grid cards" markdown>\n\n'
         "- :material-rocket-launch: **Run it**\n\n    ---\n\n    Start here.\n\n"
         "- :material-book: **Read**\n\n    ---\n\n    Then this.\n\n</div>\n\n"
-        f"1. Run:\n\n{indented_pair}\n2. Done.\n"
+        f"1. Run:\n\n{indented_group}\n2. Done.\n"
     )
     assert list_problems(tmp_path, monkeypatch, docs_site, page) == []
 
