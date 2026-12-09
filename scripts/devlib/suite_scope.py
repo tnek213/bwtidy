@@ -24,6 +24,15 @@ SHARED = (
     "dev/attachments/",
 )
 
+## the page and the script every backup holds, and the tests that run the script
+RESTORE_FILES = {"docs/restore.md", "docs/restore.py"}
+RESTORE_TESTS = (
+    "tests/repo/test_restore_doc.py",
+    "tests/repo/test_restore_doc_without_premium.py",
+    "tests/unit/backups/test_collect.py",
+)
+RESTORE_INTEGRATION = "tests/integration/test_backup_import.py"
+
 ## Names without the test_ prefix or .py suffix. Docs tests have a docs/ prefix.
 ## Include routes called through the UI and helpers as well as direct requests.
 API_COVERAGE = {
@@ -165,4 +174,6 @@ def select(paths: list[str] | None) -> Selection:
             ("docs/", "overrides/")
         ):
             selected.e2e.update(files("e2e", "docs_site"))
+            if path in RESTORE_FILES:
+                selected.integration.add(RESTORE_INTEGRATION)
     return selected

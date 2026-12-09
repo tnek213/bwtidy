@@ -69,6 +69,9 @@ The path mapping follows the test tree and the ownership of each check.
   also selects markdownlint in any area. The same docs steps cover
   `overrides/`, `zensical.toml` and `scripts/docs-site`. A change to the
   release notes selects the version check too.
+- A change to `docs/restore.md` or `docs/restore.py` also selects backend lint
+  and types and the tests of the restore script, and in the normal tier
+  `test_backup_import.py`.
 - A `backend/` change selects backend lint and types. A source package also
   selects its mirrored directory under `tests/unit`. A flat source module
   selects its mirrored test file when that file exists. Changes under
@@ -243,10 +246,9 @@ modules of `backend/tests/support/` that help them:
   `VaultCache` or `BwServeProcess` without the app around it.
 - `git_repo.py`, a clone with a bare origin and `commit`, for the tests of a
   script that reads git (the pre-push hook's).
-- `restore_doc.py`, the Python of `docs/restore.md` (its programs, each a
-  `python` block titled with its file name), which
-  `tests/repo/test_restore_doc.py` parses as Python 3.8 and the integration
-  test `test_backup_import.py` runs.
+- `restore_script.py`, `docs/restore.py` (the restore script of every
+  backup) and a fake bw to run it against, for `tests/repo/test_restore_doc.py`
+  and `tests/repo/test_restore_doc_without_premium.py`.
 
 The tests of `tests/scripts` load a script by name with the fixture
 `load_script` (`load_script("dev-vault")`), and `backend/tests/conftest.py`

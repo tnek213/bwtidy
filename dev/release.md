@@ -51,9 +51,10 @@ Dependabot's pull request for a new Bitwarden CLI changes only
 `docker/bitwarden-cli/package.json` and its lock file. The workflow
 "Dependabot CLI pin" (`.github/workflows/dependabot-cli-pin.yml`) adds the rest
 by itself. It runs `scripts/update-deps --cli-pin`, which writes the tag and
-the commit in `docker/bitwarden-cli/source.json` and the version in the docs
-that state it. It commits them as `github-actions[bot]` with the subject "Pin
-the Bitwarden CLI source to cli-vVERSION".
+the commit in `docker/bitwarden-cli/source.json` and the version in
+`docs/restore.py` (the line `CLI_VERSION`). It commits them as
+`github-actions[bot]` with the subject "Pin the Bitwarden CLI source to
+cli-vVERSION".
 
 The workflow makes the commit with its `GITHUB_TOKEN`, so GitHub holds the
 `pull_request` runs of that commit until someone with write access approves
@@ -410,18 +411,18 @@ line `Written for bwtidy COMMIT.`, as every backup does in its `RESTORE.md`:
 `BWTIDY_COMMIT` (the Dockerfile's docs stage takes it as a build arg) or else
 the checkout's last commit. The page in the checkout keeps `COMMIT`.
 
-A page offers a shell command for Bash and for Windows PowerShell as a pair in
-plain Markdown (AGENTS.md, Writing docs): the paragraph
-`Linux, macOS, WSL (Bash):` and a `sh` code block, then the paragraph
-`Windows (PowerShell):` and a `powershell` code block. After the version is
-in, the build turns each pair of its copy into two content tabs titled
-"Linux, macOS, WSL (Bash)" and "Windows (PowerShell)", each code block indented
-below its title. `zensical.toml` links the tabs (`content.tabs.link`), so a
-click on one tab shows that shell in every tab group of the page and the site
-keeps the choice. A label not directly followed by its code block, or one half
-of a pair without the other, fails the build with the page and the line. The
-page in the checkout keeps the plain pairs, which GitHub, a backup's
-`RESTORE.md` and `serve` show as they are.
+A page offers shell commands for Linux, macOS and Windows as a group of three
+in plain Markdown (AGENTS.md, Writing docs): the paragraph `Linux:` and a `sh`
+code block, the paragraph `macOS:` and a `sh` code block, then the paragraph
+`Windows:` and a `powershell` code block. After the version is in, the build
+turns each group of its copy into three content tabs titled "Linux", "macOS"
+and "Windows", each code block indented below its title. `zensical.toml` links
+the tabs (`content.tabs.link`), so a click on one tab shows that system in
+every tab group of the page and the site keeps the choice. A label not
+directly followed by its code block, or a group that lacks one of the three,
+fails the build with the page and the line. The page in the checkout keeps the
+plain groups, which GitHub, a backup's `RESTORE.md` and `serve` show as they
+are.
 
 ### Diagrams
 

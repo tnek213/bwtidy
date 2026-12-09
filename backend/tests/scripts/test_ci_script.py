@@ -83,6 +83,21 @@ def test_an_unknown_or_shared_change_selects_everything(ci):
     assert ci.scoped_checks(["pyproject.toml"]) == ci.CHECKS
 
 
+def test_the_restore_script_selects_backend_lint_and_its_tests(ci):
+    checks = ci.scoped_checks(["docs/restore.py"])
+    assert {"docs-lint", "docs-site", "ruff check", "ruff format", "ty check"} <= labels(checks)
+    [pytest] = [check for check in checks if check.label == "pytest"]
+    assert "tests/repo/test_restore_doc.py" in pytest.argv
+    assert "tests/unit/backups/test_collect.py" in pytest.argv
+
+
+@pytest.mark.parametrize("path", ["docs/restore.md", "docs/restore.py"])
+def test_the_restore_files_select_the_backup_import(path):
+    selected = suite_scope.select([path])
+    assert selected.integration == {"tests/integration/test_backup_import.py"}
+    assert not selected.full_integration
+
+
 def test_docs_and_lock_changes_select_their_checks(ci):
     docs = ci.scoped_checks(["docs/index.md"])
     assert labels(docs) == {"markdownlint", "docs-lint", "docs-site"}

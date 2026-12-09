@@ -266,7 +266,7 @@ Change log names the fields that each write changed.
 
 Decrypt a backup with `age -d -o backup.zip FILE`. Its passphrase is the
 master password bwtidy last logged in with, and
-[step 1 of the restore](../restore.md#1-decrypt-the-backup) says
-when it is an earlier one. Every backup holds `RESTORE.md` with the steps
-that bring a lost vault back from it. The same steps are on the page
-[Restore a vault from a backup](../restore.md).
+[the restore](../restore.md#which-master-password-opens-a-backup) says
+when it is an earlier one. Every backup holds `RESTORE.md` and the script
+`restore.py` that bring a lost vault back from it. The same steps are on the
+page [Restore a vault from a backup](../restore.md).

@@ -56,10 +56,11 @@ CLI = ROOT / "docker" / "bitwarden-cli"
 CLI_PACKAGE = "@bitwarden/cli"
 CLI_REPOSITORY = "https://github.com/bitwarden/clients"
 ## the docs that state the CLI version the image pins, by their path in the repo, each with a
-## pattern whose group "version" is that version. A line that tells what one version of bw did is
-## an observation of that version and stays as it is.
+## pattern whose group "version" is that version: the restore script of every backup, which names
+## it in its hint for a missing bw. A line that tells what one version of bw did is an observation
+## of that version and stays as it is.
 CLI_PIN_DOCS = {
-    "docs/restore.md": r"npm install .*@bitwarden/cli@(?P<version>\S+)",
+    "docs/restore.py": r'(?m)^CLI_VERSION = "(?P<version>[^"\n]+)"$',
 }
 MARKDOWNLINT = ROOT / "tools" / "markdownlint"
 DOCKERFILE = ROOT / "Dockerfile"

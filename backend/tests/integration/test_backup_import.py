@@ -1,15 +1,14 @@
 """A backup of the seeded dev vault imported into the empty restore account.
 
 docs/restore.md (RESTORE.md in every backup) says how to bring a lost vault back from a
-backup: import the personal export and every organization export (each into the organization
-of the same name), then find each backup item's imported item by its content and upload its
-attachments. This test does those steps with the CLI as restore@bwtidy.test (a CLI state of
-its own, so the app's login stays as it is): the imports itself, the attachments by running
-the document's program attach.py as it stands in the worktree (/app/docs/restore.md), and
-the trash and the counts by its trash.py and check.py. Then it finds each backup item's
-imported item with a matching of its own and compares what arrived with the backup's
-raw/items.json. The restore account is emptied again before and after, so the test runs
-again on the same stack.
+backup with the script restore.py that every backup holds beside it. The script imports the
+personal export and every organization export (each into the organization of the same name),
+finds each backup item's imported item by its content and uploads its attachments. This test
+runs the restore.py of the backup zip itself as restore@bwtidy.test, with the unlocked session
+of a CLI state of its own (so the app's login stays as it is) and options for its questions.
+Then it finds each backup item's imported item with a matching of its own and compares what
+arrived with the backup's raw/items.json. The restore account is emptied again before and
+after, so the test runs again on the same stack.
 
 Two personal notes named Twin, each with an attachment same.txt of other bytes, two notes
 named Org twin equal in every compared leaf, one in Family's collection Shared and one in
@@ -25,9 +24,11 @@ Nothing here prints an item or a value: a mismatch names items and keys only.
 """
 
 import base64
+import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -36,15 +37,15 @@ from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import ModuleType
 from typing import Any, NamedTuple
 
 import pytest
 from support.app import App, Elsewhere
 from support.cli import BW_TIMEOUT, PASSWORD, BwCli, set_premium
 
-from bwtidy.backups.collect import RESTORE_DOC, attachment_members
+from bwtidy.backups.collect import RESTORE_DOC_COMMIT, attachment_members
 from bwtidy.backups.crypto import decrypt_backup
-from tests.support.restore_doc import programs
 
 pytestmark = pytest.mark.integration
 
@@ -100,7 +101,7 @@ FAMILY_MADE = {
 
 Item = dict[str, Any]
 
-## what an import makes anew or what the key compares by name instead (docs/restore.md, attach.py)
+## what an import makes anew or what the key compares by name instead (docs/restore.py)
 NOT_COMPARED = {
     "id",
     "revisionDate",
@@ -112,17 +113,12 @@ NOT_COMPARED = {
     "folderId",
     "attachments",
 }
-## docs/restore.md, the trash: what bw import refuses or would take over from a trashed item
+## docs/restore.py, the trash: what bw import refuses or would take over from a trashed item
 TRASH_DROPPED = ("id", "deletedDate", "folderId", "organizationId", "collectionIds")
-## what attach.py prints for an attachment it uploaded, and for one it could not
-UPLOADED = " is on item "
-NOT_UPLOADED = " is not uploaded"
-## what it prints for an attachment of a personal item in an account without premium
-NEEDS_PREMIUM = " is on a personal item and needs premium, it is not uploaded"
-## what it prints for an organization item whose folder or favorite it set, and for one whose
-## folder name the account lacks
-SET = " has the folder and favorite of backup item "
-NO_FOLDER = " stays in its folder"
+## what restore.py prints for an attachment of a personal item in an account without premium
+NEEDS_PREMIUM = ": needs premium on a personal item, not uploaded"
+## and for an organization item whose folder name the account lacks
+NO_FOLDER = " stays in its folder: the account has no folder of the name it had"
 
 
 def leaves(value: Any, path: str = "") -> dict[str, Any]:
@@ -184,7 +180,7 @@ class Matching:
 
 def match(old: list[Item], new: list[Item], old_names: Names, new_names: Names) -> Matching:
     """Each backup item to the first unused imported item with the same content, else to the
-    one unused imported item of its type, name and organization, as docs/restore.md does it."""
+    one unused imported item of its type, name and organization, as docs/restore.py does it."""
     by_key: dict[str, list[Item]] = defaultdict(list)
     for item in new:
         by_key[new_names.key(item)].append(item)
@@ -214,9 +210,8 @@ class Backup:
 
     def __init__(self, data: bytes, root: Path, made: dict[str, str]) -> None:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            self.members = archive.namelist()
             archive.extractall(root)
-        with zipfile.ZipFile(root / "personal-export.zip") as personal:
-            personal.extract("data.json", root)
         self.root = root
         ## the twins' and the trashed note's ids in the dev vault, by their notes
         self.made = made
@@ -418,19 +413,45 @@ def not_trashed(items: list[Item]) -> list[Item]:
 
 
 def trashed(backup: Backup) -> list[Item]:
-    """The items in the trash as docs/restore.md, step 6, takes them: the archived ones too."""
+    """The items in the trash as docs/restore.py takes them: the archived ones too."""
     archived = backup.json("raw/archived.json")
     return backup.json("raw/trash.json") + [i for i in archived if i.get("deletedDate")]
 
 
-## the files of docs/restore.md, step 5
-BACKUP_ITEMS = ("raw/items.json", "raw/archived.json")
+## what every run of the script answers by option, so it reads nothing from stdin
+OPTIONS = ("--no-trash", "--hide-legacy-passwords", "--no-logout", "--keep-files")
+## the result lines of the script's steps that upload attachments and set folders and favorites
+UPLOADED = re.compile(r"  (\d+) uploaded, (\d+) already there")
+SET = re.compile(r"  (\d+) set, (\d+) already right")
 
 
-def run_program(backup: Backup, restore: Restore, name: str, *args: str) -> list[str]:
-    """Run the program name of docs/restore.md with args in the unpacked backup, as the
-    document does it, with the restore account's CLI. Returns the lines it printed."""
-    (backup.root / name).write_text(programs(RESTORE_DOC.read_text())[name])
+@dataclass
+class Run:
+    """What one run of the backup's restore.py printed, which names only ids and counts."""
+
+    lines: list[str]
+    stderr: str
+
+    def problems(self) -> list[str]:
+        """The lines the script marks as a problem, without the mark."""
+        return [line[4:] for line in self.lines if line.startswith("  ! ")]
+
+    def numbers(self, pattern: re.Pattern[str]) -> list[tuple[int, ...]]:
+        """The numbers of each line of the pattern, in the order of the steps."""
+        found = (pattern.fullmatch(line) for line in self.lines)
+        return [tuple(int(n) for n in match.groups()) for match in found if match]
+
+
+def run_restore(
+    backup: Backup,
+    restore: Restore,
+    *options: str,
+    stdin: str | None = None,
+    where: Path | None = None,
+    code: int = 0,
+) -> Run:
+    """Run the restore.py the backup holds in its directory (or in where) with the restore
+    account's unlocked session, as the script takes it over from its environment."""
     assert restore.cli.appdata is not None
     env = {
         **os.environ,
@@ -438,59 +459,83 @@ def run_program(backup: Backup, restore: Restore, name: str, *args: str) -> list
         "BITWARDENCLI_APPDATA_DIR": restore.cli.appdata,
     }
     result = subprocess.run(
-        ["python3", name, *args],
-        cwd=backup.root,
+        ["python3", "restore.py", *options],
+        cwd=where or backup.root,
         env=env,
-        stdin=subprocess.DEVNULL,
+        input=stdin,
+        stdin=subprocess.DEVNULL if stdin is None else None,
         capture_output=True,
         text=True,
-        timeout=BW_TIMEOUT * 4,
+        timeout=BW_TIMEOUT * 8,
     )
-    ## stderr only holds bw's errors and a traceback, never an item
-    assert result.returncode == 0, result.stderr
-    return result.stdout.splitlines()
+    output = result.stdout + result.stderr
+    ## neither the session key nor a password, never an item or bw's output of one
+    assert restore.key not in output
+    assert PASSWORD not in output
+    ## stderr only holds the line of a stop or a traceback
+    assert result.returncode == code, result.stderr
+    assert not ((where or backup.root) / "upload").exists()
+    return Run(result.stdout.splitlines(), result.stderr)
 
 
-def attach(backup: Backup, restore: Restore, *items: str) -> list[str]:
-    """Run docs/restore.md's attach.py on the backup items of the files items. Returns the
-    lines it printed, which name only ids."""
-    lines = run_program(backup, restore, "attach.py", *items)
-    assert not (backup.root / "upload").exists()
-    return lines
+def script_module(backup: Backup) -> ModuleType:
+    """The restore.py of the backup as a module, without running its main."""
+    spec = importlib.util.spec_from_file_location("backup_restore", backup.root / "restore.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def import_exports(backup: Backup, restore: Restore) -> None:
-    """Step 4 of docs/restore.md: the personal export, then each organization's into the
-    organization of the same name."""
+    """The imports of restore.py done by hand: the personal export, then each organization's
+    into the organization of the same name. The script's progress says it did them."""
+    with zipfile.ZipFile(backup.root / "personal-export.zip") as personal:
+        personal.extract("data.json", backup.root)
     restore.run("import", "bitwardenjson", str(backup.root / "data.json"))
     org_ids = restore.org_ids()
+    progress = script_module(backup).Progress(str(backup.root))
+    progress.reset()
+    progress.mark("personal")
     for org in backup.json("raw/organizations.json"):
         export = backup.root / f"org-{org['id']}-export.json"
         restore.run(
             "import", "bitwardenjson", str(export), "--organizationid", org_ids[org["name"]]
         )
+        progress.mark(f"org {org['id']}")
 
 
 @pytest.fixture(scope="module")
-def first_run(backup: Backup, restore: Restore) -> list[str]:
-    """The steps of docs/restore.md: the imports, then its attach.py.
-
-    Returns the lines attach.py printed."""
-    import_exports(backup, restore)
-    lines = attach(backup, restore, *BACKUP_ITEMS)
-    assert not [line for line in lines if NOT_UPLOADED in line or NO_FOLDER in line], lines
-    return lines
+def first_run(backup: Backup, restore: Restore) -> Run:
+    """The restore.py that the backup holds, run on the empty restore account."""
+    script = (backup.root / "restore.py").read_text()
+    ## the version the backup was written with is in the script it holds
+    assert RESTORE_DOC_COMMIT not in script
+    assert "Written for bwtidy " in script
+    run = run_restore(backup, restore, *OPTIONS)
+    assert not run.problems(), run.problems()
+    return run
 
 
 @pytest.fixture(scope="module")
-def uploaded(first_run: list[str]) -> int:
-    """How many attachments attach.py uploaded."""
-    return sum(UPLOADED in line for line in first_run)
+def uploaded(first_run: Run) -> int:
+    """How many attachments the script uploaded."""
+    [(count, there)] = first_run.numbers(UPLOADED)
+    assert there == 0
+    return count
+
+
+def org_items(raw: dict[str, Item]) -> int:
+    return sum(1 for item in raw.values() if item.get("organizationId"))
+
+
+def test_the_backup_holds_its_restore_script(backup: Backup):
+    assert {"RESTORE.md", "restore.py"} <= set(backup.members)
 
 
 @pytest.fixture(scope="module")
 def raw(backup: Backup) -> dict[str, dict[str, Any]]:
-    """The backup items that step 5 brings back: the active ones, archived or not."""
+    """The backup items that the exports bring back: the active ones, archived or not."""
     items = backup.json("raw/items.json") + not_trashed(backup.json("raw/archived.json"))
     return {i["id"]: i for i in items}
 
@@ -538,7 +583,7 @@ def test_the_backup_holds_the_org_items_folder_and_favorite(backup: Backup, raw:
         backup.json(f"org-{o['id']}-export.json") for o in backup.json("raw/organizations.json")
     ]
     exported = {i["name"]: i for e in exports for i in e["items"]}
-    ## which is why attach.py puts them back
+    ## which is why restore.py puts them back
     assert not exported["Org in folder"].get("folderId")
     assert not exported["Org favorite"]["favorite"]
 
@@ -580,12 +625,15 @@ def test_every_attachment_is_uploaded(raw: dict, uploaded: int):
     assert uploaded == SEEDED_ATTACHMENTS + MADE_ATTACHMENTS
 
 
-def test_attach_sets_the_folder_and_favorite_of_the_org_items_that_lack_them(
-    backup: Backup, first_run: list[str]
+def test_the_script_sets_the_folder_and_favorite_of_the_org_items_that_lack_them(
+    backup: Backup, restore: Restore, raw: dict, first_run: Run, imported: dict
 ):
-    changed = [line for line in first_run if SET in line]
-    named = sorted(line.rsplit(" ", 1)[1] for line in changed)
-    assert named == sorted(backup.made[n] for n in ("Org in folder", "Org favorite"))
+    """Only the two that lack them in the import, the other organization items are right."""
+    assert first_run.numbers(SET) == [(2, org_items(raw) - 2)]
+    folders = {f["id"]: f["name"] for f in restore.json("list", "folders") if f["id"]}
+    in_folder = imported[backup.made["Org in folder"]]
+    assert folders[in_folder["folderId"]] == CLIENTS
+    assert imported[backup.made["Org favorite"]]["favorite"]
 
 
 def test_every_item_is_back_once(restore: Restore, raw: dict, imported: dict):
@@ -769,10 +817,19 @@ def revisions(restore: Restore) -> dict[str, str]:
     return {i["id"]: i["revisionDate"] for i in restore.items()}
 
 
-def test_a_second_run_of_attach_changes_nothing(backup: Backup, restore: Restore, imported):
+def test_a_second_run_changes_nothing_and_says_so(
+    backup: Backup, restore: Restore, raw: dict, imported: dict, uploaded: int
+):
     """docs/restore.md: run it again after a failure, it only adds what is missing."""
     before = revisions(restore)
-    assert attach(backup, restore, *BACKUP_ITEMS) == []
+    run = run_restore(backup, restore, *OPTIONS)
+    assert run.problems() == []
+    assert "  It holds what an earlier run imported. This run adds only what is missing." in (
+        run.lines
+    )
+    assert "  0 of 3 exports, an earlier run imported the others" in run.lines
+    assert run.numbers(UPLOADED) == [(0, uploaded)]
+    assert run.numbers(SET) == [(0, org_items(raw))]
     assert revisions(restore) == before
 
 
@@ -788,37 +845,53 @@ def test_a_folder_name_the_account_lacks_leaves_the_item_in_its_folder(
     before = revisions(restore)
     rename(f"{CLIENTS} renamed")
     try:
-        lines = attach(backup, restore, *BACKUP_ITEMS)
+        run = run_restore(backup, restore, *OPTIONS)
     finally:
         rename(CLIENTS)
     in_folder = imported[backup.made["Org in folder"]]["id"]
-    assert len(lines) == 1, lines
-    assert NO_FOLDER in lines[0]
-    assert backup.made["Org in folder"] in lines[0] and in_folder in lines[0]
+    [line] = run.problems()
+    assert NO_FOLDER in line
+    assert backup.made["Org in folder"] in line and in_folder in line
     after = revisions(restore)
     assert after == before
     assert restore.json("get", "item", in_folder)["folderId"] == clients["id"]
 
 
-def test_check_counts_as_many_items_and_attachments_as_the_backup(
-    backup: Backup, restore: Restore, raw: dict, imported: dict
-):
-    """docs/restore.md, step 7: the two lines of check.py show the same numbers."""
-    lines = run_program(backup, restore, "check.py", *BACKUP_ITEMS)
+def test_the_count_shows_as_many_items_and_attachments_as_the_backup(raw: dict, first_run: Run):
+    """docs/restore.md: the two count lines show the same numbers."""
     attachments = sum(len(item.get("attachments") or []) for item in raw.values())
     numbers = f"{len(raw)} items, {attachments} attachments"
-    assert lines == [f"the account: {numbers}", f"the backup:  {numbers}"]
+    assert f"  The account: {numbers}" in first_run.lines
+    assert f"  The backup:  {numbers}" in first_run.lines
+    assert "  They match" in first_run.lines
 
 
-def test_trash_writes_the_files_of_step_6(backup: Backup, restore: Restore):
-    """docs/restore.md, step 6: trash.py drops what bw import refuses or would take over."""
-    assert run_program(backup, restore, "trash.py") == []
-    trash = trashed(backup)
-    items = [{k: v for k, v in i.items() if k not in TRASH_DROPPED} for i in trash]
-    assert backup.json("trash-import.json") == {"encrypted": False, "items": items}
-    ## the trashed items keep their ids, so attach.py finds their files
-    moved = [{k: v for k, v in i.items() if k == "id" or k not in TRASH_DROPPED} for i in trash]
-    assert backup.json("with-trash.json") == backup.json("raw/items.json") + moved
+def test_a_full_account_makes_the_script_warn_and_stop(
+    backup: Backup, restore: Restore, raw: dict, imported: dict
+):
+    """The backup unzipped again, without the progress of the runs above, into the account
+    that holds them: the script says what it holds and imports nothing without a yes."""
+    again = backup.root.parent / "again"
+    shutil.copytree(backup.root, again, ignore=shutil.ignore_patterns("restore-progress.json"))
+    personal = [i for i in raw.values() if not i.get("organizationId")]
+    archived = [i for i in personal if i.get("archivedDate")]
+    folders = [f for f in backup.json("raw/folders.json") if f["id"]]
+    warning = (
+        f"It is not empty: {len(personal)} items, {len(archived)} archived, 0 in the trash and "
+        f"{len(folders)} folders. An import adds the backup next to them and replaces nothing."
+    )
+    before = revisions(restore)
+    try:
+        run = run_restore(backup, restore, *OPTIONS, where=again, code=1)
+        assert run.problems() == [warning]
+        assert run.stderr.startswith("No answer to: Import into it anyway?")
+        assert "--yes" in run.stderr
+        run = run_restore(backup, restore, *OPTIONS, where=again, stdin="no\n", code=1)
+        assert run.problems() == [warning]
+        assert run.stderr.startswith("Nothing was imported.")
+    finally:
+        shutil.rmtree(again)
+    assert revisions(restore) == before
 
 
 def test_the_trash_imports_as_docs_restore_says(backup: Backup, restore: Restore, imported):
@@ -830,32 +903,44 @@ def test_the_trash_imports_as_docs_restore_says(backup: Backup, restore: Restore
         "Binned",
         "Shelved and binned",
     }
-    assert run_program(backup, restore, "trash.py") == []
-    restore.run("import", "bitwardenjson", str(backup.root / "trash-import.json"))
-    lines = attach(backup, restore, "with-trash.json", "raw/archived.json")
-    assert sum(UPLOADED in line for line in lines) == 2
-    assert len(lines) == 2, lines
+    options = [option for option in OPTIONS if option != "--no-trash"]
+    run = run_restore(backup, restore, *options, "--trash")
+    assert run.problems() == []
+    ## the attachments of the other items are there already, then those of the trash come
+    first, then = run.numbers(UPLOADED)
+    assert first[0] == 0
+    assert then[0] == 2
+    assert "  They match" in run.lines
+    assert not (backup.root / "trash-import.json").exists()
     matching = match_backup(backup, restore, trash=True)
     assert not matching.unmatched
     out = backup.root.parent / "trash"
     out.mkdir()
     for item in trash:
         new = matching.pairs[item["id"]]
-        assert not new.get("deletedDate") and not new.get("organizationId")
+        ## what bw import refuses or would take over from a trashed item is dropped
+        assert not [key for key in TRASH_DROPPED if key != "id" and new.get(key)], item["name"]
         diffs = differing(item, new)
         assert not diffs, f"{item['name']}: {diffs}"
         same = restore.attachments(new, out) == backup.attachments(item)
         assert same, f"{item['name']}: attachments differ"
         assert bool(new.get("archivedDate")) == bool(item.get("archivedDate")), item["name"]
+    ## a second run with the trash adds nothing
+    before = revisions(restore)
+    again = run_restore(backup, restore, *options, "--trash")
+    assert again.problems() == []
+    assert "  Imported by an earlier run" in again.lines
+    assert revisions(restore) == before
 
 
 def test_a_restore_without_premium_counts_right_and_names_the_attachments_that_need_it(
     backup: Backup, restore: Restore, raw: dict
 ):
-    """Runs after the others on the emptied account: the steps of docs/restore.md in an
-    account without premium. bw then lists no archived item, so attach.py and check.py find
-    the archived note through bw's CLI state. bw refuses the attachments of personal items,
-    and attach.py names each of them."""
+    """Runs after the others on the emptied account: the restore in an account without
+    premium. bw then lists no archived item, so the script finds the archived note through
+    bw's CLI state. bw refuses the attachments of personal items, and the script names each
+    of them. The imports are done by hand, as the sync after an import would fetch the
+    profile with premium again."""
     restore.empty()
     import_exports(backup, restore)
     restore.run("sync")
@@ -865,7 +950,7 @@ def test_a_restore_without_premium_counts_right_and_names_the_attachments_that_n
     try:
         listed = restore.json("list", "items", "--archived")
         assert not [i for i in listed if i.get("archivedDate")], "bw still lists archived items"
-        lines = attach(backup, restore, *BACKUP_ITEMS)
+        run = run_restore(backup, restore, *OPTIONS)
         personal = sorted(
             a["id"]
             for item in raw.values()
@@ -877,21 +962,23 @@ def test_a_restore_without_premium_counts_right_and_names_the_attachments_that_n
             for item in raw.values()
             if item.get("organizationId")
         )
-        assert sorted(line.split()[1] for line in lines if NEEDS_PREMIUM in line) == personal
+        needs = [line for line in run.problems() if line.endswith(NEEDS_PREMIUM)]
+        assert sorted(line.split()[1] for line in needs) == personal
         shelved = raw[backup.made["shelved"]]
         said = f"attachment {shelved['attachments'][0]['id']} of backup item {shelved['id']}"
-        assert f"{said}{NEEDS_PREMIUM}" in lines
-        assert sum(UPLOADED in line for line in lines) == org
-        others = [line for line in lines if NEEDS_PREMIUM not in line and UPLOADED not in line]
-        assert all(SET in line for line in others), others
-        ## attach.py changed the vault, so a sync would fetch the profile with premium again
+        assert f"{said}{NEEDS_PREMIUM}" in run.problems()
+        assert run.numbers(UPLOADED) == [(org, 0)]
+        assert run.numbers(SET) == [(2, org_items(raw) - 2)]
+        others = [line for line in run.problems() if not line.endswith(NEEDS_PREMIUM)]
+        assert all(line.startswith("They differ.") for line in others), others
+        ## the run changed the vault, so its last sync fetched the profile with premium again
         restore.run("sync")
         set_premium(False, appdata)
-        lines = run_program(backup, restore, "check.py", *BACKUP_ITEMS)
+        again = run_restore(backup, restore, *OPTIONS)
+        assert [line for line in again.problems() if line.endswith(NEEDS_PREMIUM)] == needs
+        assert again.numbers(UPLOADED) == [(0, org)]
         attachments = sum(len(item.get("attachments") or []) for item in raw.values())
-        assert lines == [
-            f"the account: {len(raw)} items, {org} attachments",
-            f"the backup:  {len(raw)} items, {attachments} attachments",
-        ]
+        assert f"  The account: {len(raw)} items, {org} attachments" in again.lines
+        assert f"  The backup:  {len(raw)} items, {attachments} attachments" in again.lines
     finally:
         set_premium(True, appdata)

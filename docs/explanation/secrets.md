@@ -108,12 +108,14 @@ A backup holds these parts:
 - a raw listing of the archived items, which the other listings leave out
 - the raw listings of the folders, collections and organizations
 - `RESTORE.md` with the steps that bring a lost vault back
+- `restore.py`, the script that does those steps
 
 `RESTORE.md` is a copy of
 [Restore a vault from a backup](../restore.md), which also shows
 [every file of a backup](../restore.md#what-a-backup-holds). Near its top
-it names the version of bwtidy that wrote the backup. Its steps need nothing
-of bwtidy.
+it names the version of bwtidy that wrote the backup, and so does
+`restore.py`. The script needs Python and the Bitwarden CLI but nothing of
+bwtidy.
 
 A backup is written only when it is complete. Every attachment listed on an
 item must be in it with the size the server lists. bwtidy also refuses a

@@ -636,8 +636,8 @@ its backup. That backup is the vault as it was right before the write.
   for a write that held both. Operation shows a label and the kind beside it.
   The kind is the word the MCP tools use too.
 - The name on a backup's own row downloads the encrypted file. Decrypt it with
-  `age -d` and the master password (see [step 1 of the
-  restore](../restore.md#1-decrypt-the-backup)).
+  `age -d` and the master password (see
+  [Which master password opens a backup](../restore.md#which-master-password-opens-a-backup)).
 - Restore on a row puts its items back as that backup holds them. It shows on
   a change that was written and whose backup still exists, though never on a
   change of the bwtidy note. A dialog first says what happens to each item.

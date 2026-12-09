@@ -37,7 +37,10 @@ PREMIUM_REQUIRED = "Premium status is required to use this feature."
 ## the Dockerfile copies docs/restore.md here, every backup holds it as RESTORE.md
 RESTORE_DOC = Path("/app/docs/restore.md")
 RESTORE_MEMBER = "RESTORE.md"
-## the line of docs/restore.md that the version is put into
+## and docs/restore.py beside it, which every backup holds as restore.py
+RESTORE_SCRIPT = Path("/app/docs/restore.py")
+RESTORE_SCRIPT_MEMBER = "restore.py"
+## the text of docs/restore.md and docs/restore.py that the version is put into
 RESTORE_DOC_COMMIT = "Written for bwtidy COMMIT."
 
 
@@ -441,16 +444,17 @@ async def collect(
     return Collected(members, print_)
 
 
-def restore_manual(path: Path, version: str) -> bytes | None:
-    """docs/restore.md with the version the image was built from, None when it cannot be read.
+def restore_file(path: Path, member: str, version: str) -> bytes | None:
+    """docs/restore.md or docs/restore.py with the version the image was built from, None when
+    it cannot be read.
 
-    A backup never fails for its manual, a missing one is only logged.
+    A backup never fails for its manual or its script, a missing one is only logged.
     """
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
         reason = error.strerror if isinstance(error, OSError) else str(error)
-        log.warning("The backup holds no %s, %s cannot be read: %s", RESTORE_MEMBER, path, reason)
+        log.warning("The backup holds no %s, %s cannot be read: %s", member, path, reason)
         return None
     return text.replace(RESTORE_DOC_COMMIT, f"Written for bwtidy {version}.", 1).encode()
 
@@ -473,6 +477,7 @@ async def create_backup(
     timeout: float = BW_TIMEOUT,
     version: str = "unknown",
     restore_doc: Path = RESTORE_DOC,
+    restore_script: Path = RESTORE_SCRIPT,
     stop: Callable[[], bool] | None = None,
     kept: frozenset[str] = frozenset(),
 ) -> BackupInfo:
@@ -481,7 +486,8 @@ async def create_backup(
     stop ends the backup between its steps with BackupStopped, and kept items count in the
     fingerprint (see collect).
 
-    The zip also holds restore_doc as RESTORE.md, with the version in it, when it can be read.
+    The zip also holds restore_doc as RESTORE.md and restore_script as restore.py, each with
+    the version in it, when it can be read.
 
     The fingerprint goes into the store under the file's name. The retention is not applied
     here: BackupKeeper prunes after each backup, since it knows which backups are in use.
@@ -493,8 +499,11 @@ async def create_backup(
         raise BackupError("session", "the vault is locked")
     timings = Timings()
     collected = await collect(session, bw_bin, session_key, timeout, timings, stop, kept)
-    manual = restore_manual(restore_doc, version)
-    members = collected.members if manual is None else {**collected.members, RESTORE_MEMBER: manual}
+    members = dict(collected.members)
+    for path, member in ((restore_doc, RESTORE_MEMBER), (restore_script, RESTORE_SCRIPT_MEMBER)):
+        data = restore_file(path, member, version)
+        if data is not None:
+            members[member] = data
     plaintext = build_zip(members)
     timings.lap("zip")
     now = now or datetime.now(UTC)
