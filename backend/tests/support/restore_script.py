@@ -6,6 +6,7 @@ unzipped backup with the fake bw below on the PATH. What it does against a real 
 test_backup_import.py's.
 """
 
+import base64
 import importlib.util
 import io
 import json
@@ -125,7 +126,11 @@ elif args[:2] == ["create", "attachment"]:
     if not vault["premium"] and not item.get("organizationId"):
         fail("Premium status is required to use this feature.")
     attachments = item.setdefault("attachments", [])
-    attachments.append({{"id": "new-att-%d" % len(attachments), "fileName": file_name}})
+    attachment_id = "new-att-%d" % len(attachments)
+    attachments.append({{"id": attachment_id, "fileName": file_name}})
+    with open(args[args.index("--file") + 1], "rb") as file:
+        content = base64.b64encode(file.read()).decode()
+    vault.setdefault("files", {{}})[item["id"] + "/" + attachment_id] = content
     save()
     out(item)
 elif args[:2] == ["edit", "item"]:
@@ -205,6 +210,14 @@ class FakeAccount:
 
     def items(self) -> list[Item]:
         return self.load()["store"]
+
+    def files(self, item: Item) -> list[tuple[str, bytes]]:
+        """File name and uploaded bytes of every attachment of an item of the account."""
+        files = self.load().get("files", {})
+        return sorted(
+            (a["fileName"], base64.b64decode(files[f"{item['id']}/{a['id']}"]))
+            for a in item.get("attachments") or []
+        )
 
     def calls(self) -> list[list[str]]:
         log = Path(f"{self.path}.calls")

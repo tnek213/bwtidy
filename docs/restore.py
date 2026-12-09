@@ -39,6 +39,8 @@ DEFAULT_SERVER = "https://vault.bitwarden.com"
 CLI_STATE = "bw-state"
 PROGRESS = "restore-progress.json"
 UPLOAD = "upload"
+# the decrypted backup as docs/restore.md names it, kept in the restore directory
+ARCHIVE = "backup.zip"
 # what bw answers for an attachment of a personal item when the account has no premium
 PREMIUM = b"Premium status is required"
 AUTH_PROMPTS = (
@@ -1090,10 +1092,13 @@ def upload_attachments(bw, backup, old, pairs):
     there_already = 0
     failed = 0
     premium = 0
+    unpacked = 0
     for item in old:
         target = pairs.get(item["id"])
         there = [a["fileName"] for a in (target or {}).get("attachments") or []]
-        for attachment, file_name, member in members(item):
+        listed = list(members(item))
+        shared = shared_files(backup, item["id"], [member for _, _, member in listed])
+        for attachment, file_name, member in listed:
             said = "attachment " + attachment + " of backup item " + item["id"]
             source = backup.path("item-attachments", item["id"], member)
             if target is None:
@@ -1102,11 +1107,16 @@ def upload_attachments(bw, backup, old, pairs):
             elif file_name in there:
                 there.remove(file_name)
                 there_already += 1
-            elif not os.path.isfile(source):
+            elif member in shared and not os.path.isfile(backup.path(ARCHIVE)):
+                failed += 1
+                unpacked += 1
+                problem(said + ": shares its file with another attachment, not uploaded")
+            elif member not in shared and not os.path.isfile(source):
                 failed += 1
                 problem(said + ": no file in the backup, not uploaded")
             else:
-                outcome = upload(bw, backup, source, attachment, file_name, target["id"])
+                content = packed(backup, item["id"], member) if member in shared else None
+                outcome = upload(bw, backup, source, attachment, file_name, target["id"], content)
                 if outcome == "ok":
                     uploaded += 1
                 elif outcome == "premium":
@@ -1122,17 +1132,49 @@ def upload_attachments(bw, backup, old, pairs):
             "Bitwarden takes an attachment of a personal item only from an account with "
             "premium. Give the account premium and run the script again."
         )
+    if unpacked:
+        result(
+            "This file system ignores case, so attachments whose names differ only in case "
+            "unzip into one file. Put " + ARCHIVE + " in the restore directory, the script "
+            "reads them from it."
+        )
     if failed:
         result("Run the script again once the cause is fixed, it uploads only what is missing.")
 
 
-def upload(bw, backup, source, attachment, file_name, item_id):
-    """Upload the file under its original file name."""
+def shared_files(backup, item_id, names):
+    """The names among the item's files that open the same file as another of them.
+
+    A file system that ignores case (or how an accented letter is encoded), as on Windows
+    and macOS, unzips two such members into one file that holds the bytes of only one.
+    """
+    paths = [backup.path("item-attachments", item_id, name) for name in names]
+    shared = set()
+    for index, path in enumerate(paths):
+        for other in range(index + 1, len(paths)):
+            both = os.path.isfile(path) and os.path.isfile(paths[other])
+            if both and os.path.samefile(path, paths[other]):
+                shared.update((names[index], names[other]))
+    return shared
+
+
+def packed(backup, item_id, member):
+    """The bytes of an attachment's member in backup.zip."""
+    with zipfile.ZipFile(backup.path(ARCHIVE)) as archive:
+        return archive.read("item-attachments/" + item_id + "/" + member)
+
+
+def upload(bw, backup, source, attachment, file_name, item_id, content=None):
+    """Upload the file (or content, the bytes from backup.zip) under its original file name."""
     # bw names an attachment after its file
     folder = backup.path(UPLOAD, attachment)
     os.makedirs(folder, exist_ok=True)
     target = os.path.join(folder, file_name)
-    shutil.copyfile(source, target)
+    if content is None:
+        shutil.copyfile(source, target)
+    else:
+        with open(target, "wb") as file:
+            file.write(content)
     return bw.tried("create", "attachment", "--file", target, "--itemid", item_id)
 
 

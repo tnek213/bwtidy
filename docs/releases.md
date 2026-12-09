@@ -22,6 +22,10 @@ Changes on main that are not yet in a versioned Docker image.
   ([#472](https://github.com/tnek213/bwtidy/pull/472))
 - Run an image with Debian's security fixes for glibc, on a newer base image
   that has them ([#475](https://github.com/tnek213/bwtidy/pull/475))
+- Keep both attachments of an item whose file names differ only in case when
+  you restore a backup on macOS or Windows, where unzipping merged them into one
+  file and the restore uploaded its bytes for both
+  ([#474](https://github.com/tnek213/bwtidy/pull/474))
 
 ## 1.0.0-beta.9
 
