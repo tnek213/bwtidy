@@ -86,7 +86,7 @@ dev = [
 docs = [
     { name = "markdown-it-py", specifier = ">=4.3.0,<5" },
     { name = "resvg-py", specifier = ">=0.5.0,<0.6" },
-    { name = "zensical", specifier = "==0.1.4" },
+    { name = "zensical", specifier = "==0.1.5" },
 ]
 
 [[package]]

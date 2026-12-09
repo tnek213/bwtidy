@@ -505,7 +505,7 @@
   },
   {
     "name": "fastapi",
-    "version": "0.165.0",
+    "version": "0.165.2",
     "ecosystem": "PyPI",
     "license": "MIT",
     "direct": true
@@ -561,14 +561,14 @@
   },
   {
     "name": "httpcore2",
-    "version": "2.16.2",
+    "version": "2.18.0",
     "ecosystem": "PyPI",
     "license": "BSD-3-Clause",
     "direct": false
   },
   {
     "name": "httpx2",
-    "version": "2.16.2",
+    "version": "2.18.0",
     "ecosystem": "PyPI",
     "license": "BSD-3-Clause",
     "direct": true
