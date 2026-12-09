@@ -732,6 +732,177 @@ def test_on_a_file_system_that_ignores_case_they_come_from_backup_zip(
     assert account.files(restored) == [("Codes.txt", b"upper\n"), ("codes.txt", b"lower\n")]
 
 
+## attachments whose file names Windows does not allow, and the names they unzip there into
+WINDOWS_NAMES = {
+    **ACTIVE,
+    "attachments": [
+        {"id": "att-1", "fileName": "a:b.txt"},
+        {"id": "att-2", "fileName": "a_b.txt"},
+        {"id": "att-3", "fileName": "notes."},
+        {"id": "att-4", "fileName": "notes"},
+        {"id": "att-5", "fileName": "plain.txt"},
+    ],
+}
+WINDOWS_FILES = {
+    "old-login/a:b.txt": b"colon\n",
+    "old-login/a_b.txt": b"underscore\n",
+    "old-login/notes.": b"dot\n",
+    "old-login/notes": b"bare\n",
+    "old-login/plain.txt": b"plain\n",
+}
+WINDOWS_UPLOADS = sorted((path.split("/")[1], content) for path, content in WINDOWS_FILES.items())
+
+
+## what ZipFile.extract does with a member's name when os.path.sep is a backslash, a private
+## method that the type stubs leave out
+SANITIZE = "_sanitize_windows_name"
+WINDOWS_UNZIP = getattr(zipfile.ZipFile, SANITIZE)
+
+
+def unzip_like_windows(directory: Path) -> None:
+    """backup.zip in directory with the attachments' members, unzipped under the names that
+    Python's zipfile writes on Windows, a later member over an earlier one of the same name."""
+    with zipfile.ZipFile(directory / "backup.zip", "w") as archive:
+        for path, content in WINDOWS_FILES.items():
+            archive.writestr(f"item-attachments/{path}", content)
+    with zipfile.ZipFile(directory / "backup.zip") as archive:
+        for member in archive.namelist():
+            name = WINDOWS_UNZIP(member, "/")
+            target = directory / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.read(member))
+
+
+def test_names_windows_does_not_allow_come_from_backup_zip_with_their_own_bytes(
+    tmp_path: Path, account: FakeAccount
+):
+    directory = tmp_path / "windows"
+    write_backup(directory, [WINDOWS_NAMES])
+    unzip_like_windows(directory)
+    assert sorted(p.name for p in (directory / "item-attachments" / "old-login").iterdir()) == [
+        "a_b.txt",
+        "notes",
+        "plain.txt",
+    ]
+    done = run_script(directory, account, *QUIET)
+    assert done.returncode == 0, done.stderr
+    assert not problems(done)
+    assert "5 uploaded, 0 already there" in done.stdout
+    [restored] = account.items()
+    assert account.files(restored) == WINDOWS_UPLOADS
+
+
+def test_without_backup_zip_names_windows_does_not_allow_wait_for_it(
+    tmp_path: Path, account: FakeAccount
+):
+    directory = tmp_path / "windows"
+    write_backup(directory, [WINDOWS_NAMES])
+    unzip_like_windows(directory)
+    (directory / "backup.zip").unlink()
+    first = run_script(directory, account, *QUIET)
+    assert first.returncode == 0, first.stderr
+    assert [line for line in problems(first) if "attachment" in line] == [
+        f"attachment att-{n} of backup item old-login: its file name changes when unzipped, "
+        "not uploaded"
+        for n in range(1, 5)
+    ]
+    assert "Put backup.zip in the restore directory" in first.stdout
+    [restored] = account.items()
+    assert account.files(restored) == [("plain.txt", b"plain\n")]
+    unzip_like_windows(directory)
+    after = run_script(directory, account, *QUIET)
+    assert after.returncode == 0, after.stderr
+    assert not problems(after)
+    assert "4 uploaded, 1 already there" in after.stdout
+    [restored] = account.items()
+    assert account.files(restored) == WINDOWS_UPLOADS
+
+
+def test_a_name_unzipped_as_is_on_linux_needs_no_backup_zip(tmp_path: Path, account: FakeAccount):
+    directory = tmp_path / "linux"
+    write_backup(directory, [WINDOWS_NAMES], files=WINDOWS_FILES)
+    done = run_script(directory, account, *QUIET)
+    assert done.returncode == 0, done.stderr
+    assert not problems(done)
+    [restored] = account.items()
+    assert account.files(restored) == WINDOWS_UPLOADS
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "a:b.txt",
+        "a*b",
+        "a?b",
+        'a"b',
+        "a<b",
+        "a>b",
+        "a|b",
+        "a\\b",
+        "tab\there",
+        "notes.",
+        "notes ",
+        "CON",
+        "nul.txt",
+        "com1.log",
+        "Lpt9",
+    ],
+)
+def test_windows_does_not_allow_these_names(name: str):
+    assert not load_script().windows_allows(name)
+
+
+@pytest.mark.parametrize("name", ["a_b.txt", ".env", "notes.txt", "console.txt", "com10", "x y"])
+def test_windows_allows_these_names(name: str):
+    assert load_script().windows_allows(name)
+
+
+def test_a_name_that_unzips_onto_another_on_windows_counts_as_renamed():
+    names = ["a:b.txt", "A_B.TXT", "notes.", "notes", "plain.txt", "c_d.txt"]
+    assert load_script().renamed_on_windows(names) == {"a:b.txt", "A_B.TXT", "notes.", "notes"}
+
+
+class StubBw:
+    """bw as upload_attachments calls it, keeping each uploaded file's name and bytes."""
+
+    def __init__(self) -> None:
+        self.uploads: list[tuple[str, bytes]] = []
+
+    def tried(self, *args: str) -> str:
+        # pathlib picks its flavor from os.name, which the test sets to Windows's
+        path = args[args.index("--file") + 1]
+        with open(path, "rb") as file:
+            self.uploads.append((os.path.basename(path), file.read()))
+        return "ok"
+
+
+def test_on_windows_a_name_windows_does_not_allow_is_left_for_linux_or_macos(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    directory = tmp_path / "windows"
+    write_backup(directory, [WINDOWS_NAMES])
+    unzip_like_windows(directory)
+    module = load_script()
+    backup = module.Backup(str(directory))
+    bw = StubBw()
+    target = {"id": "new-login", "attachments": []}
+    monkeypatch.setattr(module.os, "name", "nt")
+    module.upload_attachments(bw, backup, [WINDOWS_NAMES], {"old-login": target})
+    monkeypatch.undo()
+    shown = capsys.readouterr().out
+    assert sorted(bw.uploads) == [
+        ("a_b.txt", b"underscore\n"),
+        ("notes", b"bare\n"),
+        ("plain.txt", b"plain\n"),
+    ]
+    assert [line.strip() for line in shown.splitlines() if line.strip().startswith("!")] == [
+        f"! attachment att-{n} of backup item old-login: Windows does not allow its file name, "
+        "not uploaded"
+        for n in (1, 3)
+    ]
+    assert "Copy the restore directory to Linux or macOS" in shown
+
+
 ## --- an account that is not empty
 
 
