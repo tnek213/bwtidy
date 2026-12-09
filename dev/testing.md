@@ -236,7 +236,9 @@ modules of `backend/tests/support/` that help them:
   login and `CliEnv`, the app that runs it, with the helpers of the worker
   mode's tests.
 - `sample_vault.py`, items of every type with `SECRETS`, every secret value
-  in them, so a test can check none leaks.
+  in them, so a test can check none leaks. Each is long and distinctive,
+  since a test searches raw files for them and a short value like a four
+  digit card code turns up by chance in a timestamp or file stat.
 - `mcp_helpers.py`, `queue_helpers.py`, `writes_helpers.py`,
   `sections_helpers.py`, `section_changes.py`, `datatypes_helpers.py`,
   `normalize_data.py` and `ssh_keys.py` for the tests of their theme.

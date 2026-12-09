@@ -201,7 +201,7 @@ def test_secret_route_returns_one_value(logged_in: TestClient):
     assert secret(logged_in, "note-1", "fields.Encryption passphrase ").json() == {
         "value": "luks-secret-9f8e"
     }
-    assert secret(logged_in, "card-1", "card.code").json() == {"value": "9871"}
+    assert secret(logged_in, "card-1", "card.code").json() == {"value": "cvv-secret-9871"}
 
 
 @pytest.mark.parametrize(
