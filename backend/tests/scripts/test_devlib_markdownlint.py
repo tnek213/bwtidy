@@ -1,4 +1,5 @@
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -13,13 +14,20 @@ RULES = Path("tools") / "markdownlint" / "rules"
 WRAPPED = "BWT001/wrapped-line-list-marker"
 
 
+def make_repo(path: Path) -> Path:
+    """A git repository at PATH with the repo's markdownlint settings and its custom rules, where
+    the tests write Markdown files."""
+    # the settings' "gitignore": true reads the .gitignore files up to the nearest repository, so
+    # without one of its own a TMPDIR in a checkout that ignores it would hide every file
+    subprocess.run(["git", "init", "--quiet"], cwd=path, check=True)
+    shutil.copy(ROOT / ".markdownlint-cli2.jsonc", path)
+    shutil.copytree(ROOT / RULES, path / RULES)
+    return path
+
+
 @pytest.fixture
 def repo(tmp_path) -> Path:
-    """A directory with the repo's markdownlint settings and its custom rules, where the tests
-    write Markdown files."""
-    shutil.copy(ROOT / ".markdownlint-cli2.jsonc", tmp_path)
-    shutil.copytree(ROOT / RULES, tmp_path / RULES)
-    return tmp_path
+    return make_repo(tmp_path)
 
 
 def test_a_clean_file_passes(repo):
@@ -65,6 +73,20 @@ def test_what_the_settings_ignore_is_not_linted(repo):
         (repo / folder).mkdir(parents=True)
         (repo / folder / "bad.md").write_text(STAR_BULLET)
     assert markdownlint.check(repo) is None
+
+
+def test_a_repo_in_a_directory_that_an_outer_checkout_ignores_is_linted(tmp_path):
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    subprocess.run(["git", "init", "--quiet"], cwd=outer, check=True)
+    (outer / ".gitignore").write_text("ignored/\n")
+    inner = outer / "ignored"
+    inner.mkdir()
+    make_repo(inner)
+    (inner / "bad.md").write_text(STAR_BULLET)
+    findings = markdownlint.check(inner)
+    assert findings is not None
+    assert "bad.md:5:1 error MD004/ul-style" in findings
 
 
 def test_a_wrapped_line_of_an_item_that_starts_with_a_number_is_named(repo):

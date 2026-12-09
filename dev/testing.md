@@ -259,7 +259,11 @@ puts `scripts/` on the import path so they import `devlib` too.
 `TMPDIR` can lie in a git checkout, and git looks for a repository in every
 parent of its working directory. So a test that runs git in a `tmp_path`
 without a repository sets `GIT_CEILING_DIRECTORIES` to the parent of
-`tmp_path` with `monkeypatch`, or git finds the checkout around it.
+`tmp_path` with `monkeypatch`, or git finds the checkout around it. Tools that
+read `.gitignore` files look for a repository the same way: markdownlint-cli2
+with the repo's `"gitignore": true` skips every file of a `tmp_path` that the
+checkout around it ignores. So the markdownlint tests run `git init` in their
+`tmp_path` first.
 
 The tests of `scripts/docs-site` (`tests/scripts/test_docs_site_script.py`)
 convert a diagram with the real resvg, so they need one of the fonts that
