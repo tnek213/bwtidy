@@ -55,6 +55,8 @@ WORKER = "70000"
 ## a start logs bw in, a new vault registers and imports: both take seconds, never minutes
 REQUEST_TIMEOUT = 120.0
 POOL_TIMEOUT = 240.0
+## the default DEMO_POOL_READY of compose.demo.yaml
+POOL_READY = 4
 ## a capacity sample comes every minute and stats.json is cached for one
 STATS_TIMEOUT = 180.0
 ## real public servers, by name and by address: none may be reachable from a bwtidy container
@@ -820,8 +822,8 @@ def test_the_end_deletes_the_account_and_the_vaultwarden_user(
 
 
 def test_the_pool_refills_after_the_end(second: Visitor):
-    counts = wait_status(lambda counts: counts["ready"] == 2 and counts["building"] == 0)
-    assert counts == {"ready": 2, "taken": 1, "building": 0, "failed": 0, "max": 6}
+    counts = wait_status(lambda counts: counts["ready"] == POOL_READY and counts["building"] == 0)
+    assert counts == {"ready": POOL_READY, "taken": 1, "building": 0, "failed": 0, "max": 6}
 
 
 def test_switch_account_ends_the_demo_too(second: Visitor):
@@ -830,7 +832,7 @@ def test_switch_account_ends_the_demo_too(second: Visitor):
     assert account_dirs() == []
     assert users(second.email) == {second.email: False}
     counts = wait_status(lambda counts: counts["taken"] == 0 and counts["building"] == 0)
-    assert counts == {"ready": 2, "taken": 0, "building": 0, "failed": 0, "max": 6}
+    assert counts == {"ready": POOL_READY, "taken": 0, "building": 0, "failed": 0, "max": 6}
 
 
 ## --- the limits
@@ -980,7 +982,7 @@ def test_a_stack_over_a_ledger_and_secrets_of_root_still_works():
     stack("compose", "up", "--detach", "--wait", "--no-build", "--force-recreate")
     test_the_secrets_have_their_owners_groups_and_modes()
     test_the_controller_runs_as_its_own_user()
-    wait_status(lambda counts: counts["ready"] == 2 and counts["building"] == 0)
+    wait_status(lambda counts: counts["ready"] == POOL_READY and counts["building"] == 0)
     after = set(in_container("controller", "cat", "/ledger/ids").stdout.split())
     ## the pool of the new, empty Vaultwarden has ids the controller wrote to the old ledger
     assert before < after

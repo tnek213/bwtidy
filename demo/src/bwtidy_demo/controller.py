@@ -47,7 +47,7 @@ PORT = 8100
 SERVER = "https://vaultwarden"
 DOMAIN = "demo.bwtidy.test"
 LEDGER = Path("/ledger/ids")
-POOL_READY = 2
+POOL_READY = 4
 MAX_VAULTS = 6
 ## the EFF word list has a few words with a hyphen ("t-shirt"), so an id has four or more parts
 ID = re.compile(r"[a-z]+(?:-[a-z]+){3,}")

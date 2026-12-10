@@ -601,7 +601,7 @@ class Demo:
             return noted("failed")
         if vault is None:
             log.info("A demo start found no ready vault")
-            self.counters.refused()
+            self.counters.refused(full=False)
             return noted("free")
         key: AccountKey | None = None
         worker: Worker | None = None
@@ -620,7 +620,7 @@ class Demo:
             started = True
         except LimitError:
             log.info("A demo start for %s reached a cap", vault.email)
-            self.counters.refused()
+            self.counters.refused(full=True)
             return noted("full")
         except Exception as error:
             ## the step of a failed login, else the type only: no answer of the worker is logged
