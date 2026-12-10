@@ -33,7 +33,7 @@ from tests.support.mcp_helpers import (
     text,
     typed_field,
 )
-from tests.support.quiet import assert_absent
+from tests.support.quiet import assert_not_stored
 from tests.support.section_changes import add_template, changes
 
 
@@ -303,7 +303,7 @@ def test_a_right_and_a_wrong_secret_guess_get_the_same_answer(
     raw = b"".join(p.read_bytes() for p in tmp_path.glob(f"{DB_FILE}*"))
     assert raw
     for secret in SECRETS:
-        assert_absent(secret.encode(), raw, "the stored bytes")
+        assert_not_stored(secret, raw, "the stored bytes")
     assert_no_secret(caplog.text)
 
 

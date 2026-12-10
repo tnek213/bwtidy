@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.support.quiet import assert_absent, assert_present
+from tests.support.quiet import assert_absent, assert_not_stored, assert_present
 
 VALUE = "value-that-must-not-be-printed-7f3a"
 OTHER = "console-text-that-must-not-be-printed-2b9e"
@@ -44,12 +44,41 @@ def test_assert_present_fails_without_the_value_or_the_text():
     assert "something else" not in str(raised.value)
 
 
+@pytest.mark.parametrize(
+    "stored",
+    [
+        b'{"value": "9871"}',
+        b"Rename to 9871. Reason: tidier",
+        b"\x00\x0b9871\x00",
+        b"9871",
+    ],
+)
+def test_assert_not_stored_finds_a_value_that_stands_apart(stored: bytes):
+    with pytest.raises(AssertionError) as raised:
+        assert_not_stored("9871", stored, "the stored bytes")
+    assert str(raised.value) == "the stored bytes holds the value"
+    assert "9871" not in repr(raised.value)
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        b"64768:96485954:11:1796859871666445329",
+        b"5b049b189871e14b",
+        b"YWdlLWVuY3J5cHRpb24uB9871xb3Jn",
+        b"nothing to see",
+    ],
+)
+def test_assert_not_stored_passes_a_value_inside_a_random_run(stored: bytes):
+    assert_not_stored("9871", stored, "the stored bytes")
+
+
 @pytest.mark.parametrize("style", ["long", "short", "auto", "native"])
 def test_a_failed_assert_shows_neither_the_value_nor_the_text_in_pytest_output(
     tmp_path: Path, style: str
 ):
     (tmp_path / "test_leak.py").write_text(
-        "from tests.support.quiet import assert_absent, assert_present\n"
+        "from tests.support.quiet import assert_absent, assert_not_stored, assert_present\n"
         f"VALUE = {VALUE!r}\n"
         f"OTHER = {OTHER!r}\n"
         "def test_absent():\n"

@@ -337,6 +337,11 @@ plain `assert`, not in `==`, `in` or a call like `same_secret(a, b)` either:
 compare into a bool first and assert the bool, or use `assert_absent` and
 `assert_present`. A timeout in a test that reads a console names the time and
 `last_prompt(console, prompts)`, a prompt the test knows, never the console.
+A test that looks for the sample vault's secrets in the bytes of a database
+file uses `assert_not_stored(value, stored, what)`. It finds the value only
+where it stands apart, not inside a run of letters and digits: the file holds
+ciphertext, fingerprints and file stamps in nanoseconds, and a short value such
+as a 4 digit card code turns up in them by chance.
 `BwCli.run` and the seeding in `scripts/devlib/seed.py` fail with bw's stderr
 only, or with the exit code when stderr is empty.
 
