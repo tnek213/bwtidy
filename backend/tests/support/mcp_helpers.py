@@ -2,7 +2,7 @@
 
 import copy
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -36,9 +36,23 @@ NOTE_WITH_USER = {
 
 
 def call(env: AppEnv, tool: str, **arguments: Any) -> CallToolResult:
+    return call_then(env, tool, lambda: None, **arguments)
+
+
+def call_then(
+    env: AppEnv, tool: str, on_answer: Callable[[], None], **arguments: Any
+) -> CallToolResult:
+    """Call the tool and run on_answer in the app's loop as soon as the answer arrives.
+
+    The work a tool runs after its answer runs in that loop too, so on_answer sees the order of
+    the two, which the test thread cannot once the portal call returned.
+    """
+
     async def run() -> CallToolResult:
         async with Client(env.app.state.bw.mcp) as client:
-            return await client.call_tool(tool, arguments)
+            result = await client.call_tool(tool, arguments)
+            on_answer()
+            return result
 
     assert env.client.portal is not None
     return env.client.portal.call(run)

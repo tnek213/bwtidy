@@ -7,7 +7,7 @@ import pytest
 
 import bwtidy.bw.login as bwlogin
 from tests.support.app_env import AppEnv
-from tests.support.mcp_helpers import call, disabled, enable, mcp_env, settle, text
+from tests.support.mcp_helpers import call, call_then, disabled, enable, mcp_env, settle, text
 
 
 @pytest.fixture
@@ -28,8 +28,7 @@ def test_end_session_answers_first_and_then_ends_the_session(
         await logout()
 
     monkeypatch.setattr(session, "logout", recording_logout)
-    result = call(env, "end_session")
-    events.append("answer")
+    result = call_then(env, "end_session", lambda: events.append("answer"))
     assert not result.is_error
     assert text(result) == "The bwtidy session ends now."
     settle(env)
@@ -51,8 +50,7 @@ def test_log_out_of_bitwarden_ends_the_session_and_then_logs_the_cli_out(
         return 0
 
     monkeypatch.setattr(bwlogin, "run_logout", fake_logout)
-    result = call(env, "log_out_of_bitwarden")
-    events.append("answer")
+    result = call_then(env, "log_out_of_bitwarden", lambda: events.append("answer"))
     assert not result.is_error
     assert "the Bitwarden CLI logs out" in text(result)
     settle(env)
