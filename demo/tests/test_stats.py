@@ -45,8 +45,8 @@ STATUS = {"ready": 1, "taken": 1, "building": 1, "failed": 0, "max": 6}
 class StatusController(FakeController):
     """The fake controller with GET /status."""
 
-    def __init__(self, ready: list[str] | None = None) -> None:
-        super().__init__(ready)
+    def __init__(self, ready: list[str] | None = None, full: bool = False) -> None:
+        super().__init__(ready, full)
         self.status_calls = 0
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -196,6 +196,16 @@ def test_a_visitor_turned_away_without_a_ready_vault_counts_in_the_sample(tmp_pa
     assert extra["turned_away_no_vault"] == 1
     assert extra["turned_away_full"] == 0
     assert extra["sessions"] == 0
+
+
+def test_a_visitor_turned_away_with_every_vault_handed_out_counts_as_full(tmp_path: Path):
+    with stats_env(tmp_path, StatusController(ready=[], full=True)) as env:
+        answer = env.request("POST", "/demo/start")
+        assert answer.headers["location"] == "/demo?note=full"
+        flush(env)
+        [extra] = samples(env)
+    assert extra["turned_away_no_vault"] == 0
+    assert extra["turned_away_full"] == 1
 
 
 def test_the_counters_keep_the_two_reasons_apart():

@@ -923,9 +923,9 @@ def test_a_start_past_demo_max_gets_the_busy_note(one_vault: None):
         accept_cookies(two)
         refused = two.post("/demo/start")
         assert refused.status_code == 303
-        assert refused.headers["location"] == "/demo?note=free"
+        assert refused.headers["location"] == "/demo?note=full"
         assert set(two.cookies) == {CONSENT_COOKIE}
-        assert NOTES["free"] in two.get("/demo?note=free").text
+        assert NOTES["full"] in two.get("/demo?note=full").text
         assert two.get("/").headers["location"] == "/demo"
         ## the running demo is untouched, and no second account was made
         assert visitor.client.get("/api/session").json()["state"] == "unlocked"

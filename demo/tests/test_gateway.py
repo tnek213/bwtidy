@@ -123,8 +123,9 @@ class FakeController:
     """The controller's API: the vaults in ready are handed out in turn. The first
     fail_releases releases answer 502."""
 
-    def __init__(self, ready: list[str] | None = None) -> None:
+    def __init__(self, ready: list[str] | None = None, full: bool = False) -> None:
         self.ready = list(ready if ready is not None else [email(w) for w in WORDS])
+        self.full = full
         self.passwords: dict[str, str] = {}
         self.taken: list[str] = []
         self.release_calls: list[str] = []
@@ -135,6 +136,8 @@ class FakeController:
         assert request.headers["authorization"] == f"Bearer {TOKEN}"
         if request.method == "POST" and request.url.path == "/take":
             if not self.ready:
+                if self.full:
+                    return httpx.Response(503, text="Every demo vault is handed out.")
                 return httpx.Response(409, text="No demo vault is ready.")
             taken = self.ready.pop(0)
             self.taken.append(taken)
@@ -595,6 +598,14 @@ def test_a_start_without_a_ready_vault_shows_the_busy_note(tmp_path: Path):
         assert response.headers["location"] == "/demo?note=free"
         assert NOTES["free"] in env.request("GET", response.headers["location"]).text
         assert ACCOUNT_COOKIE not in response.cookies
+
+
+def test_a_start_with_every_vault_handed_out_shows_the_full_note(tmp_path: Path):
+    with open_env(tmp_path, FakeController(ready=[], full=True)) as env:
+        response = env.request("POST", "/demo/start")
+        assert response.headers["location"] == "/demo?note=full"
+        assert ACCOUNT_COOKIE not in response.cookies
+        assert env.controller.released == []
 
 
 def test_a_start_over_the_worker_cap_shows_the_full_note_and_releases_its_vault(tmp_path: Path):

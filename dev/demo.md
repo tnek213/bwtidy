@@ -130,8 +130,8 @@ text from the request:
 
 | Query          | When                                                 | The note                                                  |
 | -------------- | ---------------------------------------------------- | --------------------------------------------------------- |
-| `?note=free`   | the controller has no ready vault (409)              | "No demo vault is free right now. Try again in a minute." |
-| `?note=full`   | a cap of the gateway (`LimitError`)                  | "The demo is full right now. Try again in a few minutes." |
+| `?note=free`   | the controller has no vault ready yet (409)          | "No demo vault is free right now. Try again in a minute." |
+| `?note=full`   | every vault handed out (503) or a gateway cap        | "The demo is full right now. Try again in a few minutes." |
 | `?note=failed` | anything else: the controller, the worker, the login | "The demo could not start. Try again in a minute."        |
 
 Below the button the start page shows the demo's usage (see Usage stats).
@@ -288,8 +288,9 @@ unusable one stops it at the start with a message naming it:
 
 The controller (`bwtidy_demo.controller`, `bwtidy-demo-controller`) keeps
 `DEMO_POOL_READY` vaults ready, hands one out per start and deletes the
-users of ended demos. It never holds more than `DEMO_MAX` vaults ready plus
-handed out, and builds one vault at a time: each costs a bw process and
+users of ended demos. A `DEMO_POOL_READY` above `DEMO_MAX` counts as
+`DEMO_MAX`. It never holds more than `DEMO_MAX` vaults ready plus handed
+out, and builds one vault at a time: each costs a bw process and
 Vaultwarden's KDF, and its requests count against Vaultwarden's rate limit
 for unauthenticated requests. Vaultwarden's data is temporary, so the pool
 starts empty and fills at every start.
@@ -343,7 +344,7 @@ starts empty and fills at every start.
 
 | Route           | Body      | Answer                                                                                                                                                                        |
 | --------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /take`    |           | `{server, email, password}` of a ready vault, now taken. 409 with a text when none is ready                                                                                   |
+| `POST /take`    |           | `{server, email, password}` of a ready vault, now taken. 409 with a text when none is ready yet, 503 with a text when `DEMO_MAX` vaults are handed out                        |
 | `POST /release` | `{email}` | 204 once the user is deleted and forgotten. 400 for an email outside `demo.bwtidy.test`. 502 when Vaultwarden refused: the vault stays taken and the caller releases it again |
 | `GET /status`   |           | `{ready, taken, building, failed, max}`, counts only, `failed` since the start, `max` is `DEMO_MAX`                                                                           |
 
