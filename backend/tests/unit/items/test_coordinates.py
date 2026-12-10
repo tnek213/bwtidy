@@ -115,7 +115,7 @@ def test_flatten_a_card():
         "card.number": "4111111111111111",
         "card.expMonth": "12",
         "card.expYear": "2029",
-        "card.code": "9871",
+        "card.code": "cvv-secret-9871",
     }
 
 

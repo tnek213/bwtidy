@@ -84,7 +84,7 @@ CARD: dict[str, Any] = {
         "number": "4111111111111111",
         "expMonth": "12",
         "expYear": "2029",
-        "code": "9871",
+        "code": "cvv-secret-9871",
     },
     "revisionDate": "2026-10-26T12:00:00.000Z",
 }
@@ -125,6 +125,8 @@ SSH_KEY: dict[str, Any] = {
 
 ITEMS = [LOGIN, NOTE, CARD, IDENTITY, SSH_KEY]
 
+## tests search raw files for these, so each is distinctive: a short one like a four digit
+## card code turns up by chance in the timestamps and file stats that the SQLite file holds
 SECRETS = [
     "pin-secret-4711",
     "pw-login-secret-e0e7",
@@ -135,6 +137,6 @@ SECRETS = [
     "wpa-main-secret",
     "wpa-guest-secret",
     "4111111111111111",
-    "9871",
+    "cvv-secret-9871",
     "-----BEGIN OPENSSH PRIVATE KEY-----\nssh-private-secret\n",
 ]
