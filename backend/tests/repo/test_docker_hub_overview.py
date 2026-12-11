@@ -10,7 +10,7 @@ import re
 import yaml
 from devlib.paths import ROOT
 
-from tests.support.shared_texts import disclaimer, intro, trademark
+from tests.support.shared_texts import beta_note, intro, trademark
 
 OVERVIEW = "docker/hub-overview.md"
 WORKFLOW = ROOT / ".github" / "workflows" / "docker-readme.yml"
@@ -68,14 +68,14 @@ def test_the_introduction_is_the_one_of_the_readme():
     assert intro(overview()) == intro(readme())
 
 
-def test_the_warning_is_the_readme_box_as_a_plain_quote():
-    box = disclaimer(readme())
-    assert box.startswith("> [!WARNING]\n")
-    quote = box.removeprefix("> [!WARNING]\n")
+def test_the_note_is_the_readme_box_as_a_plain_quote():
+    box = beta_note(readme())
+    assert box.startswith("> [!NOTE]\n")
+    quote = box.removeprefix("> [!NOTE]\n")
     text = COMMENT.sub("", overview())
     start = text.index("> **Made with AI.**")
     assert text[start : text.index("\n\n", start)] == quote
-    assert "[!WARNING]" not in text
+    assert "[!NOTE]" not in text
 
 
 def test_the_trademark_note_is_the_one_of_the_readme():

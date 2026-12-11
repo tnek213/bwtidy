@@ -4,7 +4,7 @@ Hub overview shares the first two (test_docker_hub_overview.py)."""
 
 from devlib.paths import ROOT
 
-from tests.support.shared_texts import at_a_glance, disclaimer, intro
+from tests.support.shared_texts import at_a_glance, beta_note, intro
 
 
 def test_the_introduction_is_the_same_text():
@@ -13,10 +13,10 @@ def test_the_introduction_is_the_same_text():
     assert intro(readme) == intro(home)
 
 
-def test_the_disclaimer_is_the_same_text():
+def test_the_beta_note_is_the_same_text():
     readme = (ROOT / "README.md").read_text()
     home = (ROOT / "docs" / "index.md").read_text()
-    assert disclaimer(readme) == disclaimer(home)
+    assert beta_note(readme) == beta_note(home)
 
 
 def test_at_a_glance_is_the_same_list():

@@ -80,16 +80,18 @@ the Bitwarden or Vaultwarden server it is on "your server".
 
 ![The bwtidy grid with the vault's items as rows and their fields as columns](https://raw.githubusercontent.com/tnek213/bwtidy/main/docs/images/vault-grid.png)
 
-<!-- the warning box of README.md without its [!WARNING] line, as Docker Hub
+<!-- the note of README.md without its [!NOTE] line, as Docker Hub
 shows the text of a GitHub alert without its formatting -->
 
 > **Made with AI.** AI coding agents wrote all of bwtidy under the author's
 > guidance. Claude Fable, Opus and Sonnet built it in many small steps. Codex
 > (GPT-6.2-Astra) reviewed it for security and stability. No human has read
-> every line. The author uses it for real passwords but the project has few
-> users so far. Because bwtidy changes your vault keep an independent Bitwarden
-> export made outside bwtidy. Report any bug you find in [GitHub
-> issues](https://github.com/tnek213/bwtidy/issues).
+> every line. Automated tests and reviews check each change. The author uses it
+> for real passwords. As with any tool that writes to a vault, keep an
+> independent Bitwarden export made outside bwtidy. Report any bug you find in
+> [GitHub issues](https://github.com/tnek213/bwtidy/issues). [Road to
+> 1.0](https://tnek213.github.io/bwtidy/explanation/road-to-1.0/) says what the
+> beta still needs.
 
 [At a glance](https://tnek213.github.io/bwtidy/#at-a-glance) sums up what
 bwtidy does with your vault and your master password.

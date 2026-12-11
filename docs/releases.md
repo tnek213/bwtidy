@@ -16,6 +16,9 @@ Changes on main that are not yet in a versioned Docker image.
   drill and the OpenSSF Best Practices badge, as [Road to
   1.0](explanation/road-to-1.0.md) says
   ([#510](https://github.com/tnek213/bwtidy/pull/510))
+- Read how bwtidy is made in a note: the first-run notice and the README now
+  describe it as beta software made with AI and advise an independent export,
+  without the warning tone ([#511](https://github.com/tnek213/bwtidy/pull/511))
 
 ## 1.0.0-beta.11
 

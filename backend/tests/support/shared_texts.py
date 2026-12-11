@@ -13,8 +13,8 @@ def intro(text: str) -> str:
     return text[start:end]
 
 
-def disclaimer(text: str) -> str:
-    start = text.index("> [!WARNING]\n> **Made with AI.**")
+def beta_note(text: str) -> str:
+    start = text.index("> [!NOTE]\n> **Made with AI.**")
     end = text.index("\n\n", start)
     return text[start:end]
 
