@@ -7,7 +7,7 @@ the beta is for finding bugs and for feedback from real vaults. From the beta
 on, every stored format changes only with a migration. That covers the
 database and the bwtidy note as well as the backups and the settings.
 
-```graphviz alt="A new beta comes with each fix and each new release of the Bitwarden CLI. The beta becomes a release candidate once the gates below hold. The release candidate becomes 1.0.0 after 8 weeks with no serious bug, counted from the release candidate."
+```graphviz alt="A new beta comes with each fix and each new release of the Bitwarden CLI. The beta becomes a release candidate once the gates below hold. The release candidate becomes 1.0.0 after 4 weeks with no serious bug, counted from the release candidate."
 digraph {
   rankdir=LR
   nodesep=0.4
@@ -20,33 +20,40 @@ digraph {
   final [label="1.0.0" fillcolor="#f1f8e9" color="#558b2f"]
   beta -> beta [label="  a fix or a new\n  Bitwarden CLI release"]
   beta -> rc [label="the gates\nhold"]
-  rc -> final [label="8 weeks with\nno serious bug"]
+  rc -> final [label="4 weeks with\nno serious bug"]
 }
 ```
 
 A new beta (1.0.0-beta.2, 1.0.0-beta.3 and so on) comes whenever something is
-fixed or the Bitwarden CLI has a new release. The beta becomes a release
-candidate when all of these hold. A ✓ marks a gate that is already done.
+fixed or the Bitwarden CLI has a new release. The gates do not count users,
+since a number of users may never be reached and a long beta keeps people
+away. The beta becomes a release candidate when all of these hold. A ✓ marks a
+gate that is already done.
 
-- At least 10 "Works for me" reports from different people in the
-  [Works for me discussion](https://github.com/tnek213/bwtidy/discussions/16),
-  with Bitwarden and Vaultwarden each at least once.
-- 8 weeks of real use with:
+- 4 weeks in a row with no release that fixes a bug which lost or damaged
+  vault data. The same weeks have no release with a security fix of bwtidy
+  itself or of a dependency that affects bwtidy in practice. The weeks start
+  again with each such release. For now they count from
+  [1.0.0-beta.11](../releases.md#100-beta11), which fixed two security flaws
+  of the restore script.
+- On the day the beta is to become a release candidate:
 
-    - no bug that lost or damaged vault data
-    - no open security report about bwtidy itself
-    - no known vulnerability in a dependency that affects bwtidy in practice
-      (alerts that don't affect bwtidy, or are minor, don't count)
+    - no open security advisory of bwtidy
+    - no open Dependabot or code scanning alert of high or critical severity
+    - no open serious bug
 
-    The 8 weeks start at the first "Works for me" report from someone other
-    than the author, so they measure use rather than time since release.
-
-- No serious bug open, checked on the day the beta is to become a release
-  candidate.
+- A restore drill. The maintainer restores a backup made by bwtidy with the
+  steps of [Restore a vault from a backup](../restore.md) into a fresh
+  Bitwarden account and into a fresh Vaultwarden account. That page notes the
+  release the drill was done with.
+- bwtidy holds the passing badge of the [OpenSSF Best
+  Practices](https://www.bestpractices.dev) program.
 - ✓ An upgrade from one beta to the next that goes through a migration and is
   tested. Done with the upgrade from 1.0.0-beta.3 to
   [1.0.0-beta.4](../releases.md#100-beta4), which migrates the usage stats
   file to its version 2.
 
-The release candidate becomes 1.0.0 after another 8 weeks with no serious
-bug, counted from the release candidate.
+The release candidate becomes 1.0.0 after 4 weeks with no serious bug,
+counted from the first release candidate. The
+[Works for me discussion](https://github.com/tnek213/bwtidy/discussions/16)
+stays a place for feedback, and no gate depends on it.

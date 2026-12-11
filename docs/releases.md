@@ -8,7 +8,11 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- Become a release candidate with gates that do not count users. The beta
+  needs 4 weeks without a release for data loss or a security fix, a restore
+  drill and the OpenSSF Best Practices badge, as [Road to
+  1.0](explanation/road-to-1.0.md) says
+  ([#510](https://github.com/tnek213/bwtidy/pull/510))
 
 ## 1.0.0-beta.11
 
