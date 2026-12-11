@@ -9,8 +9,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -58,6 +56,11 @@ jobs:
     if: ${{ !github.event.repository.private }}
     needs: build
     runs-on: ubuntu-latest
+    # to publish to GitHub Pages, and a token from GitHub's OIDC that proves the deploy comes from this
+    # workflow
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

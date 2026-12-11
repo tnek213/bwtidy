@@ -147,6 +147,11 @@ lies beyond them for a person to decide. The Dockerfile pins its images by tag
 and digest, and the workflows pin their actions by commit SHA (the tag in a
 comment above). Dependabot proposes updates.
 
+Write permissions of a workflow go on the job that needs them, never on the
+workflow: its top-level `permissions` grants no write (`contents: read`,
+`read-all` or `{}`), and a job that needs one has its own `permissions` with a
+comment line above saying why.
+
 The image builds the Bitwarden CLI from Bitwarden's source, the commit that
 `docker/bitwarden-cli/source.json` pins (the Dockerfile's stage
 `bitwarden-cli-source`). It takes the packages the CLI brings along from
