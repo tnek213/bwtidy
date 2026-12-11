@@ -929,7 +929,7 @@ default. A `.env` beside the compose file or the environment changes it:
 
 | Setting                                                                  | Default                           | What                                                                               |
 | ------------------------------------------------------------------------ | --------------------------------- | ---------------------------------------------------------------------------------- |
-| `BWTIDY_IMAGE`                                                           | `docker.io/tnek213/bwtidy:latest` | the normal image the demo image is built on                                        |
+| `BWTIDY_IMAGE`                                                           | the newest release, by digest     | the normal image the demo image is built on                                        |
 | `DEMO_IMAGE`                                                             | `bwtidy-demo:local`               | the name the built demo image gets                                                 |
 | `DEMO_EDGE_IMAGE`                                                        | `bwtidy-demo-edge:local`          | the name the built edge image gets                                                 |
 | `DEMO_BUILD_CONTEXT`                                                     | `.`                               | the build context: the checkout, or a git URL                                      |
@@ -957,6 +957,13 @@ would not do): first the packages of `demo/uv.lock` at their locked
 versions and hashes, which the base already holds unless the two lock files
 drifted, then the project alone, both without resolving anything. The
 bwtidy in the demo image is the base's, never the checkout's sources.
+
+Without `BWTIDY_IMAGE` the default of the Dockerfile applies, the image
+`docker.io/tnek213/bwtidy:latest` pinned by its digest (`@sha256:`), so the
+tag still means the newest release as of the last `scripts/update-deps` run,
+which refreshes the digest (it reads an `ARG` default that is an image with a
+tag, as it reads a `FROM` line). The compose file passes the build argument
+only when `BWTIDY_IMAGE` is set, so the default has one home.
 
 Both images set the mode of every file they copy from the build context
 (`COPY --chmod`), 0644 or 0755 for what runs, owned by root, and never take it

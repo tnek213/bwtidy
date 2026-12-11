@@ -14,7 +14,6 @@ on:
 
 permissions:
   contents: read
-  security-events: write
 
 concurrency:
   group: image-scan-${{ github.ref }}
@@ -24,6 +23,10 @@ jobs:
   scan:
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
+    # to upload the scan to code scanning
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Check the Docker Hub token
         env:
