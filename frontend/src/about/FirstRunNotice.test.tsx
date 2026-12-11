@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { jsonResponse, mockFetch, renderWithQuery } from '../test-utils.tsx'
 import FirstRunNotice from './FirstRunNotice.tsx'
-import { CAUTION_URL, WORKS_FOR_ME_URL } from './links.ts'
+import { NOTE_URL, WORKS_FOR_ME_URL } from './links.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -22,10 +22,10 @@ test('shows the notice with its two links while no account ever logged in', asyn
 
   const notice = await screen.findByRole('note', { name: 'Before you start' })
   expect(notice).toHaveTextContent(
-    'bwtidy is beta software made with AI, with very few users so far. Read the caution on GitHub before you use ' +
-      'it on your vault. If bwtidy works for you, a thumbs up in Works for me on GitHub helps others decide.',
+    'bwtidy is beta software made with AI. See how it is made on GitHub and keep an independent export of your ' +
+      'vault. If bwtidy works for you, a thumbs up in Works for me on GitHub helps others decide.',
   )
-  expectNewTab(screen.getByRole('link', { name: 'the caution on GitHub' }), CAUTION_URL)
+  expectNewTab(screen.getByRole('link', { name: 'how it is made on GitHub' }), NOTE_URL)
   expectNewTab(screen.getByRole('link', { name: 'Works for me' }), WORKS_FOR_ME_URL)
   // a note, not an alert: nothing went wrong
   expect(screen.queryByRole('alert')).toBeNull()

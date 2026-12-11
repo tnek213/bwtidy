@@ -830,7 +830,8 @@ the short commit faintly after the title (`7db8830`).
 The account form, the vault login and the unlock come before the app (see
 [Logging in](../explanation/login.md)). Until someone has logged in with any
 account they show a note "Before you start" above the form. It links to the
-beta caution in the README on GitHub and to the Works for me discussion. The
+note on how bwtidy is made in the README on GitHub and to the Works for me
+discussion. The
 form under it works as usual. After the first login of any account the note
 never shows again. It comes back only when every account is deleted, as on a
 fresh start.

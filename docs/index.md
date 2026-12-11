@@ -34,14 +34,16 @@ the Bitwarden or Vaultwarden server it is on "your server".
 
 ## Beta software
 
-> [!WARNING]
+> [!NOTE]
 > **Made with AI.** AI coding agents wrote all of bwtidy under the author's
 > guidance. Claude Fable, Opus and Sonnet built it in many small steps. Codex
 > (GPT-6.2-Astra) reviewed it for security and stability. No human has read
-> every line. The author uses it for real passwords but the project has few
-> users so far. Because bwtidy changes your vault keep an independent Bitwarden
-> export made outside bwtidy. Report any bug you find in [GitHub
-> issues](https://github.com/tnek213/bwtidy/issues).
+> every line. Automated tests and reviews check each change. The author uses it
+> for real passwords. As with any tool that writes to a vault, keep an
+> independent Bitwarden export made outside bwtidy. Report any bug you find in
+> [GitHub issues](https://github.com/tnek213/bwtidy/issues). [Road to
+> 1.0](https://tnek213.github.io/bwtidy/explanation/road-to-1.0/) says what the
+> beta still needs.
 
 New to bwtidy? [Run it](how-to/run.md) first and then follow
 [the first tutorial](tutorial/first-cleanup.md).

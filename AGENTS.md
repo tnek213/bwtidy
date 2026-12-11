@@ -290,16 +290,16 @@ change to one changes the other:
 
 - the introduction, between the comments `<!-- intro: ... -->` and
   `<!-- end of intro -->`
-- the beta caution, the warning box "Made with AI" under the heading Beta
+- the beta note, the box "Made with AI" (`> [!NOTE]`) under the heading Beta
   software
 - the list under "At a glance"
 
 `docker/hub-overview.md` is the image's overview on Docker Hub (dev/release.md,
 "The Docker Hub overview"). It shares three texts with `README.md`: the
-introduction, the beta caution and the paragraph that starts "bwtidy is an
+introduction, the beta note and the paragraph that starts "bwtidy is an
 independent project".
 
-- Its caution is a plain quote without the `> [!WARNING]` line, as Docker Hub
+- Its note is a plain quote without the `> [!NOTE]` line, as Docker Hub
   shows an alert's text without formatting.
 - Every link in it is absolute (`https://`).
 - It describes the tags, the port, the volumes and the settings of the image.

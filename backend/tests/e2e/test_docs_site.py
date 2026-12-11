@@ -127,16 +127,16 @@ def test_the_disclaimer_banner_is_one_slim_line(page: Page):
     assert page.locator(".md-banner").evaluate("b => b.getBoundingClientRect().height") < 30
 
 
-def test_the_disclaimer_banner_links_to_the_disclaimer_on_the_home(page: Page):
+def test_the_disclaimer_banner_links_to_the_note_on_the_home(page: Page):
     page.goto("/docs/reference/configuration/")
     banner = page.locator("[data-disclaimer]")
     expect(banner).to_contain_text("bwtidy is beta software made with AI")
-    banner.get_by_role("link", name="Read the disclaimer before you use it.").click()
+    banner.get_by_role("link", name="Read how it is made.").click()
     expect(page).to_have_url(re.compile(r"/docs/#beta-software$"))
     expect(page.locator("h2#beta-software")).to_contain_text("Beta software")
-    box = page.locator("article .admonition.warning")
+    box = page.locator("article .admonition.note")
     expect(box).to_contain_text("Made with AI.")
-    expect(page.locator("h2#beta-software + .admonition.warning")).to_have_count(1)
+    expect(page.locator("h2#beta-software + .admonition.note")).to_have_count(1)
 
 
 def test_the_disclaimer_banner_text_is_centered(page: Page):

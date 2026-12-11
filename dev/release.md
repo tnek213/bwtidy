@@ -781,18 +781,18 @@ The overview is a file of its own and follows the overviews of Docker Official I
 such as `httpd` and `mariadb`. A reader on Docker Hub looks for the tags and how
 to run the image first. `README.md` also leads a reader on GitHub to the
 contributing files and the developer guide. The overview starts with a quick
-reference and the tags. The introduction and the caution follow, then how to run
+reference and the tags. The introduction and the note follow, then how to run
 the image with its port and volumes and its main settings. The license comes
 last. For everything else it links to the docs site.
 
 Docker Hub draws Markdown its own way. It hides HTML comments. Tables, code
 blocks and plain quotes look as they do on GitHub. It shows a GitHub alert
-(`> [!WARNING]`) as a quote titled Warning but prints the Markdown inside as
-plain text, so the overview holds the caution as a plain quote. It resolves no
+(`> [!NOTE]`) as a quote titled Note but prints the Markdown inside as
+plain text, so the overview holds the note as a plain quote. It resolves no
 relative link. Every link in the overview is therefore absolute and the workflow
 needs no URL completion.
 
-The overview shares the introduction, the caution and the trademark note with
+The overview shares the introduction, the note and the trademark note with
 `README.md`. AGENTS.md (Writing docs) says which texts must stay the same, and
 `backend/tests/repo/test_docker_hub_overview.py` checks them. It also checks the
 links, the size and that every variable the overview names is in the

@@ -8,7 +8,9 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- Read how bwtidy is made in a note: the first-run notice and the README now
+  describe it as beta software made with AI and advise an independent export,
+  without the warning tone ([#513](https://github.com/tnek213/bwtidy/pull/513))
 
 ## 1.0.0-beta.11
 
