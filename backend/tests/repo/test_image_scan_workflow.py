@@ -23,3 +23,8 @@ def test_it_scans_latest_alone():
     upload = next(step for step in STEPS if "upload-sarif" in step.get("uses", ""))
     assert upload["with"]["sarif_file"] == scout["with"]["sarif-file"]
     assert upload["with"]["category"] == "image-latest"
+
+
+def test_only_the_scan_job_may_write_to_code_scanning():
+    assert WORKFLOW["permissions"] == {"contents": "read"}
+    assert WORKFLOW["jobs"]["scan"]["permissions"]["security-events"] == "write"
