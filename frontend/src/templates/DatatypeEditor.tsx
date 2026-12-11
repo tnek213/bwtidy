@@ -104,7 +104,7 @@ function HelpIcon() {
   )
 }
 
-// The syntax of patterns.py (its docstring), which is less than a full regular expression engine takes.
+// The syntax of bwtidy/patterns (the docstring of its __init__.py), which is less than a full regular expression engine takes.
 const SYNTAX: [string, string][] = [
   ['a \\.', 'a character as itself, a backslash before one that is not a letter or digit'],
   ['\\n \\t \\r \\f \\v', 'a newline, a tab, a carriage return, a form feed, a vertical tab'],

@@ -11,7 +11,7 @@ import time
 import unicodedata
 from typing import Any
 
-from bwtidy.items.patterns import CompiledPattern, FormatResult
+from bwtidy.patterns import CompiledPattern, FormatResult
 from bwtidy.sections import InvalidToolNote
 from bwtidy.sections.datatypes import Datatype, InvalidDatatypes, stored_datatypes
 from bwtidy.sections.matching import (

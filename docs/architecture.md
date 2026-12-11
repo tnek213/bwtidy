@@ -68,6 +68,7 @@ theme:
 - `sections/` the sections of the tool note
 - `items/` pure functions and models on items
 - `bw/` talking to the Bitwarden CLI
+- `patterns/` the pattern engine of the datatypes, which stands alone
 - `stats/` the usage stats
 - `config.py`, `login_state.py`, `version.py`, `protocol.py`, `logs.py`,
   `timing.py`, `validation.py`, `passphrase.py`, `mcp_token.py` and `db.py`

@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 
 import bwtidy.queue.autocommit as autocommit
-from bwtidy.items.patterns import MAX_VALUE_LEN
 from bwtidy.operations import InvalidOperation
+from bwtidy.patterns import LIMITS
 from bwtidy.queue.state import UI
 from bwtidy.sections.datatypes import MAX_EXAMPLES, SetDatatype
 from tests.support.app_env import AppEnv, logged_in
@@ -112,7 +112,7 @@ def test_mcp_gets_the_same_answer_for_a_conforming_and_an_off_format_secret(env:
     store(env, [PIN], [template(field("PIN", HIDDEN, PIN_ID))])
     conforming = mcp_answer(env, CONFORMING, "dt-good")
     off = mcp_answer(env, OFF_FORMAT, "dt-off")
-    too_long = mcp_answer(env, "1" * (MAX_VALUE_LEN + 1), "dt-long")
+    too_long = mcp_answer(env, "1" * (LIMITS.max_value_len + 1), "dt-long")
     assert conforming == off == too_long
     assert conforming["match"] == "T"
     score = conforming["scores"][0]
@@ -427,7 +427,7 @@ def test_check_answers_the_facts_and_a_result_for_everything(env: AppEnv):
         json={
             "pattern": PIN["pattern"],
             "examples": [CONFORMING],
-            "counterExamples": [OFF_FORMAT, "1" * (MAX_VALUE_LEN + 1)],
+            "counterExamples": [OFF_FORMAT, "1" * (LIMITS.max_value_len + 1)],
             "samples": ["12", CONFORMING],
         },
     )
@@ -535,7 +535,7 @@ def test_check_value_answers_the_result_of_a_stored_datatype(env: AppEnv):
     assert body["expected"] == "a digit"
     good = env.client.post(f"/api/datatypes/{PIN_ID}/check", json={"value": CONFORMING}).json()
     assert (good["score"], good["distance"], good["firstEdit"]) == (1, 0, None)
-    too_long = {"value": "1" * (MAX_VALUE_LEN + 1)}
+    too_long = {"value": "1" * (LIMITS.max_value_len + 1)}
     long_answer = env.client.post(f"/api/datatypes/{PIN_ID}/check", json=too_long).json()
     assert (long_answer["score"], long_answer["tooLong"]) == (0, True)
 

@@ -7,10 +7,9 @@ from typing import Any
 
 import pytest
 
-import bwtidy.items.patterns as patterns
 import bwtidy.queue.autocommit as autocommit
 from bwtidy.items.coordinates import Lookups, flatten
-from bwtidy.items.patterns import MAX_VALUE_LEN, FormatResult, compile_pattern
+from bwtidy.patterns import LIMITS, FormatResult, compile_pattern
 from bwtidy.sections.datatypes import load_datatypes
 from bwtidy.vault.statistics import MAX_ROWS, Measure, Statistics
 from tests.support.app_env import AppEnv, logged_in
@@ -153,7 +152,7 @@ def test_the_copies_used_of_a_conforming_value(env: AppEnv):
 
 
 def test_a_value_too_long_is_counted(env: AppEnv):
-    length = MAX_VALUE_LEN + 1
+    length = LIMITS.max_value_len + 1
     store(env, [PIN], [pin_template()], item((FIELD, "1" * length, TEXT)))
     [row] = rows_of(env, "dt-1")
     assert row["tooLong"] is True
@@ -187,11 +186,11 @@ def test_an_item_without_a_value_has_no_row(env: AppEnv):
 
 def test_the_limits_are_listed(env: AppEnv):
     assert answer(env)["limits"] == {
-        "maxPatternLen": patterns.MAX_PATTERN_LEN,
-        "maxRepeat": patterns.MAX_REPEAT,
-        "maxStates": patterns.MAX_STATES,
-        "maxDepth": patterns.MAX_DEPTH,
-        "maxValueLen": patterns.MAX_VALUE_LEN,
+        "maxPatternLen": LIMITS.max_pattern_len,
+        "maxRepeat": LIMITS.max_repeat,
+        "maxStates": LIMITS.max_states,
+        "maxDepth": LIMITS.max_depth,
+        "maxValueLen": LIMITS.max_value_len,
     }
 
 

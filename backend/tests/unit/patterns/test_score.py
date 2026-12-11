@@ -1,4 +1,4 @@
-"""The pattern engine (bwtidy/items/patterns.py): what it takes, how it scores, how fast."""
+"""The score of the pattern engine (bwtidy/patterns/score.py): how it scores, how fast."""
 
 import random
 import re
@@ -8,110 +8,11 @@ from itertools import product
 
 import pytest
 
-from bwtidy.items.patterns import (
-    END_OF_VALUE,
-    MAX_DEPTH,
-    MAX_PATTERN_LEN,
-    MAX_REPEAT,
-    MAX_STATES,
-    MAX_VALUE_LEN,
-    PatternError,
-    ValueTooLong,
-    compile_pattern,
-)
+from bwtidy.patterns import LIMITS, PatternError, ValueTooLong, compile_pattern
+from tests.support.pattern_helpers import ISO_DATE, NOTHING
 from tests.support.quiet import assert_absent
 
-ISO_DATE = r"\d{4}-\d{2}-\d{2}"
-NOTHING = "[^\u0000-\U0010ffff]"
-
-
-@pytest.mark.parametrize(
-    "pattern,column",
-    [
-        (r"(?=a)", 2),
-        (r"(a)\1", 4),
-        (r"\b", 1),
-        ("a**", 3),
-        ("a*?", 3),
-        ("a{", 3),
-        ("a{1,2", 6),
-        ("a{2,1}", 2),
-        ("[abc", 1),
-        ("[z-a]", 5),
-        ("(ab", 1),
-        ("a)", 2),
-        ("*a", 1),
-        ("a^b", 2),
-        ("a$b", 2),
-        (f"a{{{MAX_REPEAT + 1}}}", 3),
-        ("(" * (MAX_DEPTH + 1) + "a" + ")" * (MAX_DEPTH + 1), MAX_DEPTH + 1),
-        (r"[\D]", 2),
-        ("\\", 1),
-        ("a{٣}", 3),
-        ("a{²}", 3),
-    ],
-)
-def test_a_rejected_pattern_names_its_column(pattern: str, column: int) -> None:
-    with pytest.raises(PatternError) as caught:
-        compile_pattern(pattern)
-    assert caught.value.column == column
-    assert f"(column {column})" in str(caught.value)
-
-
-@pytest.mark.parametrize(
-    "pattern",
-    [
-        "x" * (MAX_PATTERN_LEN + 1),
-        f"(a{{{MAX_REPEAT}}}){{{MAX_REPEAT}}}",
-        "a" * (MAX_STATES + 1),
-        NOTHING,
-        f"a{NOTHING}",
-        f"({NOTHING})+",
-    ],
-)
-def test_a_pattern_too_large_or_impossible_has_no_column(pattern: str) -> None:
-    with pytest.raises(PatternError) as caught:
-        compile_pattern(pattern)
-    assert caught.value.column is None
-
-
-@pytest.mark.parametrize(
-    "pattern",
-    [
-        f"((){{{MAX_REPEAT}}}){{{MAX_REPEAT}}}",
-        f"((a{{0}}){{{MAX_REPEAT}}}){{{MAX_REPEAT}}}",
-        "(" * MAX_DEPTH + "a" + ")" * MAX_DEPTH,
-        f"a{{{MAX_REPEAT}}}",
-        "^a$",
-        r"a\$",
-        "",
-        "()",
-        "a|",
-    ],
-)
-def test_taken_patterns(pattern: str) -> None:
-    assert compile_pattern(pattern).states <= MAX_STATES
-
-
-@pytest.mark.parametrize(
-    "pattern,states_at_most,max_repeat,shortest",
-    [
-        (r"\d{4,8}", 10, 8, 4),
-        (ISO_DATE, 14, 4, 10),
-        ("(a{2}){3}", 12, 3, 6),
-        ("a|bc", 5, 0, 1),
-        ("a*", 2, 0, 0),
-        ("a+", 3, 0, 1),
-        (f"a|{NOTHING}", 3, 0, 1),
-        ("a{0}", 1, 0, 0),
-        (".{0,100}", 102, 100, 0),
-    ],
-)
-def test_facts(pattern: str, states_at_most: int, max_repeat: int, shortest: int) -> None:
-    compiled = compile_pattern(pattern)
-    assert 0 < compiled.states <= states_at_most
-    assert compiled.max_repeat == max_repeat
-    assert compiled.shortest == shortest
+END_OF_VALUE = "the end of the value"
 
 
 @pytest.mark.parametrize(
@@ -304,8 +205,8 @@ def test_a_result_holds_nothing_of_the_value() -> None:
 
 def test_a_value_above_the_limit_is_too_long() -> None:
     compiled = compile_pattern("a*")
-    assert compiled.score("a" * MAX_VALUE_LEN).distance == 0
-    value = "a" * (MAX_VALUE_LEN + 1)
+    assert compiled.score("a" * LIMITS.max_value_len).distance == 0
+    value = "a" * (LIMITS.max_value_len + 1)
     with pytest.raises(ValueTooLong) as caught:
         compiled.score(value)
     assert_absent(value, str(caught.value), "the error message")
@@ -313,9 +214,9 @@ def test_a_value_above_the_limit_is_too_long() -> None:
 
 def test_the_limit_counts_the_normalized_value() -> None:
     compiled = compile_pattern(".*")
-    assert compiled.score("é" * MAX_VALUE_LEN).distance == 0
+    assert compiled.score("é" * LIMITS.max_value_len).distance == 0
     with pytest.raises(ValueTooLong):
-        compiled.score("क़" * MAX_VALUE_LEN)
+        compiled.score("क़" * LIMITS.max_value_len)
 
 
 def random_pattern(rng: random.Random, depth: int = 0) -> str:
@@ -439,7 +340,7 @@ def test_the_partial_distance_is_the_edit_distance_of_the_nearest_part() -> None
 def fill(unit: str) -> str:
     """As many copies of a unit as the limits take."""
     pattern = unit
-    while len(pattern) + len(unit) <= MAX_PATTERN_LEN:
+    while len(pattern) + len(unit) <= LIMITS.max_pattern_len:
         try:
             compile_pattern(pattern + unit)
         except PatternError:
@@ -450,11 +351,17 @@ def fill(unit: str) -> str:
 
 ## the slowest ones a random search over patterns within the limits found
 SLOWEST = [
-    pytest.param(fill(r"((((x|\D|b|[ab]))*)*)*"), "ab" * (MAX_VALUE_LEN // 2), id="nested-stars"),
-    pytest.param(r"(([^\n]{0,100})*)*", "a" * MAX_VALUE_LEN, id="nested-counted"),
-    pytest.param("(a{0,38}|b{0,38}|c{0,38})*", "a" * MAX_VALUE_LEN, id="loop-of-alternatives"),
-    pytest.param(r"(\d{0,38}|[a-z]{0,38}|[A-Z]{0,38})", "\n" * MAX_VALUE_LEN, id="alternatives"),
-    pytest.param(".{0,100}", "a" * MAX_VALUE_LEN, id="counted-dot"),
+    pytest.param(
+        fill(r"((((x|\D|b|[ab]))*)*)*"), "ab" * (LIMITS.max_value_len // 2), id="nested-stars"
+    ),
+    pytest.param(r"(([^\n]{0,100})*)*", "a" * LIMITS.max_value_len, id="nested-counted"),
+    pytest.param(
+        "(a{0,38}|b{0,38}|c{0,38})*", "a" * LIMITS.max_value_len, id="loop-of-alternatives"
+    ),
+    pytest.param(
+        r"(\d{0,38}|[a-z]{0,38}|[A-Z]{0,38})", "\n" * LIMITS.max_value_len, id="alternatives"
+    ),
+    pytest.param(".{0,100}", "a" * LIMITS.max_value_len, id="counted-dot"),
 ]
 ## about 50 ms unloaded, with room for a machine busy with parallel workers
 SLOWEST_BOUND_SECONDS = 0.4
@@ -473,12 +380,12 @@ def test_the_slowest_pattern_stays_within_the_bound(
         best = min(best, time.perf_counter() - started)
     assert best < SLOWEST_BOUND_SECONDS
     ## the same bound without a clock: at most 3 sweeps over the states per position
-    assert result.steps <= 3 * compiled.states * (MAX_VALUE_LEN + 1)
+    assert result.steps <= 3 * compiled.states * (LIMITS.max_value_len + 1)
 
 
 def test_an_evil_pattern_is_no_slower_than_any_other() -> None:
     compiled = compile_pattern("(a+)+(a*)*(a|a)*b")
     started = time.perf_counter()
-    result = compiled.score("a" * MAX_VALUE_LEN)
+    result = compiled.score("a" * LIMITS.max_value_len)
     assert time.perf_counter() - started < SLOWEST_BOUND_SECONDS
     assert result.distance == 1

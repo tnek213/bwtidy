@@ -8,9 +8,17 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+- License bwtidy under the MIT license from this version on. Earlier releases
+  keep the license they were published with
+  ([#509](https://github.com/tnek213/bwtidy/pull/509))
+- Become a release candidate with gates that do not count users. The beta
+  needs 4 weeks without a release for data loss or a security fix, a restore
+  drill and the OpenSSF Best Practices badge, as [Road to
+  1.0](explanation/road-to-1.0.md) says
+  ([#510](https://github.com/tnek213/bwtidy/pull/510))
 - Read how bwtidy is made in a note: the first-run notice and the README now
   describe it as beta software made with AI and advise an independent export,
-  without the warning tone ([#513](https://github.com/tnek213/bwtidy/pull/513))
+  without the warning tone ([#511](https://github.com/tnek213/bwtidy/pull/511))
 
 ## 1.0.0-beta.11
 

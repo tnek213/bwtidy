@@ -29,6 +29,10 @@ import. The contracts are these:
 - "The vocabulary knows no state and no bw" covers `operations.py` with
   `sections/` and `items/`. They import nothing of `bw/` and nothing of the
   state in `vault/`, `writes/` and `queue/`.
+- "The pattern engine imports nothing of bwtidy" means that `patterns/`
+  imports no other module or package of bwtidy. It is ready to be extracted
+  as a dependency. `backend/tests/repo/test_pattern_engine_alone.py` also
+  checks that it imports nothing outside the standard library.
 
 ## The frontend's rules
 

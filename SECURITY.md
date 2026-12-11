@@ -14,6 +14,7 @@ Only the newest release and the `main` branch.
 
 - CodeQL scans Python and JavaScript or TypeScript code as well as GitHub
   Actions workflows. It runs weekly and on pull requests.
+- Ruff's flake8-bandit rules lint the Python code on every pull request.
 - Dependabot proposes weekly version updates for uv and npm as well as Docker
   images in Dockerfiles and Compose files. It also updates GitHub Actions and
   opens security updates for vulnerable dependencies. A version update waits a
@@ -23,6 +24,9 @@ Only the newest release and the `main` branch.
   pushes that contain supported secrets.
 - Docker Scout scans the latest published image daily and sends findings with
   available fixes to GitHub code scanning.
+- OpenSSF Scorecard rates the repo's security practices weekly and on every
+  push to main. Its findings are in GitHub code scanning and its score is
+  public.
 - Each published image includes signed build provenance and a software bill of
   materials (SBOM). They identify the source commit and the image components.
 - GitHub Actions workflows pin external actions to commit SHAs so an upstream

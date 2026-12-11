@@ -5,7 +5,7 @@ description = "Self-hosted web UI and MCP server for keeping a Bitwarden or Vaul
 authors = [
     { name = "Kent Larsson", email = "kent.larsson@gmail.com" }
 ]
-license = "AGPL-3.0-or-later"
+license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
     "cryptography>=51.0.1,<52",
@@ -54,7 +54,99 @@ target-version = "py313"
 per-file-target-version = { "../docs/restore.py" = "py38" }
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+## tests: S101 a test states its expectation with assert. S102 a test runs code it builds on purpose. S104 a test uses a fixed bind address of its fake server. S105 a test uses fake passwords and tokens. S106 a test passes fake passwords and tokens. S108 a test names a scratch path to check path handling, it never writes there. S311 a test draws random values that guard nothing. S603 a test runs fixed commands without a shell. S607 a test runs tools by name from PATH, as a developer would. S608 a test builds SQL from fixed names in a throwaway database
+"tests/**" = ["S101", "S102", "S104", "S105", "S106", "S108", "S311", "S603", "S607", "S608"]
+## S105 a constant name or label that holds no secret
+"src/bwtidy/api/mcp.py" = ["S105"]
+## S101 asserts only narrow a type for the checker, none validates outside input. S105 a constant name or label that holds no secret
+"src/bwtidy/bw/login.py" = ["S101", "S105"]
+## S101 asserts only narrow a type for the checker, none validates outside input
+"src/bwtidy/bw/process.py" = ["S101"]
+## S101 asserts only narrow a type for the checker, none validates outside input. S105 a constant name or label that holds no secret. S608 the SQL text holds only column names and placeholders fixed in the code, every value is a bound parameter
+"src/bwtidy/db.py" = ["S101", "S105", "S608"]
+## S105 a constant name or label that holds no secret
+"src/bwtidy/items/ssh_keys.py" = ["S105"]
+## S101 asserts only narrow a type for the checker, none validates outside input
+"src/bwtidy/main.py" = ["S101"]
+## S105 a constant name or label that holds no secret
+"src/bwtidy/mcp/texts.py" = ["S105"]
+## S101 asserts only narrow a type for the checker, none validates outside input
+"src/bwtidy/patterns/automaton.py" = ["S101"]
+## S105 a constant name or label that holds no secret
+"src/bwtidy/protocol.py" = ["S105"]
+## S101 asserts only narrow a type for the checker, none validates outside input. S105 a constant name or label that holds no secret
+"src/bwtidy/queue/intake.py" = ["S101", "S105"]
+## S101 asserts only narrow a type for the checker, none validates outside input
+"src/bwtidy/queue/sections.py" = ["S101"]
+## S101 asserts only narrow a type for the checker, none validates outside input
+"src/bwtidy/sections/matching.py" = ["S101"]
+## S101 asserts only narrow a type for the checker, none validates outside input
+"src/bwtidy/vault/formats.py" = ["S101"]
+## S105 a constant name or label that holds no secret
+"src/bwtidy/vault/tool_note.py" = ["S105"]
+## S101 asserts only narrow a type for the checker, none validates outside input
+"src/bwtidy/writes/check.py" = ["S101"]
+## S101 asserts only narrow a type for the checker, none validates outside input. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
+"../docs/restore.py" = ["S101", "S603"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/ci" = ["S603", "S607"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/demo-egress" = ["S603", "S607"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
+"../scripts/demo-stack" = ["S603"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S606 replaces the process with a tool started by name from PATH, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/dev-vault" = ["S603", "S606", "S607"]
+## S310 opens a fixed https or local URL of the repo own tooling, never a user supplied scheme. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
+"../scripts/devlib/compose.py" = ["S310", "S603"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/devlib/demo.py" = ["S603", "S607"]
+## S101 asserts only narrow a type for the checker, none validates outside input. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/devlib/gateway.py" = ["S101", "S603", "S607"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/devlib/git.py" = ["S603", "S607"]
+## S310 opens a fixed https or local URL of the repo own tooling, never a user supplied scheme
+"../scripts/devlib/health.py" = ["S310"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/devlib/markdownlint.py" = ["S603", "S607"]
+## S101 asserts only narrow a type for the checker, none validates outside input
+"../scripts/devlib/paths.py" = ["S101"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
+"../scripts/devlib/release.py" = ["S603"]
+## S105 a constant name or label that holds no secret. S108 a fixed scratch path inside a throwaway dev container or smoke test, holds no secret. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
+"../scripts/devlib/seed.py" = ["S105", "S108", "S603"]
+## S101 asserts only narrow a type for the checker, none validates outside input. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/devlib/snapshot.py" = ["S101", "S603", "S607"]
+## S101 asserts only narrow a type for the checker, none validates outside input. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
+"../scripts/devlib/stacks.py" = ["S101", "S603"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S606 replaces the process with a tool started by name from PATH, arguments come from the repo or the developer own command line
+"../scripts/devlib/suites.py" = ["S603", "S606"]
+## S606 replaces the process with a tool started by name from PATH, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/devlib/venv.py" = ["S606", "S607"]
+## S101 asserts only narrow a type for the checker, none validates outside input
+"../scripts/devlib/versions.py" = ["S101"]
+## S101 asserts only narrow a type for the checker, none validates outside input. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/docs-lint" = ["S101", "S603", "S607"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
+"../scripts/docs-shots" = ["S603"]
+## S101 asserts only narrow a type for the checker, none validates outside input. S310 opens a fixed https or local URL of the repo own tooling, never a user supplied scheme. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/docs-site" = ["S101", "S310", "S603", "S607"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
+"../scripts/e2e" = ["S603"]
+## S108 a fixed scratch path inside a throwaway dev container or smoke test, holds no secret. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/image-smoke" = ["S108", "S603", "S607"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
+"../scripts/integration" = ["S603"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
+"../scripts/manual" = ["S603"]
+## S101 asserts only narrow a type for the checker, none validates outside input. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
+"../scripts/pre-push" = ["S101", "S603"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/third-party" = ["S603", "S607"]
+## S310 opens a fixed https or local URL of the repo own tooling, never a user supplied scheme. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
+"../scripts/update-deps" = ["S310", "S603"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -89,7 +181,7 @@ layers = [
     "bwtidy.items",
     "bwtidy.bw",
     "bwtidy.config | bwtidy.login_state | bwtidy.stats",
-    "bwtidy.version | bwtidy.protocol | bwtidy.logs | bwtidy.timing | bwtidy.validation | bwtidy.passphrase | bwtidy.mcp_token | bwtidy.db",
+    "bwtidy.version | bwtidy.protocol | bwtidy.logs | bwtidy.timing | bwtidy.validation | bwtidy.passphrase | bwtidy.mcp_token | bwtidy.db | bwtidy.patterns",
 ]
 
 [[tool.importlinter.contracts]]
@@ -145,3 +237,35 @@ name = "The vocabulary knows no state and no bw"
 type = "forbidden"
 source_modules = ["bwtidy.operations", "bwtidy.sections", "bwtidy.items"]
 forbidden_modules = ["bwtidy.vault", "bwtidy.writes", "bwtidy.queue", "bwtidy.bw"]
+
+[[tool.importlinter.contracts]]
+name = "The pattern engine imports nothing of bwtidy"
+type = "forbidden"
+source_modules = ["bwtidy.patterns"]
+forbidden_modules = [
+    "bwtidy.main",
+    "bwtidy.api",
+    "bwtidy.mcp",
+    "bwtidy.queue",
+    "bwtidy.writes",
+    "bwtidy.worker",
+    "bwtidy.session",
+    "bwtidy.backups",
+    "bwtidy.vault",
+    "bwtidy.operations",
+    "bwtidy.sections",
+    "bwtidy.items",
+    "bwtidy.bw",
+    "bwtidy.gateway",
+    "bwtidy.stats",
+    "bwtidy.config",
+    "bwtidy.login_state",
+    "bwtidy.version",
+    "bwtidy.protocol",
+    "bwtidy.logs",
+    "bwtidy.timing",
+    "bwtidy.validation",
+    "bwtidy.passphrase",
+    "bwtidy.mcp_token",
+    "bwtidy.db",
+]

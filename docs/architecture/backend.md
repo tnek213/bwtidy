@@ -57,8 +57,8 @@ move $g
 box "login_state.py" wid ($w - 2 * $g) / 3
 move $g
 F1: box "stats/" wid ($w - 2 * $g) / 3
-F2: box "version.py, protocol.py, logs.py, timing.py," \
-  "validation.py, passphrase.py, mcp_token.py, db.py" \
+F2: box "version.py, protocol.py, logs.py, timing.py, validation.py," \
+  "passphrase.py, mcp_token.py, db.py, patterns/" \
   wid $w ht 0.6 with .w at ($x0, $y7)
 
 G: box "gateway/" wid 1 ht 1.1 with .w at ($x0 + $w + 0.7, (-2.82 + $y7 - 0.3) / 2)
@@ -88,7 +88,7 @@ The table shows how each tier maps to the contract:
 | 12 | `items/` | Vault model |
 | 13 | `bw/` | Bitwarden CLI |
 | 14 | `config.py`, `login_state.py`, `stats/` | Foundation |
-| 15 | the eight basics | Foundation |
+| 15 | the eight basics, `patterns/` | Foundation |
 
 At the top `main.py` is the composition root. Its `create_app` builds every
 object and passes the hooks at construction.
@@ -125,6 +125,10 @@ too but read other basics, as `config.py` reads the version and
 `login_state.py` the names of `protocol.py`. `stats/` holds the usage stats
 and reads those names too.
 
+The package `patterns/` shares the rung of the basics. It is the pattern
+engine of the datatypes and imports only the standard library. So it stands
+alone and is ready to be extracted as a dependency.
+
 ## Hooks that call up
 
 A lower rung calls up only through a hook. `main.create_app` passes each hook
@@ -152,7 +156,8 @@ A package's `__init__.py` names its theme and takes one of three forms:
 - It re-exports exactly what modules outside the package import from it.
   They import from the package (`from bwtidy.writes import WritePath`) and
   never from a module of it. This holds for `bw/` and `vault/` and for
-  `backups/`, `writes/` and `mcp/`.
+  `backups/`, `writes/` and `mcp/`. It holds for `patterns/` too, whose
+  interface is as small as it can be.
 - It re-exports nothing and the package's modules are imported by name
   (`from bwtidy.queue.review import ReviewQueue`). This holds for `items/` and
   `queue/` and for `api/` and `gateway/`.
