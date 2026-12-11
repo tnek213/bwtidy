@@ -241,6 +241,8 @@ class Registry:
 
     def _fetch_token(self, challenge: str) -> str:
         fields = dict(re.findall(r'(\w+)="([^"]*)"', challenge))
+        if not fields.get("realm", "").startswith("https://"):
+            raise ValueError(f"{self.host} named a token endpoint that is not https")
         query = f"service={fields.get('service', '')}&scope=repository:{self.repository}:pull"
         with urllib.request.urlopen(f"{fields['realm']}?{query}", timeout=TIMEOUT) as answer:
             body = json.loads(answer.read())

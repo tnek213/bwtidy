@@ -15,6 +15,7 @@ Only the newest release and the `main` branch.
 
 - CodeQL scans Python and JavaScript or TypeScript code as well as GitHub
   Actions workflows. It runs weekly and on pull requests.
+- Ruff's flake8-bandit rules lint the Python code on every pull request.
 - Dependabot proposes weekly version updates for uv and npm as well as Docker
   images in Dockerfiles and Compose files. It also updates GitHub Actions and
   opens security updates for vulnerable dependencies. A version update waits a
