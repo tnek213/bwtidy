@@ -29,6 +29,12 @@ def test_the_lock_files_of_the_repo_match_their_package_json():
     assert locks.lock_mismatch() is None
 
 
+def test_the_markdown_lint_tool_installs_katex_0_18_2_or_later():
+    lock = json.loads((ROOT / MARKDOWNLINT / "package-lock.json").read_text())
+    version = lock["packages"]["node_modules/katex"]["version"]
+    assert tuple(int(part) for part in version.split(".")) >= (0, 18, 2)
+
+
 def test_the_image_cli_installs_node_forge_1_4_4_or_later():
     lock = json.loads((ROOT / CLI / "package-lock.json").read_text())
     version = lock["packages"]["node_modules/node-forge"]["version"]

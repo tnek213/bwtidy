@@ -968,6 +968,14 @@ goes once `@bitwarden/cli` itself depends on node-forge 1.4.4 or later.
 `--cli-pin` and the workflow of Dependabot's pull requests change only the
 CLI's version, so they keep the entry.
 
+`tools/markdownlint/package.json` holds an `overrides` entry that sets katex to
+0.18.2. markdownlint-cli2 0.24.2 brings katex 0.16.47 through
+micromark-extension-math, which has a prototype pollution flaw
+(GHSA-238p-pmpm-9mq7). The tool never renders math, but the OSV scan of the
+OpenSSF Scorecard counts the lock file entry. The override goes once
+markdownlint-cli2 itself brings katex 0.18.2 or later.
+`tests/repo/test_locks.py` checks that the lock file installs such a version.
+
 After a change to the dependencies (`npm install` in `frontend/`, `uv add` or
 `uv lock` in `backend/`), run `scripts/third-party` and commit the
 `frontend/src/about/thirdParty.json` it writes: the About page lists every
