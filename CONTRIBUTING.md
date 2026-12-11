@@ -45,6 +45,9 @@ Work only against the dev stack, never against a real vault.
 A change to what a user sees updates the page under `docs/` that covers it, in
 the same commit.
 
+A new feature or a bug fix comes with a test that covers it, in the suite that
+[dev/testing.md](dev/testing.md) names for that code.
+
 ### Checks
 
 - Run `scripts/install-hooks` once after cloning. It installs a pre-push hook
@@ -103,6 +106,16 @@ The image builds the Bitwarden CLI from the source that
    `source.json` and the version in the docs.
 
 [AGENTS.md](AGENTS.md) has the details.
+
+### The Best Practices answers
+
+`.bestpractices.json` in the repo root answers the criteria of the
+[OpenSSF Best Practices](https://www.bestpractices.dev) badge. The badge's
+project page takes its answers from this file. Each criterion has a status
+(`Met`, `Unmet` or `N/A`) and a justification that links its evidence. A change
+that makes one of these answers false updates the file in the same change.
+`backend/tests/repo/test_bestpractices_json.py` checks its format and that
+each link into the repo names a file that exists.
 
 ## Commits
 
