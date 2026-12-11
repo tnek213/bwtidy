@@ -9,7 +9,7 @@
 [ci-workflow]: https://github.com/tnek213/bwtidy/actions/workflows/ci.yml
 [release-badge]: https://img.shields.io/github/v/release/tnek213/bwtidy?include_prereleases
 [releases]: https://github.com/tnek213/bwtidy/releases
-[license-badge]: https://img.shields.io/badge/license-AGPL--3.0--or--later-blue
+[license-badge]: https://img.shields.io/badge/license-MIT-blue
 [license]: https://github.com/tnek213/bwtidy/blob/main/LICENSE
 [docker-badge]: https://img.shields.io/docker/v/tnek213/bwtidy?sort=semver
 [docker-tags]: https://hub.docker.com/r/tnek213/bwtidy/tags
@@ -206,9 +206,11 @@ suite locally.
 
 # License
 
-bwtidy is free software under version 3 of the GNU Affero General Public
-License, or (at your option) any later version. The full text is in
-[LICENSE](https://github.com/tnek213/bwtidy/blob/main/LICENSE).
+Copyright (C) 2026 Kent Larsson
+
+bwtidy is licensed under the MIT license. The full text is in
+[LICENSE](https://github.com/tnek213/bwtidy/blob/main/LICENSE). It comes
+without warranty of any kind.
 
 The container image includes the open source build of the Bitwarden CLI.
 Bitwarden, Inc. licenses it separately under GPL-3.0. The image builds it from
