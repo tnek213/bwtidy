@@ -4,6 +4,7 @@
 [![Latest release][release-badge]][releases]
 [![License][license-badge]][license]
 [![Docker image version][docker-badge]][docker-tags]
+[![OpenSSF Scorecard][scorecard-badge]][scorecard]
 
 [ci-badge]: https://github.com/tnek213/bwtidy/actions/workflows/ci.yml/badge.svg
 [ci-workflow]: https://github.com/tnek213/bwtidy/actions/workflows/ci.yml
@@ -13,6 +14,8 @@
 [license]: https://github.com/tnek213/bwtidy/blob/main/LICENSE
 [docker-badge]: https://img.shields.io/docker/v/tnek213/bwtidy?sort=semver
 [docker-tags]: https://hub.docker.com/r/tnek213/bwtidy/tags
+[scorecard-badge]: https://api.scorecard.dev/projects/github.com/tnek213/bwtidy/badge
+[scorecard]: https://scorecard.dev/viewer/?uri=github.com/tnek213/bwtidy
 
 <!-- intro: the same text in README.md, docs/index.md and
 docker/hub-overview.md -->
