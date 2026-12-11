@@ -51,6 +51,16 @@ with the GitHub CLI:
 gh attestation verify oci://docker.io/tnek213/bwtidy:latest --owner tnek213
 ```
 
+From the next release on, the same attestation is also attached to each GitHub
+release as `bwtidy-VERSION.intoto.jsonl`. Download it from the release and
+check the image of that version against it, without asking GitHub for the
+attestation:
+
+```sh
+gh attestation verify oci://docker.io/tnek213/bwtidy:VERSION --owner tnek213 \
+  --bundle bwtidy-VERSION.intoto.jsonl
+```
+
 ## Scanning the image
 
 Docker Scout scans the newest release (`latest`) every day, and each known

@@ -3,6 +3,8 @@
 # runner's docker first and pushes only once scripts/image-smoke passes on it, as a version tag on
 # Docker Hub can never move to a fixed image. release.yml calls it with its version before it
 # creates the GitHub release (dev/release.md, Publishing the image, says what to do when it fails).
+# The attestation's Sigstore bundle goes to release.yml as the workflow artifact provenance, which
+# attaches it to the GitHub release.
 # The job skips while the repo is private, as the image is made public together with the repo.
 name: Image
 
@@ -159,7 +161,17 @@ jobs:
       # an image was built by this workflow from a given commit (gh attestation verify, dev/release.md)
       # v4.2.2
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        id: attest
         with:
           subject-name: index.docker.io/tnek213/bwtidy
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+      # the attestation's Sigstore bundle, which the job release of release.yml downloads, checks
+      # and attaches to the GitHub release as bwtidy-VERSION.intoto.jsonl
+      # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: provenance
+          path: ${{ steps.attest.outputs.bundle-path }}
+          if-no-files-found: error
+          retention-days: 7

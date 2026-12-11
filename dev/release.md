@@ -351,6 +351,20 @@ relative link made absolute on the docs site (<https://tnek213.github.io/bwtidy/
 which serves a page `X.md` at `X/`). Run it to see the body before you tag. A
 run again after a failure finds the release and writes its body instead.
 
+When the job `image` published the image, the job `release` also attaches the
+image's provenance attestation to the GitHub release as
+`bwtidy-VERSION.intoto.jsonl`. "Image" uploads the attestation's Sigstore
+bundle as the workflow artifact `provenance` (kept 7 days), and the job
+`release` downloads it and checks it before it attaches it, with
+`gh attestation verify` on `oci://docker.io/tnek213/bwtidy:VERSION` with
+`--owner tnek213` and `--bundle` the file. The job fails when the check
+fails. A run again that finds the release uploads the file with `--clobber`.
+While "Image" skips, the release comes without the file, and the releases from
+before this change have none. After a release, check that its GitHub release
+lists the file and that the command at the end of
+[Publishing the image](#publishing-the-image) passes on it. The todo of each
+release makes this check.
+
 The job `image` calls the workflow "Image" with the version, which tests the
 image and then pushes it as `VERSION` and `latest`
 ([Publishing the image](#publishing-the-image)). So a version whose image fails
@@ -741,6 +755,16 @@ was built by this workflow from a given commit of this repository:
 
 ```sh
 gh attestation verify oci://docker.io/tnek213/bwtidy:latest --owner tnek213
+```
+
+The same attestation is attached to the version's GitHub release as
+`bwtidy-VERSION.intoto.jsonl` ([The workflow Release](#the-workflow-release)),
+so an image can be checked against it without asking GitHub for the
+attestation:
+
+```sh
+gh attestation verify oci://docker.io/tnek213/bwtidy:VERSION --owner tnek213 \
+  --bundle bwtidy-VERSION.intoto.jsonl
 ```
 
 Check a change to the workflow with actionlint, as for the docs workflow above.
