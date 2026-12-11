@@ -22,7 +22,7 @@ FROM --platform=linux/amd64 python:3.13-slim-trixie@{OLD} AS python
 
 DEMO_DOCKERFILE = f"""# syntax=docker/dockerfile:1@{OLD}
 
-ARG BWTIDY_IMAGE=docker.io/tnek213/bwtidy:latest
+ARG BWTIDY_IMAGE=docker.io/tnek213/bwtidy:latest@{OLD}
 
 FROM ghcr.io/astral-sh/uv:0.11@{OLD} AS uv
 
@@ -109,7 +109,21 @@ def test_a_from_of_a_build_argument_is_no_image_ref(deps):
     refs = deps.image_refs(DEMO_DOCKERFILE)
     assert [(r.image, r.tag, r.digest) for r in refs] == [
         ("docker/dockerfile", "1", OLD),
+        ("docker.io/tnek213/bwtidy", "latest", OLD),
         ("ghcr.io/astral-sh/uv", "0.11", OLD),
+    ]
+
+
+def test_an_arg_without_a_tag_or_with_a_variable_is_no_image_ref(deps):
+    text = (
+        "ARG BWTIDY_IMAGE=docker.io/tnek213/bwtidy\n"
+        "ARG OTHER=docker.io/tnek213/bwtidy:${TAG}\n"
+        "ARG PLAIN=value\n"
+        "ARG TAGGED=docker.io/tnek213/bwtidy:latest\n"
+    )
+    refs = deps.image_refs(text)
+    assert [(r.line, r.image, r.tag, r.digest) for r in refs] == [
+        (3, "docker.io/tnek213/bwtidy", "latest", None),
     ]
 
 
@@ -156,10 +170,11 @@ def test_update_images_pins_every_file_and_lists_a_shared_image_once(deps, image
         ("ghcr.io/astral-sh/uv:0.11", OLD, NEW),
         ("node:24-trixie-slim", None, NEW),
         ("python:3.13-slim-trixie", OLD, NEW),
+        ("docker.io/tnek213/bwtidy:latest", OLD, NEW),
         ("vaultwarden/server:1.37.4", OLD, NEW),
         ("nginx:1.30-alpine", None, NEW),
     ]
-    assert len(FakeRegistry.lookups) == len(set(FakeRegistry.lookups)) == 6
+    assert len(FakeRegistry.lookups) == len(set(FakeRegistry.lookups)) == 7
     assert outside == ["image nginx:1.30-alpine: newer tag nginx:1.32-alpine"]
     ## an image that cannot be looked up is an error once, and its lines stay
     assert errors == ["broken/image:1: no answer"]
@@ -168,13 +183,14 @@ def test_update_images_pins_every_file_and_lists_a_shared_image_once(deps, image
         assert OLD not in text, path.name
         assert NEW in text, path.name
     assert image_files[2].read_text().count("image: broken/image:1\n") == 2
+    assert f"ARG BWTIDY_IMAGE=docker.io/tnek213/bwtidy:latest@{NEW}\n" in image_files[1].read_text()
     assert "FROM ${BWTIDY_IMAGE}\n" in image_files[1].read_text()
 
 
 def test_update_images_writes_nothing_in_a_dry_run(deps, image_files):
     before = [path.read_text() for path in image_files]
     found = deps.update_images(True, [], [])
-    assert len(found) == 6
+    assert len(found) == 7
     assert [path.read_text() for path in image_files] == before
 
 

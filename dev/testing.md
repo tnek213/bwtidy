@@ -936,7 +936,7 @@ installs it again once its lock file changed), the tag and the commit in
 for the version `package.json` pins, an error when Bitwarden has no such tag)
 and the version in the docs that state it, the digest of each image that the
 `Dockerfile`, `demo/Dockerfile`, `demo/edge/Dockerfile` and `compose.demo.yaml`
-name (its tag stays) and
+name, also the default of an `ARG` there (its tag stays), and
 the commit SHA of each action to the newest release tag of its major version.
 Then it runs `scripts/third-party` and the version check, prints what changed
 per ecosystem and lists the updates beyond the ranges (new majors, newer image
@@ -967,6 +967,14 @@ goes once `@bitwarden/cli` itself depends on node-forge 1.4.4 or later.
 `tests/repo/test_locks.py` checks that the lock file installs such a version.
 `--cli-pin` and the workflow of Dependabot's pull requests change only the
 CLI's version, so they keep the entry.
+
+`tools/markdownlint/package.json` holds an `overrides` entry that sets katex to
+0.18.2. markdownlint-cli2 0.24.2 brings katex 0.16.47 through
+micromark-extension-math, which has a prototype pollution flaw
+(GHSA-238p-pmpm-9mq7). The tool never renders math, but the OSV scan of the
+OpenSSF Scorecard counts the lock file entry. The override goes once
+markdownlint-cli2 itself brings katex 0.18.2 or later.
+`tests/repo/test_locks.py` checks that the lock file installs such a version.
 
 After a change to the dependencies (`npm install` in `frontend/`, `uv add` or
 `uv lock` in `backend/`), run `scripts/third-party` and commit the
