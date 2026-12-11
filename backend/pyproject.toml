@@ -67,14 +67,14 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "S"]
 "src/bwtidy/bw/process.py" = ["S101"]
 ## S101 asserts only narrow a type for the checker, none validates outside input. S105 a constant name or label that holds no secret. S608 the SQL text holds only column names and placeholders fixed in the code, every value is a bound parameter
 "src/bwtidy/db.py" = ["S101", "S105", "S608"]
-## S101 asserts only narrow a type for the checker, none validates outside input
-"src/bwtidy/items/patterns.py" = ["S101"]
 ## S105 a constant name or label that holds no secret
 "src/bwtidy/items/ssh_keys.py" = ["S105"]
 ## S101 asserts only narrow a type for the checker, none validates outside input
 "src/bwtidy/main.py" = ["S101"]
 ## S105 a constant name or label that holds no secret
 "src/bwtidy/mcp/texts.py" = ["S105"]
+## S101 asserts only narrow a type for the checker, none validates outside input
+"src/bwtidy/patterns/automaton.py" = ["S101"]
 ## S105 a constant name or label that holds no secret
 "src/bwtidy/protocol.py" = ["S105"]
 ## S101 asserts only narrow a type for the checker, none validates outside input. S105 a constant name or label that holds no secret
