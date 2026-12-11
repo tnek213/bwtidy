@@ -301,9 +301,13 @@ def test_failures_back_off_until_one_succeeds(tmp_path: Path):
     assert stack.bw.seeded == [f"{generated[7]}@demo.bwtidy.test"]
 
 
-def test_the_pool_refuses_a_ready_count_above_the_max(tmp_path: Path):
+def test_the_max_caps_a_ready_count_above_it(tmp_path: Path):
+    assert Stack(tmp_path, ready=3, max_vaults=2).pool().target == 2
+
+
+def test_the_pool_refuses_a_max_below_one(tmp_path: Path):
     with pytest.raises(ValueError):
-        Stack(tmp_path, ready=3, max_vaults=2).pool()
+        Stack(tmp_path, ready=0, max_vaults=0).pool()
 
 
 @pytest.fixture
@@ -349,6 +353,18 @@ def test_take_answers_409_when_no_vault_is_ready(tmp_path: Path):
         answer = client.post("/take", headers=auth())
     assert answer.status_code == 409
     assert answer.text == "No demo vault is ready. Try again in a minute."
+
+
+def test_take_answers_503_when_every_vault_is_handed_out(tmp_path: Path):
+    stack = Stack(tmp_path, ready=1, max_vaults=1)
+    pool = stack.pool()
+    with TestClient(controller.create_app(pool, TOKEN)) as client:
+        settle(client, pool)
+        assert client.post("/take", headers=auth()).status_code == 200
+        settle(client, pool)
+        answer = client.post("/take", headers=auth())
+    assert answer.status_code == 503
+    assert answer.text == "Every demo vault is handed out. Try again in a few minutes."
 
 
 def test_release_deletes_the_user_and_frees_its_place(api, stack: Stack):

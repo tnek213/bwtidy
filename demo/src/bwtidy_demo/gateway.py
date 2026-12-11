@@ -144,6 +144,10 @@ class LoginFailed(Exception):
     """The server side login did not succeed. The text names the step, never a value."""
 
 
+class DemoFull(Exception):
+    """The controller has handed out every vault it may hold (DEMO_MAX)."""
+
+
 @dataclass(frozen=True)
 class Vault:
     server: str
@@ -492,10 +496,13 @@ class Demo:
             return "", stats.render(None)
 
     async def take(self) -> Vault | None:
-        """A ready vault from the controller, None when none is ready."""
+        """A ready vault from the controller, None when none is ready yet. It raises DemoFull
+        when every vault is handed out (DEMO_MAX)."""
         response = await self.client.post("/take")
         if response.status_code == 409:
             return None
+        if response.status_code == 503:
+            raise DemoFull
         response.raise_for_status()
         data = response.json()
         return Vault(server=data["server"], email=data["email"], password=data["password"])
@@ -596,12 +603,16 @@ class Demo:
         began = time.monotonic()
         try:
             vault = await self.take()
+        except DemoFull:
+            log.info("A demo start found every demo vault handed out")
+            self.counters.refused(full=True)
+            return noted("full")
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
             log.error("The controller handed out no vault: %s", type(error).__name__)
             return noted("failed")
         if vault is None:
             log.info("A demo start found no ready vault")
-            self.counters.refused()
+            self.counters.refused(full=False)
             return noted("free")
         key: AccountKey | None = None
         worker: Worker | None = None
@@ -620,7 +631,7 @@ class Demo:
             started = True
         except LimitError:
             log.info("A demo start for %s reached a cap", vault.email)
-            self.counters.refused()
+            self.counters.refused(full=True)
             return noted("full")
         except Exception as error:
             ## the step of a failed login, else the type only: no answer of the worker is logged

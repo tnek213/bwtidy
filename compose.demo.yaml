@@ -135,7 +135,7 @@ services:
         condition: service_healthy
         restart: true
     environment:
-      DEMO_POOL_READY: ${DEMO_POOL_READY:-2}
+      DEMO_POOL_READY: ${DEMO_POOL_READY:-4}
       DEMO_MAX: ${DEMO_MAX:-6}
       NODE_EXTRA_CA_CERTS: /secrets/ca.crt
     volumes:

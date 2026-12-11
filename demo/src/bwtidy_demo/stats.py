@@ -2,7 +2,8 @@
 
 bwtidy's gateway records them. The demo labels each account's events
 with its four-word vault id, and adds to every capacity sample what only the demo knows: the
-vaults started and the visitors turned away since the last sample, how long the starts took,
+vaults started and the visitors turned away since the last sample (no vault ready or the demo
+full), how long the starts took,
 and the controller's ready and building vaults and DEMO_MAX.
 
 The panel under the start page and GET /demo/stats.json show aggregates only: no vault id, no
@@ -81,7 +82,8 @@ class Counters:
 
     def __init__(self) -> None:
         self.sessions = 0
-        self.turned_away = 0
+        self.no_vault = 0
+        self.full = 0
         self.wait_ms_total = 0
         self.wait_ms_max = 0
         ## the controller's last counts, None while it does not answer
@@ -94,20 +96,24 @@ class Counters:
         self.wait_ms_total += waited
         self.wait_ms_max = max(self.wait_ms_max, waited)
 
-    def refused(self) -> None:
-        """A start found no free vault or no room, the visitor was turned away."""
-        self.turned_away += 1
+    def refused(self, *, full: bool) -> None:
+        """A start was turned away: the controller had no ready vault, or a cap was reached."""
+        if full:
+            self.full += 1
+        else:
+            self.no_vault += 1
 
     def extra(self) -> dict[str, int]:
         """The sample's extra (create_gateway_app's stats_extra), the counts set back to 0."""
         found = {
             "sessions": self.sessions,
-            "turned_away": self.turned_away,
+            "turned_away_no_vault": self.no_vault,
+            "turned_away_full": self.full,
             "wait_ms_total": self.wait_ms_total,
             "wait_ms_max": self.wait_ms_max,
             **(self.status or {}),
         }
-        self.sessions = self.turned_away = self.wait_ms_total = self.wait_ms_max = 0
+        self.sessions = self.no_vault = self.full = self.wait_ms_total = self.wait_ms_max = 0
         return found
 
 
@@ -129,17 +135,24 @@ def number(name: str) -> str:
     )
 
 
+def summed(name: str) -> str:
+    """SQL for the sum of an integer of the samples' extra, 0 without any."""
+    return f"coalesce(sum({number(name)}), 0)"
+
+
 def extras(conn: sqlite3.Connection, start: str) -> dict[str, Any]:
     """The demo's own totals of the samples since start."""
-    vaults, away, waited, longest = conn.execute(
-        f"SELECT coalesce(sum({number('sessions')}), 0), coalesce(sum({number('turned_away')}), 0),"
+    vaults, no_vault, full, waited, longest = conn.execute(
+        f"SELECT coalesce(sum({number('sessions')}), 0), {summed('turned_away_no_vault')},"
+        f" {summed('turned_away_full')},"
         f" coalesce(sum({number('wait_ms_total')}), 0), max({number('wait_ms_max')})"
         " FROM capacity WHERE at >= ?",
         (start,),
     ).fetchone()
     return {
         "vaults_started": vaults,
-        "turned_away": away,
+        "turned_away_no_vault": no_vault,
+        "turned_away_full": full,
         "wait_seconds_average": round(waited / vaults / 1000, 1) if vaults else None,
         "wait_seconds_longest": round(longest / 1000, 1) if longest else None,
     }
@@ -160,7 +173,8 @@ def today(conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
     return {
         "since": start,
         "vaults_started": found["vaults_started"],
-        "turned_away": found["turned_away"],
+        "turned_away_no_vault": found["turned_away_no_vault"],
+        "turned_away_full": found["turned_away_full"],
         "ui_operations": counts[UI, 1] + counts[UI, 0],
         "mcp_operations": counts[MCP, 1] + counts[MCP, 0],
         "ok": sum(count for (_, ok), count in counts.items() if ok),
@@ -200,11 +214,13 @@ def window_errors(conn: sqlite3.Connection, start: str) -> list[dict[str, Any]]:
 
 def days(conn: sqlite3.Connection, now: datetime) -> list[dict[str, Any]]:
     """Each UTC day of the last CHART_DAYS with a sample, today included: the most sessions at
-    once, the most there may be (DEMO_MAX, else the gateway's cap) and the visitors turned away."""
+    once, the most there may be (DEMO_MAX, else the gateway's cap) and the visitors turned away
+    because no vault was ready or because the demo was full."""
     midnight = now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     rows = conn.execute(
         f'SELECT substr(at, 1, 10), max(active), max("limit"), max({number("max")}),'
-        f" coalesce(sum({number('turned_away')}), 0) FROM capacity WHERE at >= ?"
+        f" {summed('turned_away_no_vault')}, {summed('turned_away_full')}"
+        " FROM capacity WHERE at >= ?"
         " GROUP BY substr(at, 1, 10) ORDER BY 1",
         (stamp(midnight - timedelta(days=CHART_DAYS - 1)),),
     ).fetchall()
@@ -213,9 +229,10 @@ def days(conn: sqlite3.Connection, now: datetime) -> list[dict[str, Any]]:
             "day": day,
             "active": active,
             "capacity": demo_max if demo_max is not None else limit,
-            "turned_away": away,
+            "turned_away_no_vault": no_vault,
+            "turned_away_full": full,
         }
-        for day, active, limit, demo_max, away in rows
+        for day, active, limit, demo_max, no_vault, full in rows
     ]
 
 
@@ -500,11 +517,12 @@ def render(usage: dict[str, Any] | None) -> str:
             errors_tile(usage["errors"], demo["errors_window"], day),
         ]
     )
-    away = demo["turned_away"]
     facts = [
         f"In the last {usage['days']} days, today counted from midnight UTC.",
-        f"Turned away because the demo was full: {count(away)}"
-        f" ({count(day['turned_away'])} today).",
+        f"Turned away because no demo vault was ready: {count(demo['turned_away_no_vault'])}"
+        f" ({count(day['turned_away_no_vault'])} today).",
+        f"Turned away because the demo was full: {count(demo['turned_away_full'])}"
+        f" ({count(day['turned_away_full'])} today).",
     ]
     if demo["wait_seconds_average"] is not None:
         facts.append(
@@ -517,16 +535,17 @@ def render(usage: dict[str, Any] | None) -> str:
             html.escape(row["day"]),
             count(row["active"]),
             count(row["capacity"]),
-            count(row["turned_away"]),
+            count(row["turned_away_no_vault"]),
+            count(row["turned_away_full"]),
         ]
         for row in demo["days"]
     ]
     chart_table = (
         table(
             "Sessions per day",
-            ["Day (UTC)", "Most at once", "Capacity", "Turned away"],
+            ["Day (UTC)", "Most at once", "Capacity", "No vault ready", "Full"],
             chart_rows,
-            {1, 2, 3},
+            {1, 2, 3, 4},
         )
         if chart_rows
         else "<p>No days sampled yet.</p>"

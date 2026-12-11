@@ -1,11 +1,11 @@
 """The demo's controller (bwtidy-demo-controller): a pool of ready vaults and their deletion.
 
-It keeps DEMO_POOL_READY vaults registered and seeded, and never more than DEMO_MAX ready plus
-handed out. Its HTTP API, on the internal network only, needs the controller token of the
-secrets volume as a bearer token on every request:
+It keeps DEMO_POOL_READY vaults registered and seeded (at most DEMO_MAX), and never more than
+DEMO_MAX ready plus handed out. Its HTTP API, on the internal network only, needs the controller
+token of the secrets volume as a bearer token on every request:
 
 - `POST /take` answers a ready vault as `{server, email, password}` and hands it out, 409
-  when none is ready.
+  when none is ready yet and 503 when DEMO_MAX vaults are handed out.
 - `POST /release` with `{email}` deletes that Vaultwarden user and forgets it, 204. A user the
   controller does not know (one from before a restart) is deleted all the same.
 - `GET /status` answers the counts: ready, taken, building and failed, and DEMO_MAX as max.
@@ -47,7 +47,7 @@ PORT = 8100
 SERVER = "https://vaultwarden"
 DOMAIN = "demo.bwtidy.test"
 LEDGER = Path("/ledger/ids")
-POOL_READY = 2
+POOL_READY = 4
 MAX_VAULTS = 6
 ## the EFF word list has a few words with a hyphen ("t-shirt"), so an id has four or more parts
 ID = re.compile(r"[a-z]+(?:-[a-z]+){3,}")
@@ -58,6 +58,7 @@ BW_TIMEOUT = 300.0
 RETRY_FIRST = 10.0
 RETRY_MAX = 300.0
 NOT_READY = "No demo vault is ready. Try again in a minute."
+FULL = "Every demo vault is handed out. Try again in a few minutes."
 
 
 class SeedError(Exception):
@@ -290,13 +291,14 @@ class Pool:
         retry_first: float = RETRY_FIRST,
         retry_max: float = RETRY_MAX,
     ) -> None:
-        if ready < 0 or max_vaults < 1 or ready > max_vaults:
-            raise ValueError("the pool needs 0 <= ready <= max and max >= 1")
+        if ready < 0 or max_vaults < 1:
+            raise ValueError("the pool needs ready >= 0 and max >= 1")
         self.server = server
         self.ledger = ledger
         self.bw = bw
         self.users = users
-        self.target = ready
+        ## a ready count above the max could never be reached, so the max caps it
+        self.target = min(ready, max_vaults)
         self.max = max_vaults
         self._sleep = sleep
         self._retry_first = retry_first
@@ -403,6 +405,11 @@ class Pool:
         await asyncio.sleep(0)
         await self._idle.wait()
 
+    @property
+    def full(self) -> bool:
+        """Every vault the pool may hold is handed out, so none will be ready before a release."""
+        return len(self._taken) >= self.max
+
     def take(self) -> Vault | None:
         if not self._ready:
             return None
@@ -464,7 +471,7 @@ def create_app(pool: Pool, token: str, on_close: Callable[[], Awaitable[None]] |
     async def take() -> Response:
         vault = pool.take()
         if vault is None:
-            return PlainTextResponse(NOT_READY, 409)
+            return PlainTextResponse(FULL, 503) if pool.full else PlainTextResponse(NOT_READY, 409)
         return JSONResponse(
             {"server": pool.server, "email": vault.email, "password": vault.password},
             headers={"Cache-Control": "no-store"},

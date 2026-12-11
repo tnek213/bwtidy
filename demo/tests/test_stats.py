@@ -45,8 +45,8 @@ STATUS = {"ready": 1, "taken": 1, "building": 1, "failed": 0, "max": 6}
 class StatusController(FakeController):
     """The fake controller with GET /status."""
 
-    def __init__(self, ready: list[str] | None = None) -> None:
-        super().__init__(ready)
+    def __init__(self, ready: list[str] | None = None, full: bool = False) -> None:
+        super().__init__(ready, full)
         self.status_calls = 0
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -175,7 +175,7 @@ def test_events_carry_the_vault_id_and_samples_the_demos_numbers(env: Env):
     assert accounts == {VAULT_ID}
     [extra] = samples(env)
     assert extra["sessions"] == 1
-    assert extra["turned_away"] == 0
+    assert extra["turned_away_no_vault"] == extra["turned_away_full"] == 0
     assert extra["wait_ms_total"] == extra["wait_ms_max"] > 0
     assert {name: extra[name] for name in ("ready", "building", "max")} == {
         "ready": 1,
@@ -187,14 +187,36 @@ def test_events_carry_the_vault_id_and_samples_the_demos_numbers(env: Env):
     assert samples(env)[-1]["sessions"] == 0
 
 
-def test_a_visitor_turned_away_counts_in_the_sample(tmp_path: Path):
+def test_a_visitor_turned_away_without_a_ready_vault_counts_in_the_sample(tmp_path: Path):
     with stats_env(tmp_path, StatusController(ready=[])) as env:
         answer = env.request("POST", "/demo/start")
         assert answer.headers["location"] == "/demo?note=free"
         flush(env)
         [extra] = samples(env)
-    assert extra["turned_away"] == 1
+    assert extra["turned_away_no_vault"] == 1
+    assert extra["turned_away_full"] == 0
     assert extra["sessions"] == 0
+
+
+def test_a_visitor_turned_away_with_every_vault_handed_out_counts_as_full(tmp_path: Path):
+    with stats_env(tmp_path, StatusController(ready=[], full=True)) as env:
+        answer = env.request("POST", "/demo/start")
+        assert answer.headers["location"] == "/demo?note=full"
+        flush(env)
+        [extra] = samples(env)
+    assert extra["turned_away_no_vault"] == 0
+    assert extra["turned_away_full"] == 1
+
+
+def test_the_counters_keep_the_two_reasons_apart():
+    counters = stats.Counters()
+    counters.refused(full=False)
+    counters.refused(full=True)
+    counters.refused(full=True)
+    found = counters.extra()
+    assert (found["turned_away_no_vault"], found["turned_away_full"]) == (1, 2)
+    again = counters.extra()
+    assert (again["turned_away_no_vault"], again["turned_away_full"]) == (0, 0)
 
 
 def test_a_controller_that_does_not_answer_leaves_its_counts_out(tmp_path: Path):
@@ -292,6 +314,10 @@ def test_a_stats_failure_fails_no_visitor(env: Env, monkeypatch: pytest.MonkeyPa
 ## --- the start page
 
 
+## a day of the chart without a visitor turned away
+DAY = {"turned_away_no_vault": 0, "turned_away_full": 0}
+
+
 def seed(env: Env, now: datetime) -> None:
     """A few fake sessions: two UI operations, one failed, three MCP calls, an error, and
     samples on three UTC days, two of them on the day before now and one with a visitor
@@ -321,10 +347,38 @@ def seed(env: Env, now: datetime) -> None:
         for days, minutes in ((2, 1), (1, 2), (1, 1), (0, 1))
     ]
     extras = [
-        {"sessions": 1, "turned_away": 0, "wait_ms_total": 12000, "wait_ms_max": 12000, "max": 6},
-        {"sessions": 2, "turned_away": 3, "wait_ms_total": 30000, "wait_ms_max": 18000, "max": 6},
-        {"sessions": 0, "turned_away": 0, "wait_ms_total": 0, "wait_ms_max": 0, "max": 6},
-        {"sessions": 1, "turned_away": 0, "wait_ms_total": 14000, "wait_ms_max": 14000, "max": 6},
+        {
+            "sessions": 1,
+            "turned_away_no_vault": 0,
+            "turned_away_full": 0,
+            "wait_ms_total": 12000,
+            "wait_ms_max": 12000,
+            "max": 6,
+        },
+        {
+            "sessions": 2,
+            "turned_away_no_vault": 2,
+            "turned_away_full": 1,
+            "wait_ms_total": 30000,
+            "wait_ms_max": 18000,
+            "max": 6,
+        },
+        {
+            "sessions": 0,
+            "turned_away_no_vault": 0,
+            "turned_away_full": 0,
+            "wait_ms_total": 0,
+            "wait_ms_max": 0,
+            "max": 6,
+        },
+        {
+            "sessions": 1,
+            "turned_away_no_vault": 0,
+            "turned_away_full": 0,
+            "wait_ms_total": 14000,
+            "wait_ms_max": 14000,
+            "max": 6,
+        },
     ]
     sampled = [
         db.Sample(db.stamp(when), active, 6, 0, json.dumps(extra))
@@ -393,7 +447,8 @@ def test_the_start_page_renders_the_numbers_and_tables_without_javascript(env: E
     extra = '<details id="usage-extra">\n    <summary>Extra</summary>'
     assert usage.index(extra) > usage.index("Errors by operation")
     assert cells(usage, stats.WEEKLY_TITLE) == [["2026-11-23", "0", "4"]]
-    assert "Turned away because the demo was full: 3" in usage
+    assert "Turned away because no demo vault was ready: 2 (0 today)." in usage
+    assert "Turned away because the demo was full: 1 (0 today)." in usage
     assert "14 s on average and 18 s at most" in usage
     assert heads(usage, "Operations by channel") == [
         "Channel",
@@ -417,17 +472,31 @@ def test_the_start_page_renders_the_numbers_and_tables_without_javascript(env: E
     assert "f" * 64 not in page
     ## the larger of the two samples on 2026-11-27 is its most at once
     assert cells(usage, "Sessions per day") == [
-        ["2026-11-26", "1", "6", "0"],
-        ["2026-11-27", "6", "6", "3"],
-        ["2026-11-28", "3", "6", "0"],
+        ["2026-11-26", "1", "6", "0", "0"],
+        ["2026-11-27", "6", "6", "2", "1"],
+        ["2026-11-28", "3", "6", "0", "0"],
+    ]
+    assert heads(usage, "Sessions per day") == [
+        "Day (UTC)",
+        "Most at once",
+        "Capacity",
+        "No vault ready",
+        "Full",
     ]
     assert "<h3>Most sessions at once per day, last 14 days</h3>" in usage
     demo = env.request("GET", "/demo/stats.json").json()["demo"]
     assert "hours" not in demo
     assert demo["days"] == [
-        {"day": "2026-11-26", "active": 1, "capacity": 6, "turned_away": 0},
-        {"day": "2026-11-27", "active": 6, "capacity": 6, "turned_away": 3},
-        {"day": "2026-11-28", "active": 3, "capacity": 6, "turned_away": 0},
+        {**DAY, "day": "2026-11-26", "active": 1, "capacity": 6},
+        {
+            **DAY,
+            "day": "2026-11-27",
+            "active": 6,
+            "capacity": 6,
+            "turned_away_no_vault": 2,
+            "turned_away_full": 1,
+        },
+        {**DAY, "day": "2026-11-28", "active": 3, "capacity": 6},
     ]
     ## the chart's table is collapsed, the chart itself waits for the script
     assert "<details>" in usage
@@ -442,15 +511,28 @@ def test_the_chart_days_start_at_the_utc_midnight_thirteen_days_back(tmp_path: P
     samples = [
         db.Sample(db.stamp(first - timedelta(minutes=1)), 5, 4, 0, "{}"),
         db.Sample(db.stamp(first), 2, 4, 0, "{}"),
-        db.Sample(db.stamp(now), 1, 4, 0, json.dumps({"turned_away": 2, "max": 3})),
+        db.Sample(
+            db.stamp(now),
+            1,
+            4,
+            0,
+            json.dumps({"turned_away_no_vault": 2, "turned_away_full": 1, "max": 3}),
+        ),
     ]
     conn = db.open_stats(tmp_path / "stats.db")
     try:
         db.write(conn, [], [], samples)
         ## without DEMO_MAX in the extra the capacity is the gateway's limit
         assert stats.days(conn, now) == [
-            {"day": "2026-11-15", "active": 2, "capacity": 4, "turned_away": 0},
-            {"day": "2026-11-28", "active": 1, "capacity": 3, "turned_away": 2},
+            {**DAY, "day": "2026-11-15", "active": 2, "capacity": 4},
+            {
+                **DAY,
+                "day": "2026-11-28",
+                "active": 1,
+                "capacity": 3,
+                "turned_away_no_vault": 2,
+                "turned_away_full": 1,
+            },
         ]
     finally:
         conn.close()

@@ -130,8 +130,8 @@ text from the request:
 
 | Query          | When                                                 | The note                                                  |
 | -------------- | ---------------------------------------------------- | --------------------------------------------------------- |
-| `?note=free`   | the controller has no ready vault (409)              | "No demo vault is free right now. Try again in a minute." |
-| `?note=full`   | a cap of the gateway (`LimitError`)                  | "The demo is full right now. Try again in a few minutes." |
+| `?note=free`   | the controller has no vault ready yet (409)          | "No demo vault is free right now. Try again in a minute." |
+| `?note=full`   | every vault handed out (503) or a gateway cap        | "The demo is full right now. Try again in a few minutes." |
 | `?note=failed` | anything else: the controller, the worker, the login | "The demo could not start. Try again in a minute."        |
 
 Below the button the start page shows the demo's usage (see Usage stats).
@@ -288,8 +288,9 @@ unusable one stops it at the start with a message naming it:
 
 The controller (`bwtidy_demo.controller`, `bwtidy-demo-controller`) keeps
 `DEMO_POOL_READY` vaults ready, hands one out per start and deletes the
-users of ended demos. It never holds more than `DEMO_MAX` vaults ready plus
-handed out, and builds one vault at a time: each costs a bw process and
+users of ended demos. A `DEMO_POOL_READY` above `DEMO_MAX` counts as
+`DEMO_MAX`. It never holds more than `DEMO_MAX` vaults ready plus handed
+out, and builds one vault at a time: each costs a bw process and
 Vaultwarden's KDF, and its requests count against Vaultwarden's rate limit
 for unauthenticated requests. Vaultwarden's data is temporary, so the pool
 starts empty and fills at every start.
@@ -343,7 +344,7 @@ starts empty and fills at every start.
 
 | Route           | Body      | Answer                                                                                                                                                                        |
 | --------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /take`    |           | `{server, email, password}` of a ready vault, now taken. 409 with a text when none is ready                                                                                   |
+| `POST /take`    |           | `{server, email, password}` of a ready vault, now taken. 409 with a text when none is ready yet, 503 with a text when `DEMO_MAX` vaults are handed out                        |
 | `POST /release` | `{email}` | 204 once the user is deleted and forgotten. 400 for an email outside `demo.bwtidy.test`. 502 when Vaultwarden refused: the vault stays taken and the caller releases it again |
 | `GET /status`   |           | `{ready, taken, building, failed, max}`, counts only, `failed` since the start, `max` is `DEMO_MAX`                                                                           |
 
@@ -485,7 +486,7 @@ The defaults, kept after measuring (Memory):
 
 | Limit                        | Default                                      | Setting                                                                  |
 | ---------------------------- | -------------------------------------------- | ------------------------------------------------------------------------ |
-| vaults ready in the pool     | 2                                            | `DEMO_POOL_READY` (controller)                                           |
+| vaults ready in the pool     | 4                                            | `DEMO_POOL_READY` (controller)                                           |
 | vaults ready plus handed out | 6                                            | `DEMO_MAX` (controller)                                                  |
 | visitors at once             | 6                                            | `BWTIDY_MAX_WORKERS=6`                                                   |
 | starts in flight             | 2                                            | `BWTIDY_MAX_PENDING=2` (a start's directory is pending until its unlock) |
@@ -811,13 +812,13 @@ and the MCP token rewrite.
 
 `test_stats.py` runs the wrapper the same way with the usage stats on: the
 events carry the vault id, a sample holds the demo's numbers and the
-controller's counts, a turned away visitor counts, `stats.json` holds no
-vault id or password and the database is read at most once a minute, a
-failing read fails no visitor, the start page renders its numbers and tables
-in the HTML, the static files are served and nothing else, and the vendored
-uPlot files match the sums in `VENDORED.md`. The start page test fixes the
-clock at midday and just after midnight UTC. Its operations stay on the
-current UTC day while the hourly samples can span two days.
+controller's counts, a visitor turned away counts under its reason,
+`stats.json` holds no vault id or password and the database is read at most
+once a minute, a failing read fails no visitor, the start page renders its
+numbers and tables in the HTML, the static files are served and nothing else,
+and the vendored uPlot files match the sums in `VENDORED.md`. The start page
+test fixes the clock at midday and just after midnight UTC. Its operations
+stay on the current UTC day while the hourly samples can span two days.
 
 `bwtidy_demo.vaultwarden` registers and deletes the users. Its module
 docstring says where in Vaultwarden's and the Bitwarden clients' source each
@@ -939,7 +940,7 @@ default. A `.env` beside the compose file or the environment changes it:
 | `DEMO_HOST`                                                              | empty                             | the public host name, for MCP's host check (`BWTIDY_MCP_HOSTS`)                    |
 | `DEMO_SECURE_COOKIES`                                                    | empty                             | `1` behind HTTPS (`BWTIDY_SECURE_COOKIES`)                                         |
 | `DEMO_COOKIE_NOTICE`                                                     | `1`                               | `0` skips the demo's cookie notice (`BWTIDY_COOKIE_NOTICE`)                        |
-| `DEMO_POOL_READY`, `DEMO_MAX`                                            | 2, 6                              | the pool and the visitors at once                                                  |
+| `DEMO_POOL_READY`, `DEMO_MAX`                                            | 4, 6                              | the pool and the visitors at once                                                  |
 | `DEMO_MAX_PENDING`                                                       | 2                                 | starts in flight (`BWTIDY_MAX_PENDING`)                                            |
 | `DEMO_SESSION_IDLE`, `DEMO_SESSION_MAX`                                  | 900, 2700                         | seconds, the idle end and the hard maximum                                         |
 | `DEMO_STATS_DEMOS`                                                       | 30                                | the ended demos the Usage section's active time covers (the wrapper)               |
@@ -1034,9 +1035,10 @@ What the demo adds to bwtidy's stats (`bwtidy_demo/stats.py`):
   (`create_gateway_app(stats_account=...)`), not bwtidy's opaque id. The id
   names a vault that is gone once its demo ended.
 - Each capacity sample's `extra` (`stats_extra`) holds what the demo saw since
-  the last sample: `sessions` (the demo vaults started), `turned_away` (starts
-  that got the "free" or the "full" note from the wrapper, a start the edge
-  limits never reaches it), `wait_ms_total` and `wait_ms_max` (how long the
+  the last sample: `sessions` (the demo vaults started),
+  `turned_away_no_vault` and `turned_away_full` (starts that got the "free" or
+  the "full" note from the wrapper, a start the edge limits never reaches it),
+  `wait_ms_total` and `wait_ms_max` (how long the
   start page made a visitor wait for their vault, from the click until the
   vault was logged in), and the controller's `ready`, `building` and `max`
   (`DEMO_MAX`). The wrapper asks the controller's `GET /status` every 20
@@ -1047,7 +1049,8 @@ HTML itself, so it works without JavaScript:
 
 - The plain numbers of the last 200 days and of today (from midnight UTC):
   the demo vaults used, the UI operations and the MCP calls. Below them the
-  visitors turned away and how long a start took.
+  visitors turned away because no vault was ready, those turned away because
+  the demo was full and how long a start took.
 - The unexpected errors (the ones under Errors) beside them, with the time of
   the last one today or "none today". They cover the last 7 days or the time
   since the running version first showed up, whichever is longer. So a fix
@@ -1070,7 +1073,9 @@ HTML itself, so it works without JavaScript:
 - A bar per UTC day of the last 14 days with today included. Each bar is the
   most demo sessions active at once that day. The capacity (`DEMO_MAX`) runs
   across the bars as a dashed line with a marker on each day a visitor was
-  turned away. A day without a sample has no bar. uPlot draws it from
+  turned away. The legend splits that day's count into no vault ready and
+  full, and the table has a column for each. A day without a sample has no
+  bar. uPlot draws it from
   `/demo/stats.json`, and a table of the same days follows it for screen
   readers, collapsed by default. The legend wraps to fit the chart and shows
   the selected day in UTC.
@@ -1168,10 +1173,12 @@ The budget for a 4 GB x86 VPS, with about 1 GB kept for the OS and peaks:
 | total in the worst case                                                    | about 2,600 |
 
 That is under the 3 GB that remain after the 1 GB, so the default stays at
-`DEMO_MAX=6` and `BWTIDY_MAX_WORKERS=6`, and `DEMO_POOL_READY=2` (a ready
+`DEMO_MAX=6` and `BWTIDY_MAX_WORKERS=6`, and `DEMO_POOL_READY=4` (a ready
 vault is only a user in Vaultwarden, no process, so the pool costs almost
-nothing). 8 visitors would add 440 MiB and reach the limit with full tmpfs,
-so a bigger machine is what raises `DEMO_MAX`, by about 220 MiB each.
+nothing). A build takes about 12 s, so a pool of 4 serves a burst of starts
+while new vaults build. 8 visitors would add 440 MiB and reach the limit with
+full tmpfs, so a bigger machine is what raises `DEMO_MAX`, by about 220 MiB
+each.
 
 ## Private, through an SSH tunnel
 

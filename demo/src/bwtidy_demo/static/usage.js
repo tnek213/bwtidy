@@ -28,7 +28,7 @@
     var active = [];
     var capacity = [];
     var away = [];
-    var counts = [];
+    var days = [];
     var sampled = [];
     var known = null;
     for (var t = start; t <= end; t += DAY) {
@@ -40,8 +40,9 @@
       }
       capacity.push(known);
       // a marker on the capacity line on each day with a visitor turned away
-      away.push(day && day.turned_away > 0 ? day.capacity : null);
-      counts.push(day ? day.turned_away : null);
+      var turned = day ? day.turned_away_no_vault + day.turned_away_full : 0;
+      away.push(turned > 0 ? day.capacity : null);
+      days.push(day || null);
       sampled.push(Boolean(day));
     }
     // the days before the first sample take its capacity, so the line runs across the chart
@@ -53,7 +54,7 @@
     }
     return {
       data: [x, active, capacity, away],
-      counts: counts,
+      days: days,
       sampled: sampled,
       start: start,
       end: end,
@@ -145,7 +146,16 @@
         },
         points: { show: true, size: 9, fill: awayColor, stroke: awayColor },
         value: function (u, v, seriesIndex, index) {
-          return index == null || found.counts[index] == null ? "" : String(found.counts[index]);
+          var day = index == null ? null : found.days[index];
+          if (!day) {
+            return "";
+          }
+          var total = day.turned_away_no_vault + day.turned_away_full;
+          if (!total) {
+            return "0";
+          }
+          var split = day.turned_away_no_vault + " no vault ready, " + day.turned_away_full + " full";
+          return total + " (" + split + ")";
         },
       },
     ];
