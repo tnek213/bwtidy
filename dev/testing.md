@@ -936,7 +936,7 @@ installs it again once its lock file changed), the tag and the commit in
 for the version `package.json` pins, an error when Bitwarden has no such tag)
 and the version in the docs that state it, the digest of each image that the
 `Dockerfile`, `demo/Dockerfile`, `demo/edge/Dockerfile` and `compose.demo.yaml`
-name (its tag stays) and
+name, also the default of an `ARG` there (its tag stays), and
 the commit SHA of each action to the newest release tag of its major version.
 Then it runs `scripts/third-party` and the version check, prints what changed
 per ecosystem and lists the updates beyond the ranges (new majors, newer image
