@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from bwtidy.items.patterns import MAX_VALUE_LEN
 from bwtidy.mcp.vault import AgentVault
+from bwtidy.patterns import LIMITS
 from tests.support.app_env import AppEnv
 from tests.support.mcp_helpers import (
     BROKEN,
@@ -296,7 +296,7 @@ def test_a_datatype_comes_back_when_a_column_that_is_no_secret_uses_it(env: AppE
 
 ## the values to tell apart: conforming, off format with the same length, of another length, on
 ## the other side of the engine's limit
-ORACLE_VALUES = ("123456", "12345x", "x", "1" * (MAX_VALUE_LEN + 1))
+ORACLE_VALUES = ("123456", "12345x", "x", "1" * (LIMITS.max_value_len + 1))
 
 
 @pytest.mark.parametrize(

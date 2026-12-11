@@ -10,15 +10,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from bwtidy.items.patterns import (
-    MAX_DEPTH,
-    MAX_PATTERN_LEN,
-    MAX_REPEAT,
-    MAX_STATES,
-    MAX_VALUE_LEN,
-    CompiledPattern,
-    FormatResult,
-)
+from bwtidy.patterns import LIMITS, CompiledPattern, FormatResult
 from bwtidy.sections.datatypes import Datatype
 
 MAX_ROWS = 500
@@ -187,11 +179,11 @@ class Statistics:
         rows = sorted(self._rows.values(), key=lambda row: row.seconds, reverse=True)
         return {
             "limits": {
-                "maxPatternLen": MAX_PATTERN_LEN,
-                "maxRepeat": MAX_REPEAT,
-                "maxStates": MAX_STATES,
-                "maxDepth": MAX_DEPTH,
-                "maxValueLen": MAX_VALUE_LEN,
+                "maxPatternLen": LIMITS.max_pattern_len,
+                "maxRepeat": LIMITS.max_repeat,
+                "maxStates": LIMITS.max_states,
+                "maxDepth": LIMITS.max_depth,
+                "maxValueLen": LIMITS.max_value_len,
             },
             "reloads": self.reloads,
             "datatypes": [c.json(id_) for id_, c in self._counters.items()],

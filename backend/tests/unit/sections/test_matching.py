@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from bwtidy.items.coordinates import Lookups
-from bwtidy.items.patterns import MAX_VALUE_LEN
+from bwtidy.patterns import LIMITS
 from bwtidy.sections import dump_sections
 from bwtidy.sections.datatypes import Datatype, load_datatypes, parse_datatypes
 from bwtidy.sections.matching import (
@@ -682,7 +682,7 @@ def test_login_uris_takes_the_lowest():
 
 def test_one_uri_too_long_makes_the_whole_column_0():
     datatypes = parse_datatypes([URL])
-    too_long = "https://" + "a" * MAX_VALUE_LEN
+    too_long = "https://" + "a" * LIMITS.max_value_len
     coordinate = one(path("login.uris", URL_ID), type_=LOGIN_TYPE)
     score = fill_score(a_login("https://a.test", too_long), coordinate, datatypes)
     assert score.formats[0].score == 0
@@ -691,7 +691,7 @@ def test_one_uri_too_long_makes_the_whole_column_0():
 
 def test_a_value_too_long_gives_0_and_too_long():
     score = fill_score(
-        item(("PIN", "1" * (MAX_VALUE_LEN + 1), TEXT)),
+        item(("PIN", "1" * (LIMITS.max_value_len + 1), TEXT)),
         one(field("PIN", TEXT, PIN_ID)),
         pin_datatypes(),
     )
@@ -702,7 +702,7 @@ def test_a_value_too_long_gives_0_and_too_long():
 
 def test_a_partial_never_rounds_up_to_a_whole_point():
     datatypes = parse_datatypes([{**PIN, "pattern": "a*"}])
-    almost = "a" * (MAX_VALUE_LEN - 1) + "b"
+    almost = "a" * (LIMITS.max_value_len - 1) + "b"
     score = fill_score(item(("PIN", almost, TEXT)), one(field("PIN", TEXT, PIN_ID)), datatypes)
     assert score.formats[0].score == 0.99
     assert score.filled == 2.99

@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
-from bwtidy.items.patterns import CompiledPattern, PatternError, ValueTooLong, compile_pattern
+from bwtidy.patterns import CompiledPattern, PatternError, ValueTooLong, compile_pattern
 from bwtidy.sections.notes import (
     Change,
     ChangeModel,
