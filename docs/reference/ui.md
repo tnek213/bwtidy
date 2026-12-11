@@ -806,8 +806,7 @@ a link to the source code. Another link leads to the Works for me discussion
 on GitHub. The page also thanks the projects bwtidy is built on and lists
 their packages with their licenses.
 
-bwtidy is licensed under version 3 of the GNU Affero General Public License,
-or (at your option) any later version.
+bwtidy is licensed under the MIT license.
 
 If bwtidy works for you, a thumbs up in Works for me helps others decide. A
 comment helps even more. Name your bwtidy version and whether you use
