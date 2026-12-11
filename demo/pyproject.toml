@@ -36,7 +36,19 @@ line-length = 100
 target-version = "py313"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+## tests: S101 a test states its expectation with assert. S105 a test uses fake passwords and tokens. S106 a test passes fake passwords and tokens. S107 a test uses a fake default password. S108 a test names a scratch path to check path handling, it never writes there. S603 a test runs fixed commands without a shell. S607 a test runs tools by name from PATH, as a developer would
+"tests/**" = ["S101", "S105", "S106", "S107", "S108", "S603", "S607"]
+## S104 the demo listens on all interfaces inside its container on purpose, the network decides who can reach it
+"src/bwtidy_demo/controller.py" = ["S104"]
+## S105 a constant name or label that holds no secret
+"src/bwtidy_demo/gateway.py" = ["S105"]
+## S105 a constant name or label that holds no secret
+"src/bwtidy_demo/init.py" = ["S105"]
+## S608 the SQL text holds only column names and placeholders fixed in the code, every value is a bound parameter
+"src/bwtidy_demo/stats.py" = ["S608"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
