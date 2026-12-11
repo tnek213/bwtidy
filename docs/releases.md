@@ -8,7 +8,9 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- License bwtidy under the MIT license from this version on. Earlier releases
+  keep the license they were published with
+  ([#509](https://github.com/tnek213/bwtidy/pull/509))
 
 ## 1.0.0-beta.11
 
