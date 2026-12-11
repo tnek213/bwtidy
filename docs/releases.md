@@ -8,7 +8,9 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- Run the image's Bitwarden CLI with multer 2.5.0 and tmp 0.2.7, which fix flaws
+  that do not affect bwtidy, as its `bw serve` answers only bwtidy inside the
+  container ([#516](https://github.com/tnek213/bwtidy/pull/516))
 
 ## 1.0.0-beta.12
 
