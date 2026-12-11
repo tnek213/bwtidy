@@ -31,10 +31,8 @@ test('shows the version and the commit from /api/health', async () => {
 
 test('links the license and the source code in a new tab', () => {
   renderPage()
-  expect(
-    screen.getByText(/version 3 of the GNU Affero General Public License, or \(at your option\) any later version/),
-  ).toBeInTheDocument()
-  expect(screen.getByText(/WITHOUT ANY WARRANTY/)).toBeInTheDocument()
+  expect(screen.getByText(/bwtidy is licensed under the MIT license/)).toBeInTheDocument()
+  expect(screen.getByText(/It comes without warranty of any kind/)).toBeInTheDocument()
   expectNewTab(screen.getByRole('link', { name: 'LICENSE' }), `${SOURCE_URL}/blob/main/LICENSE`)
   expectNewTab(screen.getByRole('link', { name: 'Source code' }), SOURCE_URL)
 })

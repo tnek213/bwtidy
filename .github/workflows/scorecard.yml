@@ -1,0 +1,44 @@
+# Rates the repo's security practices with OpenSSF Scorecard on every push to main, weekly and when a branch
+# protection rule changes, reports the findings as code scanning alerts and publishes the score for the badge in
+# README.md. It only reports and never fails ci.
+# publish_results allows no top-level env or defaults, no container and only the actions that Scorecard names.
+name: Scorecard
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "41 5 * * 1"
+  branch_protection_rule:
+  workflow_dispatch:
+
+permissions: read-all
+
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  analysis:
+    if: ${{ github.event.repository.default_branch == github.ref_name }}
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      id-token: write
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # v2.6.0
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+      # v4.39.5
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          sarif_file: results.sarif
+          category: scorecard

@@ -4,15 +4,18 @@
 [![Latest release][release-badge]][releases]
 [![License][license-badge]][license]
 [![Docker image version][docker-badge]][docker-tags]
+[![OpenSSF Scorecard][scorecard-badge]][scorecard]
 
 [ci-badge]: https://github.com/tnek213/bwtidy/actions/workflows/ci.yml/badge.svg
 [ci-workflow]: https://github.com/tnek213/bwtidy/actions/workflows/ci.yml
 [release-badge]: https://img.shields.io/github/v/release/tnek213/bwtidy?include_prereleases
 [releases]: https://github.com/tnek213/bwtidy/releases
-[license-badge]: https://img.shields.io/badge/license-AGPL--3.0--or--later-blue
+[license-badge]: https://img.shields.io/badge/license-MIT-blue
 [license]: https://github.com/tnek213/bwtidy/blob/main/LICENSE
 [docker-badge]: https://img.shields.io/docker/v/tnek213/bwtidy?sort=semver
 [docker-tags]: https://hub.docker.com/r/tnek213/bwtidy/tags
+[scorecard-badge]: https://api.scorecard.dev/projects/github.com/tnek213/bwtidy/badge
+[scorecard]: https://scorecard.dev/viewer/?uri=github.com/tnek213/bwtidy
 
 <!-- intro: the same text in README.md, docs/index.md and
 docker/hub-overview.md -->
@@ -155,14 +158,8 @@ suite locally.
 
 Copyright (C) 2026 Kent Larsson
 
-bwtidy is free software. You can redistribute it or modify it under version 3
-of the GNU Affero General Public License, or (at your option) any later
-version.
-
-bwtidy is distributed in the hope that it will be useful, but WITHOUT ANY
-WARRANTY, without even the implied warranty of MERCHANTABILITY or FITNESS FOR
-A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
-details. The full text is in [LICENSE](LICENSE).
+bwtidy is licensed under the MIT license. The full text is in
+[LICENSE](LICENSE). It comes without warranty of any kind.
 
 bwtidy changes the contents of a password vault. Keep your own Bitwarden
 export, made outside bwtidy, before you use it on a vault you care about.

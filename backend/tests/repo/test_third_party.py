@@ -10,7 +10,7 @@ third_party = load_script("third-party")
 LOCK = {
     "lockfileVersion": 3,
     "packages": {
-        "": {"name": "bwtidy-frontend", "version": "0.1.0-alpha.1", "license": "AGPL-3.0-only"},
+        "": {"name": "bwtidy-frontend", "version": "0.1.0-alpha.1", "license": "MIT"},
         "node_modules/react": {"version": "19.3.1", "license": "MIT"},
         "node_modules/scheduler": {"version": "0.28.0", "license": "MIT"},
         "node_modules/vite": {"version": "8.3.4", "license": "MIT", "dev": True},
