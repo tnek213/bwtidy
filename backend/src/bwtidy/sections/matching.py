@@ -33,7 +33,7 @@ from bwtidy.items.coordinates import (
     flatten,
     is_secret,
 )
-from bwtidy.items.patterns import CompiledPattern, FormatResult, ValueTooLong
+from bwtidy.patterns import CompiledPattern, FormatResult, ValueTooLong
 from bwtidy.sections.datatypes import Datatype
 from bwtidy.sections.templates import (
     AnyCoordinate,
@@ -124,7 +124,7 @@ def lowest_of(results: list[FormatResult | None]) -> FormatResult | None:
 def floored_hundredths(score: float) -> int:
     """The score in whole hundredths, down, so a partial value never counts as a whole point."""
     ## rounded first as 1 - 71/100 is a hair below 0.29 in binary, and a real fraction is never
-    ## this close to a hundredth as a value has at most MAX_VALUE_LEN characters
+    ## this close to a hundredth as a value has at most LIMITS.max_value_len characters
     return math.floor(round(score * 100, 6))
 
 

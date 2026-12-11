@@ -67,14 +67,14 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "S"]
 "src/bwtidy/bw/process.py" = ["S101"]
 ## S101 asserts only narrow a type for the checker, none validates outside input. S105 a constant name or label that holds no secret. S608 the SQL text holds only column names and placeholders fixed in the code, every value is a bound parameter
 "src/bwtidy/db.py" = ["S101", "S105", "S608"]
-## S101 asserts only narrow a type for the checker, none validates outside input
-"src/bwtidy/items/patterns.py" = ["S101"]
 ## S105 a constant name or label that holds no secret
 "src/bwtidy/items/ssh_keys.py" = ["S105"]
 ## S101 asserts only narrow a type for the checker, none validates outside input
 "src/bwtidy/main.py" = ["S101"]
 ## S105 a constant name or label that holds no secret
 "src/bwtidy/mcp/texts.py" = ["S105"]
+## S101 asserts only narrow a type for the checker, none validates outside input
+"src/bwtidy/patterns/automaton.py" = ["S101"]
 ## S105 a constant name or label that holds no secret
 "src/bwtidy/protocol.py" = ["S105"]
 ## S101 asserts only narrow a type for the checker, none validates outside input. S105 a constant name or label that holds no secret
@@ -181,7 +181,7 @@ layers = [
     "bwtidy.items",
     "bwtidy.bw",
     "bwtidy.config | bwtidy.login_state | bwtidy.stats",
-    "bwtidy.version | bwtidy.protocol | bwtidy.logs | bwtidy.timing | bwtidy.validation | bwtidy.passphrase | bwtidy.mcp_token | bwtidy.db",
+    "bwtidy.version | bwtidy.protocol | bwtidy.logs | bwtidy.timing | bwtidy.validation | bwtidy.passphrase | bwtidy.mcp_token | bwtidy.db | bwtidy.patterns",
 ]
 
 [[tool.importlinter.contracts]]
@@ -237,3 +237,35 @@ name = "The vocabulary knows no state and no bw"
 type = "forbidden"
 source_modules = ["bwtidy.operations", "bwtidy.sections", "bwtidy.items"]
 forbidden_modules = ["bwtidy.vault", "bwtidy.writes", "bwtidy.queue", "bwtidy.bw"]
+
+[[tool.importlinter.contracts]]
+name = "The pattern engine imports nothing of bwtidy"
+type = "forbidden"
+source_modules = ["bwtidy.patterns"]
+forbidden_modules = [
+    "bwtidy.main",
+    "bwtidy.api",
+    "bwtidy.mcp",
+    "bwtidy.queue",
+    "bwtidy.writes",
+    "bwtidy.worker",
+    "bwtidy.session",
+    "bwtidy.backups",
+    "bwtidy.vault",
+    "bwtidy.operations",
+    "bwtidy.sections",
+    "bwtidy.items",
+    "bwtidy.bw",
+    "bwtidy.gateway",
+    "bwtidy.stats",
+    "bwtidy.config",
+    "bwtidy.login_state",
+    "bwtidy.version",
+    "bwtidy.protocol",
+    "bwtidy.logs",
+    "bwtidy.timing",
+    "bwtidy.validation",
+    "bwtidy.passphrase",
+    "bwtidy.mcp_token",
+    "bwtidy.db",
+]

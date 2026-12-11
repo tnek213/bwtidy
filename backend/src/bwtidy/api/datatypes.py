@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Request
 from bwtidy.api.app_state import app_state
 from bwtidy.api.deps import Session
 from bwtidy.api.sections import body_changes, current_datatypes, queue_changes
-from bwtidy.items.patterns import CompiledPattern, FormatResult, PatternError
+from bwtidy.patterns import CompiledPattern, FormatResult, PatternError
 from bwtidy.queue.view import DATATYPES_SUMMARY
 from bwtidy.sections import SectionChange
 from bwtidy.sections.datatypes import (

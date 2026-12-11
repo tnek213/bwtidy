@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from bwtidy.items.patterns import MAX_VALUE_LEN
+from bwtidy.patterns import LIMITS
 from bwtidy.sections.datatypes import (
     MAX_EXAMPLES,
     InvalidDatatypes,
@@ -77,7 +77,7 @@ def test_a_valid_section_is_read_with_its_facts():
         ({**PIN, "examples": "1234"}, "examples"),
         ({**PIN, "examples": [1234]}, "examples"),
         ({**PIN, "examples": ["1234", "12"]}, "example 2 does not match"),
-        ({**PIN, "examples": ["1" * (MAX_VALUE_LEN + 1)]}, "example 1 is too long"),
+        ({**PIN, "examples": ["1" * (LIMITS.max_value_len + 1)]}, "example 1 is too long"),
         ({**PIN, "examples": ["1234"] * (MAX_EXAMPLES + 1)}, "more than"),
         ({**PIN, "counterExamples": ["1234"]}, "counter-example 1 matches"),
         ("no object", "an object"),
