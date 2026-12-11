@@ -3,8 +3,8 @@
 bwtidy is beta software made with AI, and it changes the contents of a
 password vault. [README.md](README.md) has a note on how it is made.
 
-There is no support promise and no fixed response time. Reports are read and
-answered when there is time.
+There is no support promise. A vulnerability report gets its first answer
+within 14 days. A fix and other reports have no fixed time.
 
 ## Supported versions
 
