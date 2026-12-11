@@ -4,11 +4,12 @@
 ## Build it from the repo root, as compose.demo.yaml does:
 ##   docker build -f demo/Dockerfile --build-arg BWTIDY_IMAGE=IMAGE .
 
-## the normal image, our own. The default is the newest release. A deploy builds this file from a
+## the normal image, our own. The default is the newest release as of the last scripts/update-deps
+## run, the tag latest pinned by its digest. A deploy builds this file from a
 ## release's git tag and pins the image of that version (tnek213/bwtidy:1.0.0-beta.3), and
 ## scripts/demo-stack passes the image it builds from the worktree. An ARG before the first FROM
 ## is the only kind a FROM line can use.
-ARG BWTIDY_IMAGE=docker.io/tnek213/bwtidy:latest
+ARG BWTIDY_IMAGE=docker.io/tnek213/bwtidy:latest@sha256:9044cd610aada42cfe2cc668bdeca83cd353440ade009b2b8bbb7c0dbf0dba5f
 
 ## the same uv as the normal Dockerfile, pinned the same way
 FROM ghcr.io/astral-sh/uv:0.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv

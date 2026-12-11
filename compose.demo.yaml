@@ -14,8 +14,9 @@ x-demo-image: &demo-image
     context: ${DEMO_BUILD_CONTEXT:-.}
     dockerfile: demo/Dockerfile
     args:
-      ## a deploy pins the version of the git tag it builds from instead of latest
-      BWTIDY_IMAGE: ${BWTIDY_IMAGE:-docker.io/tnek213/bwtidy:latest}
+      ## passed only when set: a deploy pins the version of the git tag it builds from, and
+      ## otherwise the default of demo/Dockerfile (latest, pinned by digest) applies
+      - BWTIDY_IMAGE
 
 ## the same as compose.yaml: the logs of a long running container never fill the disk
 x-logging: &logging

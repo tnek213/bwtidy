@@ -3,8 +3,8 @@
 bwtidy is beta software made with AI, and it changes the contents of a
 password vault. [README.md](README.md) has a note on how it is made.
 
-There is no support promise and no fixed response time. Reports are read and
-answered when there is time.
+There is no support promise. A vulnerability report gets its first answer
+within 14 days. A fix and other reports have no fixed time.
 
 ## Supported versions
 
@@ -49,6 +49,16 @@ with the GitHub CLI:
 
 ```sh
 gh attestation verify oci://docker.io/tnek213/bwtidy:latest --owner tnek213
+```
+
+From the next release on, the same attestation is also attached to each GitHub
+release as `bwtidy-VERSION.intoto.jsonl`. Download it from the release and
+check the image of that version against it, without asking GitHub for the
+attestation:
+
+```sh
+gh attestation verify oci://docker.io/tnek213/bwtidy:VERSION --owner tnek213 \
+  --bundle bwtidy-VERSION.intoto.jsonl
 ```
 
 ## Scanning the image
