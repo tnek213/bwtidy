@@ -81,3 +81,11 @@ Never report a vulnerability in a public issue or a pull request.
 
 Never put vault contents, secrets, tokens or backups in a report. Describe
 them instead, and say which version you ran (the About page shows it).
+
+## How a report is handled
+
+A report gets its first answer within 14 days. The maintainer confirms the
+vulnerability in a draft security advisory, which only the maintainers and the
+reporter see. The fix comes in a new release whose release notes list the
+advisory under Security. The advisory is published with that release and
+names its severity, the versions it affects and the version that fixes it.
