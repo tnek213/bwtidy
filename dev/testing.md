@@ -17,6 +17,7 @@ and e2e tests run on is in [The dev vault](dev-vault.md).
 | Docs        | `backend/tests/e2e/docs`                                                                              | `scripts/docs-shots`                                      |
 | Demo        | `demo/tests`, the demo's own project                                                                  | `scripts/ci`, with fakes                                  |
 | Demo stack  | `demo/tests/stack`                                                                                    | `scripts/demo-stack test`, against the running demo stack |
+| Fuzz        | `backend/fuzz`, the pattern engine with Atheris                                                       | `scripts/fuzz`, `fuzz.yml`                                |
 
 ## The check tiers
 
@@ -1031,6 +1032,62 @@ code, and its parameters follow in a table.
 
 `scripts/ci` then builds the documentation site strictly, see
 [Releasing](release.md#the-documentation-site).
+
+## Fuzzing
+
+`backend/fuzz/fuzz_patterns.py` fuzzes the pattern engine
+(`backend/src/bwtidy/patterns`) with [Atheris](https://github.com/google/atheris),
+a coverage guided fuzzer built on libFuzzer. The engine reads untrusted
+patterns and values, so the target checks the promises of the package
+docstring for every input:
+
+- `compile_pattern` raises nothing but a `PatternError`.
+- `score` raises nothing but a `ValueTooLong`, and that only for a value
+  longer than `LIMITS.max_value_len` after NFC normalization.
+- The distance is 0 or more and the score lies between 0 and 1.
+- The score is 1 exactly when the distance is 0, and `first_edit` and
+  `expected` are None exactly then.
+- `first_edit` lies within the NFC value.
+- A second score of the same value gives the same result.
+
+A broken promise raises, and so does any other error. libFuzzer reports both
+as a crash and an input that takes more than 5 seconds as a timeout. An input
+is one byte of flags followed by UTF-8 text. Bit 0 of the flags is
+`ignore_case` and bit 1 `whole_value`. The text is the pattern, a NUL and the
+value. The checks are a plain function (`check`), so
+`backend/tests/scripts/test_fuzz_patterns.py` runs every seed through them
+without Atheris in `scripts/ci`.
+
+`scripts/fuzz [SECONDS]` runs the target in one process for SECONDS (300 by
+default). It installs Atheris from the dependency group `fuzz`, which no other
+command syncs and the image leaves out. It fuzzes a copy of the seed corpus in
+a temporary directory, so new inputs stay out of the repo. A finding goes to
+the directory it prints or the one `--findings DIR` names. The script then
+fails.
+
+The workflow `fuzz.yml` runs `scripts/fuzz` for 600 seconds on a pull request
+that changes the engine, the target, `scripts/fuzz` or the workflow. It runs
+for 1800 seconds every week. On a finding it fails and uploads the input as the
+artifact `fuzz-findings`. It is not a required check.
+
+The seed corpus in `backend/fuzz/corpus/patterns` holds at most 40 small
+files. Each one is a pattern of the unit tests in `backend/tests/unit/patterns`
+with a value, written with the target's `encode`. The name says which kind it
+is. A `valid-` seed holds a pattern the engine takes and a `refused-` seed one
+that it refuses. A `slowest-` seed holds a pattern of `SLOWEST` in
+`test_score.py` with its longest value. A new seed follows the same naming.
+
+To act on a finding, reproduce it with the target and the input file:
+
+```sh
+cd backend
+uv run --locked --group fuzz python fuzz/fuzz_patterns.py FILE
+```
+
+A crash, a broken promise or a slow input is a bug of the pattern engine. A
+slow input or anything else someone could use against a bwtidy server is a
+security issue and goes in a draft security advisory, as `SECURITY.md` says.
+Anything else is a bug issue. Add the input as a seed once the fix is in.
 
 ## The demo stack test
 

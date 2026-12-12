@@ -41,10 +41,13 @@ docs = [
     "resvg-py>=0.5.0,<0.6",
     "zensical==0.1.5",
 ]
+fuzz = [
+    "atheris>=3.1.0,<4",
+]
 
 [tool.ty.environment]
-## stubs for packages that ship none (see typings/pyrage), and scripts/ with devlib and the
-## scripts that the scripts and the tests import
+## stubs for packages that ship none (see typings/pyrage) or that only the group fuzz installs
+## (typings/atheris), and scripts/ with devlib and the scripts that the scripts and the tests import
 extra-paths = ["typings", "../scripts"]
 
 [tool.ruff]
@@ -135,6 +138,8 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "S"]
 "../scripts/docs-site" = ["S101", "S310", "S603", "S607"]
 ## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
 "../scripts/e2e" = ["S603"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/fuzz" = ["S603", "S607"]
 ## S108 a fixed scratch path inside a throwaway dev container or smoke test, holds no secret. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
 "../scripts/image-smoke" = ["S108", "S603", "S607"]
 ## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line

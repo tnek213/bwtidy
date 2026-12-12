@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""fuzz: fuzz the pattern engine with Atheris for a time budget.
+
+  scripts/fuzz [SECONDS] [--findings DIR]
+
+Runs backend/fuzz/fuzz_patterns.py in one process for SECONDS (default 300) through
+`uv run --locked --group fuzz`. It fuzzes a copy of backend/fuzz/corpus/patterns in a temporary
+directory, so the inputs it finds stay out of the repo. A crashing or slow input goes to DIR
+(default a new temporary directory), which it prints. Exits with the fuzzer's status, not 0 on a
+finding. Never more than one process: the fuzzer runs no jobs or workers of its own.
+"""
+
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from devlib.paths import ROOT
+
+BACKEND = ROOT / "backend"
+TARGET = Path("fuzz") / "fuzz_patterns.py"
+CORPUS = BACKEND / "fuzz" / "corpus" / "patterns"
+DEFAULT_SECONDS = 300
+## seconds one input may take before libFuzzer reports it as slow
+TIMEOUT = 5
+RSS_LIMIT_MB = 2048
+USAGE = "usage: fuzz [SECONDS] [--findings DIR]"
+
+
+class Options:
+    def __init__(self, seconds: int, findings: Path | None) -> None:
+        self.seconds = seconds
+        self.findings = findings
+
+
+def parse(args: list[str]) -> Options:
+    """The options, SystemExit with the usage on anything else."""
+    seconds = DEFAULT_SECONDS
+    findings = None
+    rest = list(args)
+    if "--findings" in rest:
+        index = rest.index("--findings")
+        if index + 1 >= len(rest):
+            raise SystemExit(USAGE)
+        findings = Path(rest[index + 1])
+        del rest[index : index + 2]
+    if len(rest) > 1:
+        raise SystemExit(USAGE)
+    if rest:
+        if not rest[0].isdigit() or int(rest[0]) < 1:
+            raise SystemExit(f"fuzz: SECONDS must be a whole number above 0\n{USAGE}")
+        seconds = int(rest[0])
+    return Options(seconds, findings)
+
+
+def command(seconds: int, corpus: Path, findings: Path) -> list[str]:
+    return [
+        "uv",
+        "run",
+        "--locked",
+        "--group",
+        "fuzz",
+        "python",
+        str(TARGET),
+        f"-max_total_time={seconds}",
+        f"-timeout={TIMEOUT}",
+        f"-rss_limit_mb={RSS_LIMIT_MB}",
+        f"-artifact_prefix={findings}/",
+        str(corpus),
+    ]
+
+
+def main(args: list[str]) -> int:
+    options = parse(args)
+    findings = options.findings or Path(tempfile.mkdtemp(prefix="bwtidy-fuzz-findings-"))
+    findings.mkdir(parents=True, exist_ok=True)
+    findings = findings.resolve()
+    print(f"fuzz: findings go to {findings}", flush=True)
+    with tempfile.TemporaryDirectory(prefix="bwtidy-fuzz-corpus-") as scratch:
+        corpus = Path(scratch) / "patterns"
+        shutil.copytree(CORPUS, corpus)
+        status = subprocess.run(
+            command(options.seconds, corpus, findings), cwd=BACKEND, check=False
+        ).returncode
+    found = sorted(path.name for path in findings.iterdir())
+    if status != 0 or found:
+        print(f"fuzz: a finding in {findings}: {', '.join(found) or 'none written'}", flush=True)
+        return status or 1
+    print(f"fuzz: no finding in {options.seconds} seconds", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
