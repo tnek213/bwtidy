@@ -1,0 +1,70 @@
+# Checks the Dockerfiles for misconfigurations with `trivy config` on a pull request or push to main that changes
+# one of them, the ignore file or this workflow, weekly and on demand. Trivy has no checks of Compose files, so
+# it scans the Dockerfiles alone. The findings go to code scanning. It only reports and is not a required check:
+# a finding never fails the job, only a Trivy that cannot run does.
+# It installs the Trivy release binary checked against the SHA-256 below, not trivy-action, whose tags were once
+# moved to other code.
+name: Trivy config
+
+on:
+  pull_request:
+    paths:
+      - "**/Dockerfile"
+      - .trivyignore.yaml
+      - .github/workflows/trivy-config.yml
+  push:
+    branches:
+      - main
+    paths:
+      - "**/Dockerfile"
+      - .trivyignore.yaml
+      - .github/workflows/trivy-config.yml
+  schedule:
+    - cron: "37 4 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trivy-config-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # to upload the scan to code scanning
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      TRIVY_VERSION: 0.77.0
+      # the line of trivy_0.77.0_Linux-64bit.tar.gz in trivy_0.77.0_checksums.txt of the release, whose sigstore
+      # bundle was verified against the release workflow of aquasecurity/trivy (dev/testing.md, Trivy config scan)
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Trivy
+        working-directory: ${{ runner.temp }}
+        run: |
+          tarball="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSL --retry 3 -o "$tarball" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$tarball"
+          echo "$TRIVY_SHA256  $tarball" | sha256sum -c -
+          mkdir trivy
+          tar -xzf "$tarball" -C trivy trivy
+          echo "$RUNNER_TEMP/trivy" >> "$GITHUB_PATH"
+      - name: Scan the Dockerfiles
+        run: >-
+          trivy config --ignorefile .trivyignore.yaml --format sarif --output trivy-config.sarif --exit-code 0 .
+      # a pull request from a fork gets no token that may write to code scanning
+      # v4.39.5
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          sarif_file: trivy-config.sarif
+          category: trivy-config
