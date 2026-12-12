@@ -147,9 +147,11 @@ test('a secret cell shows the mask and reveals the value on click for 30 seconds
     expect.objectContaining({ method: 'GET' }),
   )
 
+  // The effect that starts the reveal timer can run after the click shows the value, during
+  // advanceClock, and the clock that also moves with real time can tick in between.
   await advanceClock(REVEAL_MS)
 
-  expect(within(secret).getByTestId('secret-value')).toHaveTextContent('•'.repeat(8))
+  await waitFor(() => expect(within(secret).getByTestId('secret-value')).toHaveTextContent('•'.repeat(8)))
   expect(screen.queryByText('hunter2')).toBeNull()
 })
 
