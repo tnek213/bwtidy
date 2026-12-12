@@ -1100,6 +1100,53 @@ slow input or anything else someone could use against a bwtidy server is a
 security issue and goes in a draft security advisory, as `SECURITY.md` says.
 Anything else is a bug issue. Add the input as a seed once the fix is in.
 
+## Semgrep scan
+
+[Semgrep CE](https://semgrep.dev) scans the code with these packs of
+community rules from its registry:
+
+- `p/python` and `p/fastapi` for the backend, the demo and the scripts
+- `p/typescript` and `p/react` for the frontend
+- `p/dockerfile` for `Dockerfile`, `demo/Dockerfile` and `demo/edge/Dockerfile`
+- `p/secrets` for credentials in any of them
+
+It scans `backend/src`, `backend/fuzz`, `frontend/src`, `scripts` and `demo`
+besides the Dockerfiles. The ignore file `.semgrepignore` leaves out the rest,
+such as the tests and the docs. It also leaves out the workflows, which CodeQL
+scans.
+
+The workflow `semgrep.yml` runs the scan on a pull request or a push to main
+that changes the scanned code, `.semgrepignore` or the workflow. It also runs
+weekly and on demand. It runs in the image `semgrep/semgrep`, pinned by tag
+and digest in the workflow. It names its packs and so needs no semgrep.dev
+account. It sends no metrics (`--metrics=off`). It uploads the findings to
+code scanning in the category `semgrep`. It only reports: a finding never
+fails the job, so it is not a required check.
+
+To run the same scan locally, take the step "Scan the code" of the workflow.
+Run its commands from the repo root in a shell of the image, with IMAGE the
+`container.image` of the workflow:
+
+```sh
+docker run --rm -it -v "$PWD:/src" -w /src --entrypoint bash IMAGE
+```
+
+Drop `--sarif --output semgrep.sarif` to see the findings as text.
+
+To triage a new finding, read the rule that the finding names and the lines it
+points to:
+
+- A finding that someone could use against a bwtidy server is a security
+  issue and goes in a draft security advisory, as `SECURITY.md` says.
+- Any other real flaw is a bug issue. The fix changes the code.
+- A false positive or a rule that does not fit bwtidy gets an `--exclude-rule`
+  with its id in the list `excluded` of the workflow. A comment line above it
+  says why.
+
+Semgrep CE can only exclude a whole rule, by id or by path. The inline
+`nosemgrep` comments are not used, as the comments of the repo go on their own
+line. `backend/tests/repo/test_semgrep_workflow.py` checks the workflow.
+
 ## Trivy config scan
 
 [Trivy](https://trivy.dev) checks the Dockerfiles (`Dockerfile`,
