@@ -7,6 +7,9 @@
 FROM nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
 
 ## the modes are set here, not taken from the checkout: a checkout made with umask 077 leaves the
-## files to their owner, and the edge's root has no CAP_DAC_OVERRIDE to read them anyway
+## files to their owner, and the edge's root has no CAP_DAC_OVERRIDE to read them anyway. The base
+## image has no /etc/nginx/templates, and a COPY that creates it gives it a mode that depends on the
+## BuildKit version (a current one gives it the file's 0644, with no search bit).
+RUN install -d -m 0755 /etc/nginx/templates
 COPY --chmod=0644 demo/edge/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --chmod=0755 demo/edge/15-trusted-proxies.sh /docker-entrypoint.d/15-trusted-proxies.sh
