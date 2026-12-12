@@ -29,7 +29,7 @@ def change_log_row(page: Page, operation: str, item: str) -> Locator:
 def restore(page: Page, api: Api, entry: Locator, item: str, text: str) -> None:
     """Press Restore on the row, check the plan names the item, queue it and commit it."""
     after = last_entry_id(api)
-    entry.get_by_role("button", name="Restore").click()
+    entry.get_by_role("button", name="Restore", exact=True).click()
     dialog = page.get_by_role("dialog", name="Restore")
     expect(dialog).to_contain_text("Put these items back as they were before this change")
     plan = dialog.get_by_role("list", name="What the restore does")
@@ -75,7 +75,7 @@ def test_restore_puts_old_notes_back(unlocked_page: Page, api: Api):
     expect(restore_row).to_be_visible()
     expect(restore_row.get_by_role("cell").nth(4)).to_have_text("OK")
     ## a restore has a backup of its own, so it can be restored too
-    expect(restore_row.get_by_role("button", name="Restore")).to_be_visible()
+    expect(restore_row.get_by_role("button", name="Restore", exact=True)).to_be_visible()
 
     ## the restore row names the backup of the change it restored, and links to that change
     log = api.get("/api/change-log")

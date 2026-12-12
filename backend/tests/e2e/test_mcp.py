@@ -721,7 +721,7 @@ def test_a_proposed_attachment_rename_is_approved_and_restored_from_the_change_l
     expect(row).to_contain_text("Rename attachment")
     expect(row).to_contain_text(f"Attachment {attachment['id']} replaced by {renamed['id']}")
     after = last_entry_id(api)
-    row.get_by_role("button", name="Restore").click()
+    row.get_by_role("button", name="Restore", exact=True).click()
     restore = page.get_by_role("dialog", name="Restore")
     expect(restore).to_contain_text("Give the attachment back the name it had before this change")
     expect(restore).to_contain_text(

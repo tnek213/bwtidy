@@ -159,7 +159,7 @@ def test_a_changed_master_password_asks_for_the_previous_one(unlocked_page: Page
     expect(prompt).to_have_count(0)
 
     entry = change_log_row(page)
-    restore = entry.get_by_role("button", name="Restore")
+    restore = entry.get_by_role("button", name="Restore", exact=True)
     expect(restore).to_have_attribute("title", NEEDS_EARLIER)
     expect(restore).to_have_class(re.compile("MuiButton-colorWarning"))
     restore.click()
@@ -186,7 +186,9 @@ def test_a_changed_master_password_asks_for_the_previous_one(unlocked_page: Page
     commit_new_entries(api, after)
     restored = rows_by_name(api)[NAME]["cells"].get("notes") == old_notes
     assert restored, "the notes are not the old ones after the restore"
-    expect(entry.get_by_role("button", name="Restore")).not_to_have_class(
+    ## the log shows the restore, so the row now holds a Restored button beside Restore
+    expect(entry.get_by_role("button", name=re.compile(r"^Restored "))).to_be_visible()
+    expect(entry.get_by_role("button", name="Restore", exact=True)).not_to_have_class(
         re.compile("MuiButton-colorWarning")
     )
 
