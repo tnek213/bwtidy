@@ -175,14 +175,17 @@ def newer_majors(tag: str, tags: list[str]) -> list[str]:
 def image_refs(text: str) -> list[ImageRef]:
     """Every image with a tag in a Dockerfile or a compose file.
 
-    In a Dockerfile the syntax line and the FROM lines, in a compose file the image lines. A
-    FROM of an earlier stage (FROM node AS frontend) names no tag and is left out, as is an
+    In a Dockerfile the syntax line, the FROM lines and the ARG lines whose default is an image
+    with a tag (ARG NAME=IMAGE:TAG, with or without @DIGEST), in a compose file the image
+    lines. A FROM of an earlier stage (FROM node AS frontend) names no tag and is left out, as is an
     image that comes from a variable (FROM ${BWTIDY_IMAGE}, image: ${DEMO_IMAGE:-name:tag}):
     that one is ours, or picked by whoever runs it.
     """
     refs = []
     for index, line in enumerate(text.splitlines()):
-        match = re.match(r"(?:# syntax=|FROM\s+(?:--platform=\S+\s+)?|\s*image:\s+)(\S+)", line)
+        match = re.match(
+            r"(?:# syntax=|FROM\s+(?:--platform=\S+\s+)?|ARG\s+\w+=|\s*image:\s+)(\S+)", line
+        )
         if match is None or "$" in match[1]:
             continue
         name, _, digest = match[1].partition("@")

@@ -5,6 +5,7 @@
 [![License][license-badge]][license]
 [![Docker image version][docker-badge]][docker-tags]
 [![OpenSSF Scorecard][scorecard-badge]][scorecard]
+[![OpenSSF Best Practices][best-practices-badge]][best-practices]
 
 [ci-badge]: https://github.com/tnek213/bwtidy/actions/workflows/ci.yml/badge.svg
 [ci-workflow]: https://github.com/tnek213/bwtidy/actions/workflows/ci.yml
@@ -16,6 +17,8 @@
 [docker-tags]: https://hub.docker.com/r/tnek213/bwtidy/tags
 [scorecard-badge]: https://api.scorecard.dev/projects/github.com/tnek213/bwtidy/badge
 [scorecard]: https://scorecard.dev/viewer/?uri=github.com/tnek213/bwtidy
+[best-practices-badge]: https://www.bestpractices.dev/projects/18031/badge
+[best-practices]: https://www.bestpractices.dev/projects/18031
 
 <!-- intro: the same text in README.md, docs/index.md and
 docker/hub-overview.md -->

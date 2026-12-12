@@ -937,7 +937,7 @@ installs it again once its lock file changed), the tag and the commit in
 for the version `package.json` pins, an error when Bitwarden has no such tag)
 and the version in the docs that state it, the digest of each image that the
 `Dockerfile`, `demo/Dockerfile`, `demo/edge/Dockerfile` and `compose.demo.yaml`
-name (its tag stays) and
+name, also the default of an `ARG` there (its tag stays), and
 the commit SHA of each action to the newest release tag of its major version.
 Then it runs `scripts/third-party` and the version check, prints what changed
 per ecosystem and lists the updates beyond the ranges (new majors, newer image
@@ -966,6 +966,14 @@ node-forge to 1.4.4. The CLI 2026.11.1 depends on node-forge 1.4.0 exactly,
 which has a flaw in how it verifies signatures (CVE-2026-85393). The override
 goes once `@bitwarden/cli` itself depends on node-forge 1.4.4 or later.
 `tests/repo/test_locks.py` checks that the lock file installs such a version.
+The entry also sets multer to 2.5.0 and tmp to 0.2.7. The CLI depends on
+multer 2.4.0 exactly (GHSA-q7qp-rjg7-q26m, a denial of service, fixed in
+2.5.0), and its `external-editor` asks for tmp ^0.0.33 (GHSA-52f5-9888-hmc6,
+fixed in 0.2.4, and GHSA-ph9p-34f9-6g65, fixed in 0.2.6). They do not affect
+bwtidy in practice, as `bw serve` answers only bwtidy inside the container,
+but OpenSSF Scorecard counts them. `tests/repo/test_locks.py` checks that the
+lock file installs multer 2.5.0 or later and tmp 0.2.6 or later. Each of these
+two overrides goes once `@bitwarden/cli` itself depends on a fixed version.
 `--cli-pin` and the workflow of Dependabot's pull requests change only the
 CLI's version, so they keep the entry.
 

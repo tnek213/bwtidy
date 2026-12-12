@@ -46,8 +46,9 @@ gate that is already done.
   steps of [Restore a vault from a backup](../restore.md) into a fresh
   Bitwarden account and into a fresh Vaultwarden account. That page notes the
   release the drill was done with.
-- bwtidy holds the passing badge of the [OpenSSF Best
-  Practices](https://www.bestpractices.dev) program.
+- ✓ bwtidy holds the passing badge of the [OpenSSF Best
+  Practices](https://www.bestpractices.dev) program. Earned on 2026-12-12 as
+  [project 18031](https://www.bestpractices.dev/en/projects/18031).
 - ✓ An upgrade from one beta to the next that goes through a migration and is
   tested. Done with the upgrade from 1.0.0-beta.3 to
   [1.0.0-beta.4](../releases.md#100-beta4), which migrates the usage stats
