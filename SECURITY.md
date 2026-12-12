@@ -28,6 +28,9 @@ Only the newest release and the `main` branch.
   available fixes to GitHub code scanning.
 - Trivy checks the Dockerfiles for misconfigurations on every change to them
   and weekly. Its findings are in GitHub code scanning.
+- Semgrep CE scans the Python and TypeScript code and the Dockerfiles with
+  community rules on every change to them and weekly. Its findings are in
+  GitHub code scanning.
 - OpenSSF Scorecard rates the repo's security practices weekly and on every
   push to main. Its findings are in GitHub code scanning and its score is
   public.
