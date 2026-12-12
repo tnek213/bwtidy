@@ -17,6 +17,8 @@ Only the newest release and the `main` branch.
 - Ruff's flake8-bandit rules lint the Python code on every pull request.
 - The pattern engine reads untrusted patterns. Atheris fuzzes it on every
   change to it and weekly.
+- The OWASP ZAP baseline passively scans the demo stack's web UI weekly. It
+  spiders the demo and reports what it sees, without attacks.
 - Dependabot proposes weekly version updates for uv and npm as well as Docker
   images in Dockerfiles and Compose files. It also updates GitHub Actions and
   opens security updates for vulnerable dependencies. A version update waits a

@@ -1,0 +1,37 @@
+# The rules file of the OWASP ZAP baseline scan (.github/workflows/zap-baseline.yml, dev/testing.md).
+# One line per alert id, tab separated: the id, IGNORE, INFO, WARN or FAIL, and the alert's name in parentheses.
+# An id that is not listed stays WARN. Every IGNORE has a comment line above it that says why.
+
+# The one cookie it flags is the demo's consent cookie (bwtidy_consent=accepted). It holds no secret and
+# grants nothing, so a script that reads it learns only that the visitor agreed. The session and account
+# cookies of the app and the demo are set HttpOnly.
+10010	IGNORE	(Cookie No HttpOnly Flag)
+
+# It matches words such as WHERE or TODO in the comments of the demo's own static files, which are plain
+# English notes on the code and hold nothing private.
+10027	IGNORE	(Information Disclosure - Suspicious Comments)
+
+# Informational only: it lists which answers a cache may store. The pages are no-store on purpose and the
+# static files are cached for an hour, both as intended.
+10049	IGNORE	(Non-Storable Content)
+
+# The header only limits what browser features (camera, location, payment) a page and its frames may use.
+# bwtidy uses none of them and loads no third-party content, so there is nothing for it to restrict.
+10063	IGNORE	(Permissions Policy Header Not Set)
+
+# The demo's forms (consent, start, end) refuse a request whose Sec-Fetch-Site is cross-site, and the
+# session cookies are SameSite=Strict, so a token in the form adds nothing.
+10202	IGNORE	(Absence of Anti-CSRF Tokens)
+
+# Informational only: it marks the answer that sets a session cookie, which it found on the demo's pages.
+10112	IGNORE	(Session Management Response Identified)
+
+# Informational only: a hint to use the Ajax spider when a page has scripts but no links. The demo's start page
+# is plain HTML forms, its scripts only draw the usage chart.
+10109	IGNORE	(Modern Web Application)
+
+# The rule covers the cross-origin isolation headers (CORP, COEP and COOP). bwtidy needs no cross-origin
+# isolation (no SharedArrayBuffer), opens no window of another site, and the answers that hold vault data are
+# JSON from the API, which the browser's ORB already keeps from a cross-origin page. The start page and the
+# static files hold nothing private.
+90004	IGNORE	(Cross-Origin-Resource-Policy Header Missing or Invalid)
