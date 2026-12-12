@@ -1138,10 +1138,11 @@ The workflow `zap-baseline.yml` runs it every week, on demand and on a pull
 request that changes `.zap/` or the workflow. It starts the demo stack, runs
 `zap-baseline.py` from the `zaproxy/zap-stable` image (pinned by tag and
 digest) with the rules file and `-I`, and uploads `zap-report.html` and
-`zap-report.json` as the artifact `zap-report`. It brings the stack down on
-every outcome. Findings never fail the job: `-I` keeps warnings from failing
-it and the rules file sets no alert to FAIL, so only a scan that cannot run
-fails. It is not a required check. The baseline script cannot ask for the
+`zap-report.json` as the artifact `zap-report`. When a step fails it prints
+the stack's state and logs. It brings the stack down on every outcome.
+Findings never fail the job: `-I` keeps warnings from failing it and the rules
+file sets no alert to FAIL, so only a scan that cannot run fails. It is not a
+required check. The baseline script cannot ask for the
 reports add-on's SARIF template, so nothing goes to code scanning. At start
 the baseline installs and updates its passive scan rules, so a new rule can
 report something the week after a ZAP release.

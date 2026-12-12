@@ -104,3 +104,10 @@ def test_every_ignored_alert_says_why():
         assert name.startswith("(") and name.endswith(")"), line
         if level == "IGNORE":
             assert number > 0 and lines[number - 1].startswith("# "), line
+
+
+def test_a_failure_shows_the_stacks_logs_before_it_comes_down():
+    logs, step = step_running("scripts/demo-stack compose logs")
+    down, _ = step_running("scripts/demo-stack down")
+    assert step["if"] == "${{ failure() }}"
+    assert logs < down

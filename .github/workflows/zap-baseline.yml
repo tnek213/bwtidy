@@ -59,6 +59,11 @@ jobs:
             ${{ runner.temp }}/zap/zap-report.html
             ${{ runner.temp }}/zap/zap-report.json
           if-no-files-found: warn
+      - name: Show the demo stack's state and logs
+        if: ${{ failure() }}
+        run: |
+          scripts/demo-stack compose ps --all
+          scripts/demo-stack compose logs --no-color --tail 200
       - name: Bring the demo stack down
         if: ${{ always() }}
         run: scripts/demo-stack down
