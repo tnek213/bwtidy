@@ -1100,6 +1100,104 @@ slow input or anything else someone could use against a bwtidy server is a
 security issue and goes in a draft security advisory, as `SECURITY.md` says.
 Anything else is a bug issue. Add the input as a seed once the fix is in.
 
+## Semgrep scan
+
+[Semgrep CE](https://semgrep.dev) scans the code with these packs of
+community rules from its registry:
+
+- `p/python` and `p/fastapi` for the backend, the demo and the scripts
+- `p/typescript` and `p/react` for the frontend
+- `p/dockerfile` for `Dockerfile`, `demo/Dockerfile` and `demo/edge/Dockerfile`
+- `p/secrets` for credentials in any of them
+
+It scans `backend/src`, `backend/fuzz`, `frontend/src`, `scripts` and `demo`
+besides the Dockerfiles. The ignore file `.semgrepignore` leaves out the rest,
+such as the tests and the docs. It also leaves out the workflows, which CodeQL
+scans.
+
+The workflow `semgrep.yml` runs the scan on a pull request or a push to main
+that changes the scanned code, `.semgrepignore` or the workflow. It also runs
+weekly and on demand. It runs in the image `semgrep/semgrep`, pinned by tag
+and digest in the workflow. It names its packs and so needs no semgrep.dev
+account. It sends no metrics (`--metrics=off`). It uploads the findings to
+code scanning in the category `semgrep`. It only reports: a finding never
+fails the job, so it is not a required check.
+
+To run the same scan locally, take the step "Scan the code" of the workflow.
+Run its commands from the repo root in a shell of the image, with IMAGE the
+`container.image` of the workflow:
+
+```sh
+docker run --rm -it -v "$PWD:/src" -w /src --entrypoint bash IMAGE
+```
+
+Drop `--sarif --output semgrep.sarif` to see the findings as text.
+
+To triage a new finding, read the rule that the finding names and the lines it
+points to:
+
+- A finding that someone could use against a bwtidy server is a security
+  issue and goes in a draft security advisory, as `SECURITY.md` says.
+- Any other real flaw is a bug issue. The fix changes the code.
+- A false positive or a rule that does not fit bwtidy gets an `--exclude-rule`
+  with its id in the list `excluded` of the workflow. A comment line above it
+  says why.
+
+Semgrep CE can only exclude a whole rule, by id or by path. The inline
+`nosemgrep` comments are not used, as the comments of the repo go on their own
+line. `backend/tests/repo/test_semgrep_workflow.py` checks the workflow.
+
+## Trivy config scan
+
+[Trivy](https://trivy.dev) checks the Dockerfiles (`Dockerfile`,
+`demo/Dockerfile` and `demo/edge/Dockerfile`) for misconfigurations with
+`trivy config`. Trivy has no built-in checks of Compose files, so the
+`compose*.yaml` files go unchecked.
+
+The workflow `trivy-config.yml` runs the scan on a pull request or a push to
+main that changes a Dockerfile, the ignore file or the workflow. It also runs
+weekly and on demand. It installs the Trivy release binary and checks it with
+`sha256sum` against the SHA-256 written in the workflow. It uploads the
+findings to code scanning in the category `trivy-config`. It only reports: a
+finding never fails the job, so it is not a required check.
+
+To run the same scan locally, download the release tarball of the version in
+the workflow (`TRIVY_VERSION`) into an empty directory outside the repo. Check
+it against `TRIVY_SHA256` and unpack it. Trivy needs no docker. Then run it
+from the repo root:
+
+```sh
+trivy config --ignorefile .trivyignore.yaml .
+```
+
+The ignore file `.trivyignore.yaml` holds the findings that do not apply to
+bwtidy. Each entry has the check's id, the paths it holds for and a statement
+that says why. To triage a new finding, read the check's page that the
+finding links to and the lines it names:
+
+- A finding that someone could use against a bwtidy server is a security
+  issue and goes in a draft security advisory, as `SECURITY.md` says.
+- Any other real flaw is a bug issue. The fix changes the Dockerfile.
+- A false positive or a check that does not apply gets an entry in the ignore
+  file, limited to the paths it holds for.
+
+To bump the version, download `trivy_VERSION_checksums.txt` and its
+`trivy_VERSION_checksums.txt.sigstore.json` from the release. Verify the
+bundle with cosign:
+
+```sh
+cosign verify-blob trivy_VERSION_checksums.txt \
+  --bundle trivy_VERSION_checksums.txt.sigstore.json \
+  --certificate-identity https://github.com/aquasecurity/trivy/.github/workflows/reusable-release.yaml@refs/tags/vVERSION \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Then set `TRIVY_VERSION` and take `TRIVY_SHA256` from the line of
+`trivy_VERSION_Linux-64bit.tar.gz` in the verified file. Pick a release at
+least a week old, the cooldown that `.github/dependabot.yml` uses. Run the
+scan locally with the new binary and triage what it finds before the bump
+goes in.
+
 ## The demo stack test
 
 `scripts/demo-stack test` builds the demo image from the worktree, starts

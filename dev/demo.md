@@ -568,11 +568,15 @@ The template and the script are built into the edge's own image
 (`demo/edge/Dockerfile`, from nginx), not mounted from the checkout, so a
 change to them takes a new build of the edge (`up -d --build`). The image sets
 their modes itself, 0644 for the template and 0755 for the script, owned by
-root. The edge drops every capability but the four it needs, so its root has
-no `CAP_DAC_OVERRIDE` and reads only what a file's mode lets it: a mounted
-file of a checkout made with umask 077 (mode 0600, owned by the user on the
-host) would stop the edge at its start. The container stays read-only, so
-neither file can change while it runs.
+root. It also creates the template's directory `/etc/nginx/templates` with
+mode 0755 before it copies the template in: the nginx image has no such
+directory, and one that the copy creates gets a mode that depends on the
+BuildKit version (a current one gives it the file's 0644, so nginx could not
+look into it). The edge drops every capability but the four it needs, so its
+root has no `CAP_DAC_OVERRIDE` and reads only what a file's mode lets it: a
+mounted file of a checkout made with umask 077 (mode 0600, owned by the user
+on the host) would stop the edge at its start. The container stays read-only,
+so neither file can change while it runs.
 
 The edge asks crawlers and bots to stay away: `GET /robots.txt` answers
 `User-agent: *` and `Disallow: /`, every answer carries `X-Robots-Tag: noindex,

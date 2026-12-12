@@ -28,6 +28,11 @@ Only the newest release and the `main` branch.
   pushes that contain supported secrets.
 - Docker Scout scans the latest published image daily and sends findings with
   available fixes to GitHub code scanning.
+- Trivy checks the Dockerfiles for misconfigurations on every change to them
+  and weekly. Its findings are in GitHub code scanning.
+- Semgrep CE scans the Python and TypeScript code and the Dockerfiles with
+  community rules on every change to them and weekly. Its findings are in
+  GitHub code scanning.
 - OpenSSF Scorecard rates the repo's security practices weekly and on every
   push to main. Its findings are in GitHub code scanning and its score is
   public.
@@ -81,3 +86,11 @@ Never report a vulnerability in a public issue or a pull request.
 
 Never put vault contents, secrets, tokens or backups in a report. Describe
 them instead, and say which version you ran (the About page shows it).
+
+## How a report is handled
+
+A report gets its first answer within 14 days. The maintainer confirms the
+vulnerability in a draft security advisory, which only the maintainers and the
+reporter see. The fix comes in a new release whose release notes list the
+advisory under Security. The advisory is published with that release and
+names its severity, the versions it affects and the version that fixes it.

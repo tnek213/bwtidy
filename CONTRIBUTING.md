@@ -16,6 +16,25 @@ needs before 1.0.
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Report
 behavior that breaks it to <tnek213.recollect098@slmail.me>.
 
+## Who decides what
+
+bwtidy has one maintainer, the owner of the GitHub account `tnek213` that holds
+the repository. The maintainer makes every final decision and settles a
+disagreement. A decision that changes how bwtidy works is made in the open, in
+an issue, a discussion or a pull request.
+
+These are the roles and what each does:
+
+- The maintainer decides which features fit and keeps the architecture, the
+  docs and the dependencies. They triage issues, review and merge pull
+  requests and make the releases. They answer security reports as
+  [SECURITY.md](SECURITY.md) says and enforce the code of conduct.
+- A contributor reports bugs, asks for features and takes part in the
+  discussions. A contributor may also propose a change in a pull request and
+  comment on the proposals of others. Taking part needs no permission.
+- AI agents work for the maintainer and follow [AGENTS.md](AGENTS.md). Their
+  changes go through pull requests and the same checks as anyone's.
+
 ## Before you start on a feature
 
 Discuss a new feature before you write it, in a "Feature request" issue or
@@ -73,6 +92,20 @@ blocks, tables and headings.
 The VS Code extension markdownlint (`DavidAnson.vscode-markdownlint`) shows
 the same findings in the editor. It runs the repo's own rule (BWT001) only once
 you trust the workspace.
+
+### Code style
+
+- Python follows PEP 8 in the form that Ruff's formatter and its pycodestyle
+  rules give it, with lines of up to 100 characters. The rules are in
+  `backend/pyproject.toml`.
+- TypeScript is checked by the compiler in strict mode and linted by oxlint
+  with the rules in `frontend/.oxlintrc.json`.
+- Comments and the text a person reads follow the rules in
+  [AGENTS.md](AGENTS.md).
+
+`scripts/ci` runs Ruff and oxlint and fails when either reports an error. A
+Ruff rule is switched off only for a named file, with a comment above the line
+in `backend/pyproject.toml` that says why.
 
 ### Pull requests
 

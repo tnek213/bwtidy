@@ -193,6 +193,11 @@ def test_the_edge_builds_its_files_in_with_their_own_modes_and_mounts_nothing():
     assert "volumes:" not in edge
     assert "./demo" not in COMPOSE
     assert re.search(r"^FROM nginx:[\w.-]+@sha256:[0-9a-f]{64}$", EDGE_DOCKERFILE, re.MULTILINE)
+    ## a directory the COPY creates gets a mode that depends on the BuildKit version, so the
+    ## image creates /etc/nginx/templates itself, with its search bit, before the COPY
+    runs = [line for line in EDGE_DOCKERFILE.splitlines() if line.startswith("RUN")]
+    assert runs == ["RUN install -d -m 0755 /etc/nginx/templates"]
+    assert EDGE_DOCKERFILE.index(runs[0]) < EDGE_DOCKERFILE.index("\nCOPY ")
     copies = [line for line in EDGE_DOCKERFILE.splitlines() if line.startswith("COPY")]
     assert copies == [
         "COPY --chmod=0644 demo/edge/default.conf.template"

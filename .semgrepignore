@@ -1,0 +1,39 @@
+# What the Semgrep scan leaves out (dev/testing.md, Semgrep scan), in the syntax of .gitignore.
+# It scans backend/src, backend/fuzz, frontend/src, scripts, demo and the Dockerfiles, not the tests, the docs or the
+# tools of the repo.
+/.git
+/.github/
+/backend/tests/
+/backend/typings/
+/backend/.python-version
+/backend/pyproject.toml
+/backend/uv.lock
+/demo/tests/
+/demo/pyproject.toml
+/demo/uv.lock
+/dev/
+/docker/
+/docs/
+/frontend/*.json
+/frontend/*.html
+/frontend/*.ts
+/frontend/.dependency-cruiser.cjs
+/overrides/
+/tools/
+/vault-only/
+/*.md
+/*.yaml
+/*.json
+/*.jsonc
+/*.toml
+/example.env
+/LICENSE
+/.*ignore
+/.gitignore
+/.dockerignore
+/.trivyignore.yaml
+*.test.ts
+*.test.tsx
+node_modules/
+.venv/
+__pycache__/
