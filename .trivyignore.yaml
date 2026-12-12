@@ -1,0 +1,27 @@
+# Findings of `trivy config` that do not apply to bwtidy (dev/testing.md, Trivy config scan).
+# Each entry names the files it holds for and says why.
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - demo/Dockerfile
+      - demo/edge/Dockerfile
+    statement: >-
+      Both run as root by design, as in the normal image. The demo's gateway starts each worker as
+      the account's own uid and the edge's nginx master binds its port and starts its workers as the
+      user nginx. compose.demo.yaml runs them read-only with every capability dropped but the few
+      they need, and the controller as its own user.
+  - id: DS-0013
+    paths:
+      - Dockerfile
+    statement: >-
+      The cd stays inside one RUN of the build stage bitwarden-cli-source on purpose. Its later
+      steps read apps/cli/build from the stage's WORKDIR /src/clients, which a WORKDIR
+      apps/cli would change. The stage is not part of the image.
+  - id: DS-0026
+    paths:
+      - Dockerfile
+      - demo/Dockerfile
+      - demo/edge/Dockerfile
+    statement: >-
+      The health checks are in the Compose files (compose.yaml and compose.demo.yaml), which know
+      the port and the command each container has.
