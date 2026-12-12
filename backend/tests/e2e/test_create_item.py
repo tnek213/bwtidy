@@ -140,7 +140,7 @@ def test_a_note_from_a_template_is_gone_after_a_restore_of_its_row(with_template
         )
         expect(entry).to_contain_text("Create an item")
         after = last_entry_id(api)
-        entry.get_by_role("button", name="Restore").click()
+        entry.get_by_role("button", name="Restore", exact=True).click()
         restore = page.get_by_role("dialog", name="Restore")
         plan = restore.get_by_role("list", name="What the restore does").get_by_role("listitem")
         expect(plan).to_have_count(1)

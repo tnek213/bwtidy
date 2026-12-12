@@ -89,7 +89,7 @@ def test_change_log_row(unlocked_page: Page, api: Api) -> None:
     ## newest first, a run without a reset shows the restores of earlier runs too
     edited = page.get_by_role("cell", name=EDITED, exact=True)
     entry = log.get_by_role("row").filter(has=edited).filter(has_text="setLeaf").first
-    restore = entry.get_by_role("button", name="Restore")
+    restore = entry.get_by_role("button", name="Restore", exact=True)
     expect(restore).to_be_visible()
     header = log.locator("thead tr")
     ## no margin below, the next row would show cut in half

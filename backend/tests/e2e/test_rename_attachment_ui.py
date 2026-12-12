@@ -107,7 +107,7 @@ def test_an_attachment_is_renamed_from_the_cell_menu_and_restored(unlocked_page:
     ## Time, Source, Operation, Items, Result, Backup
     expect(row.get_by_role("cell").nth(1)).to_have_text("UI")
     after = last_entry_id(api)
-    row.get_by_role("button", name="Restore").click()
+    row.get_by_role("button", name="Restore", exact=True).click()
     restore = page.get_by_role("dialog", name="Restore")
     expect(restore).to_contain_text(f'rename the attachment "{NEW}" back to "{OLD}"')
     restore.get_by_role("button", name="Restore").click()

@@ -724,6 +724,9 @@ ring (`colorMode.test.tsx`).
   to show.
 - On the Queue page each entry's checkbox has the entry's summary as its
   accessible name.
+- A role's `name` matches a substring unless `exact=True`. A Change log row
+  that a later restore undid also holds a button named `Restored DATE: ...`,
+  so look its Restore button up with `name="Restore", exact=True`.
 - Approve all runs in the background: read the tabs after the Working spinner
   is gone and the pending list is empty.
 - AG Grid fades a row out after the rows change, and a row shown again can be

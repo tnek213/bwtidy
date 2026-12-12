@@ -118,11 +118,11 @@ def test_backups_are_rows_that_download_and_delete(
     name = gone.get_by_text(first_backup, exact=True)
     expect(name).to_be_visible()
     expect(name).to_have_css("text-decoration-line", "line-through")
-    expect(gone.get_by_role("button", name="Restore")).to_have_count(0)
+    expect(gone.get_by_role("button", name="Restore", exact=True)).to_have_count(0)
     kept = change_row(page, "Train tickets")
     kept_name = kept.get_by_text(second_backup, exact=True)
     expect(kept_name).not_to_have_css("text-decoration-line", "line-through")
-    expect(kept.get_by_role("button", name="Restore")).to_be_visible()
+    expect(kept.get_by_role("button", name="Restore", exact=True)).to_be_visible()
 
     refused = api.request.delete(f"/api/backups/{newest}")
     assert refused.status == 409

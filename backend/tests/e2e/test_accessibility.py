@@ -406,7 +406,7 @@ def test_the_queue_and_the_change_log_pass_axe(
     axes.scan("change log")
     page.get_by_role("button", name="Diff report").click()
     scan_dialog(axes, "diff report dialog")
-    page.get_by_role("button", name="Restore").first.click()
+    page.get_by_role("button", name="Restore", exact=True).first.click()
     scan_dialog(axes, "restore dialog")
     delete = page.get_by_role("button", name="Delete", exact=True)
     if delete.count() > 1 and delete.last.is_enabled():
@@ -734,7 +734,7 @@ def test_restore_from_the_change_log_with_the_keyboard(unlocked_page: Page, api:
     tab_to(page, change_log, "Shift+Tab", limit=60)
     press(page, "Enter")
     row_of_item = page.get_by_role("row", name=re.compile(RESTORED))
-    restore = row_of_item.get_by_role("button", name="Restore")
+    restore = row_of_item.get_by_role("button", name="Restore", exact=True)
     tab_to(page, restore.first, limit=80)
     opener = restore.first.element_handle()
     press(page, "Enter")

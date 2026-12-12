@@ -84,7 +84,7 @@ def test_manage_folders_renames_a_folder_and_deletes_an_empty_one(unlocked_page:
     renamed = log.get_by_role("row").filter(has_text="renameFolder").first
     expect(renamed).to_contain_text("Folder Servers")
     after = last_entry_id(api)
-    renamed.get_by_role("button", name="Restore").click()
+    renamed.get_by_role("button", name="Restore", exact=True).click()
     restore = page.get_by_role("dialog", name="Restore")
     expect(restore).to_contain_text("Put this folder back as it was before this change")
     expect(restore).to_contain_text('rename back to "Infra"')
