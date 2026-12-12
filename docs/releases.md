@@ -8,6 +8,13 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.13
+
+2026-12-12 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.13)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.12...v1.0.0-beta.13)
+
 - Find the image's signed provenance attached to each GitHub release as
   `bwtidy-VERSION.intoto.jsonl`, so an image can be checked without asking
   GitHub ([#521](https://github.com/tnek213/bwtidy/pull/521))
