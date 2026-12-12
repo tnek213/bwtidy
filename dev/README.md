@@ -75,6 +75,7 @@ Every script prints its usage with `--help`.
 | `scripts/pre-push`      | what the pre-push hook runs: ci (quick unless main) on what is pushed, the docs screenshots of a UI change ([Testing](testing.md#the-pre-push-hook)) |
 | `scripts/docs-lint`     | checks the images, links and prose of every markdown file ([Testing](testing.md#docs-lint))                                                          |
 | `scripts/mcp-reference` | writes `docs/reference/mcp-tools.md` from the MCP tools ([Testing](testing.md#the-mcp-reference))                                                    |
+| `scripts/fuzz`          | fuzzes the pattern engine with Atheris for a time budget ([Testing](testing.md#fuzzing))                                                             |
 | `scripts/third-party`   | writes the About page's list of packages ([Testing](testing.md#dependencies))                                                                        |
 | `scripts/update-deps`   | updates every dependency within its range, lists the rest ([Testing](testing.md#dependencies))                                                       |
 | `scripts/docs-site`     | builds or serves the documentation site ([Releasing](release.md#the-documentation-site))                                                             |
