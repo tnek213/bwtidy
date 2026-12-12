@@ -622,7 +622,12 @@ only from public repos), so a push then shows them as skipped, not failed.
 The repo's Pages settings need "GitHub Actions" as the source.
 
 The site has no `site_url`, so its pages link to each other relatively and
-the same build works at `/bwtidy/` on Pages and at `/docs/` in the app. To
+the same build works at `/bwtidy/` on Pages and at `/docs/` in the app. The
+one exception is `404.html`, which the server answers for a missing address
+at any depth. Zensical writes its stylesheets, script and links from the root,
+so the build gives each of them the prefix from `BWTIDY_DOCS_PREFIX`. It is
+`/docs/` when unset (the image's build) and the repo's name in slashes in the
+workflow. A prefix without a slash at both ends fails the build. To
 see what Pages will serve, build it and serve the folder, then open
 <http://localhost:8000/>:
 

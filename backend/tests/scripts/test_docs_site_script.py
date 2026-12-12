@@ -110,6 +110,99 @@ def test_build_passes_when_every_page_has_the_banner(repo, monkeypatch, tmp_path
     assert (target / "how-to" / "run" / "index.html").is_file()
 
 
+## the head and nav of Zensical's 404.html, which it writes with paths from the root
+NOT_FOUND = (
+    '<link rel="icon" href="/assets/images/favicon.png">'
+    '<link rel="stylesheet" href="/assets/stylesheets/modern/main.5cb9f1ba.min.css">'
+    f"<body>{BANNER}"
+    '<a href="/" title="bwtidy">bwtidy</a><a href="/#beta-software">beta</a>'
+    '<a href="/how-to/run/">Run</a><a href="#__skip">Skip</a>'
+    '<a href="https://github.com/tnek213/bwtidy">repo</a><a href="//example.org/">other</a>'
+    '<script id="__config" type="application/json">'
+    '{"base":"/","features":[],"search":"/assets/javascripts/workers/search.js"}</script>'
+    '<script src="/assets/javascripts/bundle.ef37db6d.min.js"></script></body>'
+)
+NESTED = f'<body>{BANNER}<a href="../">Home</a><link href="../../assets/x.css"></body>'
+
+
+def outside(text: str, prefix: str) -> list[str]:
+    """The paths from the root on a page that are not under prefix."""
+    paths = re.findall(r'(?:="|":")(/(?!/)[^"]*)', text)
+    return [path for path in paths if not path.startswith(prefix)]
+
+
+def build_not_found(repo, monkeypatch, tmp_path, docs_site) -> Path:
+    fake_zensical(
+        monkeypatch,
+        {
+            "index.html": f"<body>{BANNER}</body>",
+            "404.html": NOT_FOUND,
+            "how-to/run/index.html": NESTED,
+        },
+        docs_site,
+    )
+    target = tmp_path / "out"
+    assert docs_site.build(target) == 0
+    return target
+
+
+def test_the_404_page_names_its_assets_and_links_under_the_gateways_prefix(
+    repo, monkeypatch, tmp_path, docs_site
+):
+    monkeypatch.delenv("BWTIDY_DOCS_PREFIX", raising=False)
+    target = build_not_found(repo, monkeypatch, tmp_path, docs_site)
+    text = (target / "404.html").read_text()
+    assert outside(text, "/docs/") == []
+    assert 'href="/docs/assets/stylesheets/modern/main.5cb9f1ba.min.css"' in text
+    assert 'src="/docs/assets/javascripts/bundle.ef37db6d.min.js"' in text
+    assert 'href="/docs/"' in text
+    assert 'href="/docs/#beta-software"' in text
+    assert 'href="/docs/how-to/run/"' in text
+    assert '"base":"/docs/"' in text
+    assert '"search":"/docs/assets/javascripts/workers/search.js"' in text
+    assert 'href="#__skip"' in text
+    assert 'href="https://github.com/tnek213/bwtidy"' in text
+    assert 'href="//example.org/"' in text
+
+
+def test_the_404_page_takes_the_prefix_from_the_environment(repo, monkeypatch, tmp_path, docs_site):
+    monkeypatch.setenv("BWTIDY_DOCS_PREFIX", "/bwtidy/")
+    target = build_not_found(repo, monkeypatch, tmp_path, docs_site)
+    text = (target / "404.html").read_text()
+    assert outside(text, "/bwtidy/") == []
+    assert 'href="/bwtidy/assets/stylesheets/modern/main.5cb9f1ba.min.css"' in text
+
+
+def test_the_prefix_leaves_every_other_page_as_zensical_wrote_it(
+    repo, monkeypatch, tmp_path, docs_site
+):
+    target = build_not_found(repo, monkeypatch, tmp_path, docs_site)
+    assert (target / "how-to" / "run" / "index.html").read_text() == NESTED
+    assert (target / "index.html").read_text() == f"<body>{BANNER}</body>"
+
+
+@pytest.mark.parametrize("prefix", ["docs", "/docs", "docs/", "/do cs/", "https://x/docs/"])
+def test_build_refuses_a_prefix_that_is_not_a_path_in_slashes(
+    repo, monkeypatch, capsys, docs_site, prefix
+):
+    fake_zensical(monkeypatch, {"index.html": f"<body>{BANNER}</body>"}, docs_site)
+    monkeypatch.setenv("BWTIDY_DOCS_PREFIX", prefix)
+    assert docs_site.build(None) == 1
+    assert "BWTIDY_DOCS_PREFIX" in capsys.readouterr().err
+
+
+def test_the_default_prefix_is_where_the_gateway_serves_the_docs(docs_site):
+    from bwtidy.gateway.app import DOCS_PATH
+
+    assert f"{DOCS_PATH}/" == docs_site.PREFIX_DEFAULT
+
+
+def test_the_pages_workflow_builds_for_the_repos_path(docs_site):
+    jobs = yaml.safe_load((REAL_ROOT / ".github" / "workflows" / "docs.yml").read_text())["jobs"]
+    [step] = [s for s in jobs["build"]["steps"] if "scripts/docs-site build" in s.get("run", "")]
+    assert step["env"]["BWTIDY_DOCS_PREFIX"] == "/${{ github.event.repository.name }}/"
+
+
 def test_build_refuses_a_directory_that_is_not_a_build(
     repo, monkeypatch, tmp_path, capsys, docs_site
 ):

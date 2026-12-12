@@ -99,6 +99,14 @@ fails, naming the page, the line, the server's last message and the number of tr
 message. Docs without a diagram build without any request. `serve` shows a diagram as its code
 block, as zensical.toml has SuperFences take a fence whose info string holds an option it does not
 know (relaxed_headers).
+
+The pages link to each other and to their assets relatively, as zensical.toml has no site_url, but
+Zensical writes 404.html with paths from the root, as the server answers it for an address at any
+depth. So `build` gives each path of that page that starts with a single slash (its stylesheets,
+script, favicon, nav links and the base and search worker of the theme's config) the prefix the
+site is served under, from BWTIDY_DOCS_PREFIX: /docs/ (the gateway's) when it is unset or empty,
+/REPO/ in the Pages workflow. A prefix that does not start and end with a slash fails the build.
+No other page changes.
 """
 
 import hashlib
@@ -139,6 +147,15 @@ RESTORE_DOC_COMMIT = "Written for bwtidy COMMIT."
 SHELL_TABS = (("Linux:", "sh"), ("macOS:", "sh"), ("Windows:", "powershell"))
 ## what Zensical writes at the top of every site, so a directory that holds both is a build
 BUILD_MARKERS = ("index.html", "sitemap.xml")
+## the path the site is served under, which only the page for a missing address needs
+PREFIX_ENV = "BWTIDY_DOCS_PREFIX"
+## the gateway's DOCS_PATH with its slash (a test checks they agree)
+PREFIX_DEFAULT = "/docs/"
+NOT_FOUND_PAGE = "404.html"
+## a path from the root as an attribute's value or a value of the theme's config (its base and
+## search worker), but not a URL of another host (//host/...)
+ROOT_PATH = re.compile(r'(="|":")/(?!/)')
+VALID_PREFIX = re.compile(r"/(?:[^/\s\"'<>?#]+/)*")
 ## a command in the backend's group docs (Zensical and resvg-py), without bwtidy itself
 DOCS_GROUP = [
     "uv",
@@ -1210,6 +1227,20 @@ def without_banner(site: Path) -> list[str]:
     ]
 
 
+def docs_prefix() -> str:
+    """The path the site is served under, from BWTIDY_DOCS_PREFIX or else the gateway's."""
+    return os.environ.get(PREFIX_ENV, "").strip() or PREFIX_DEFAULT
+
+
+def prefix_not_found_page(site: Path, prefix: str) -> None:
+    """Give every path from the root on the site's 404 page the prefix, so it works at any depth."""
+    page = site / NOT_FOUND_PAGE
+    if not page.is_file():
+        return
+    text = page.read_text(encoding="utf-8")
+    page.write_text(ROOT_PATH.sub(lambda m: m.group(1) + prefix, text), encoding="utf-8")
+
+
 def refusal(target: Path) -> str | None:
     """Why build must not replace the target: it is neither missing, empty nor a build."""
     if not target.exists():
@@ -1502,6 +1533,13 @@ def build(target: Path | None) -> int:
     if target is not None and (why := refusal(target)):
         print(f"docs-site: {why}, nothing was built", file=sys.stderr)
         return 1
+    prefix = docs_prefix()
+    if not VALID_PREFIX.fullmatch(prefix):
+        print(
+            f"docs-site: {PREFIX_ENV} {prefix!r} is not a path that starts and ends with a slash",
+            file=sys.stderr,
+        )
+        return 1
     missing = left_out()
     for page in missing:
         print(f"docs-site: docs/{page} is not in the nav of {CONFIG}", file=sys.stderr)
@@ -1553,6 +1591,7 @@ def build(target: Path | None) -> int:
             )
         if external:
             return 1
+        prefix_not_found_page(project / "site", prefix)
         if target is not None:
             replace(target, project / "site")
             print(f"docs-site: built into {target}")

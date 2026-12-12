@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
+import pytest
 from playwright.sync_api import BrowserContext, Locator, Page, Request, Response, expect
 
 from bwtidy.version import semver
@@ -27,6 +28,8 @@ IMPROVE_PAGES = [
 
 ## the header's background is transparent unless the site's stylesheet loaded
 TRANSPARENT = "rgba(0, 0, 0, 0)"
+## what a page loads from the site besides itself
+ASSETS = {"stylesheet", "script", "image", "font"}
 
 
 def test_the_docs_home_shows_without_a_login(fresh_context: BrowserContext):
@@ -55,6 +58,23 @@ def test_a_nested_page_loads_with_its_styles(page: Page):
     images = page.locator("article img")
     for index in range(images.count()):
         assert images.nth(index).evaluate("img => img.complete && img.naturalWidth > 0")
+
+
+@pytest.mark.parametrize("address", ["/docs/no-such-page/", "/docs/how-to/no-such-page/"])
+def test_a_missing_page_answers_404_with_the_sites_styles(page: Page, address: str):
+    loads: list[Response] = []
+    page.on("response", lambda r: loads.append(r) if r.request.resource_type in ASSETS else None)
+    answer = page.goto(address)
+    assert answer is not None and answer.status == 404
+    expect(page.get_by_role("heading", name="404 - Not found", level=1)).to_be_visible()
+    expect(page.locator(".md-header")).not_to_have_css("background-color", TRANSPARENT)
+    stylesheets = [r for r in loads if r.request.resource_type == "stylesheet"]
+    assert stylesheets
+    assert all(r.ok and urlsplit(r.url).path.startswith("/docs/assets/") for r in loads), [
+        (r.url, r.status) for r in loads
+    ]
+    home = page.locator(".md-header .md-logo")
+    expect(home).to_have_attribute("href", "/docs/")
 
 
 def test_the_color_scheme_follows_the_system_and_toggles(page: Page):
