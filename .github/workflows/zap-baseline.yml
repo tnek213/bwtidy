@@ -1,0 +1,69 @@
+# Scans the web UI of the demo stack (scripts/demo-stack, built from the checkout) with the OWASP ZAP baseline
+# weekly, on demand and on a pull request that changes the rules file or this workflow. The baseline is a passive
+# scan: it spiders the demo for a minute and reports what it sees, without attacks. The rules in .zap/rules.tsv
+# say which alerts it ignores (dev/testing.md, ZAP baseline scan). It reports only: findings never fail the job,
+# only a scan that cannot run does, and it is not a required check. The reports are uploaded as an artifact.
+name: ZAP baseline
+
+on:
+  schedule:
+    - cron: "53 2 * * 3"
+  pull_request:
+    paths:
+      - .zap/**
+      - .github/workflows/zap-baseline.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zap-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # setup-uv publishes no major version tag, only full versions
+      # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: true
+          cache-dependency-glob: demo/uv.lock
+      - name: Start the demo stack
+        run: scripts/demo-stack up
+      - name: Run the ZAP baseline
+        env:
+          ZAP_IMAGE: zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+        run: |
+          work="$RUNNER_TEMP/zap"
+          mkdir -p "$work"
+          cp .zap/rules.tsv "$work/rules.tsv"
+          # the image runs as the user zap, which must be able to write the reports
+          chmod a+rwx "$work"
+          docker run --rm --network host -v "$work:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-baseline.py -t "$(scripts/demo-stack url)" -c rules.tsv \
+            -J zap-report.json -r zap-report.html -I
+      # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() }}
+        with:
+          name: zap-report
+          path: |
+            ${{ runner.temp }}/zap/zap-report.html
+            ${{ runner.temp }}/zap/zap-report.json
+          if-no-files-found: warn
+      - name: Show the demo stack's state and logs
+        if: ${{ failure() }}
+        run: |
+          scripts/demo-stack compose ps --all
+          scripts/demo-stack compose logs --no-color --tail 200
+      - name: Bring the demo stack down
+        if: ${{ always() }}
+        run: scripts/demo-stack down

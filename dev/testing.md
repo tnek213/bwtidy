@@ -1170,6 +1170,64 @@ capabilities, the controller's own user, the Vaultwarden version of the dev
 stack, that the edge's files are built in with their own modes and that the
 normal image holds no demo code.
 
+## ZAP baseline scan
+
+The [OWASP ZAP baseline](https://www.zaproxy.org/docs/docker/baseline-scan/)
+checks the running web UI for what a review by hand would otherwise catch:
+security headers, cookie flags, the content security policy and information
+leaks. It is a passive scan. It spiders the target for a minute and reports
+what it sees in the answers, without attacks.
+
+Its target is the demo stack (`scripts/demo-stack`, see
+[The demo stack test](#the-demo-stack-test) above and `dev/demo.md`). The demo is
+the one bwtidy that is reachable without a vault login, and it is built from
+the checkout, so the scan sees the app, the demo gateway and the edge as they
+are in the branch. The spider stops at the demo's consent and start forms, so
+it scans the start page, its static files and the edge's own answers.
+
+The workflow `zap-baseline.yml` runs it every week, on demand and on a pull
+request that changes `.zap/` or the workflow. It starts the demo stack, runs
+`zap-baseline.py` from the `zaproxy/zap-stable` image (pinned by tag and
+digest) with the rules file and `-I`, and uploads `zap-report.html` and
+`zap-report.json` as the artifact `zap-report`. When a step fails it prints
+the stack's state and logs. It brings the stack down on every outcome.
+Findings never fail the job: `-I` keeps warnings from failing it and the rules
+file sets no alert to FAIL, so only a scan that cannot run fails. It is not a
+required check. The baseline script cannot ask for the
+reports add-on's SARIF template, so nothing goes to code scanning. At start
+the baseline installs and updates its passive scan rules, so a new rule can
+report something the week after a ZAP release.
+
+To run it locally, start the stack and point the image at the address it
+prints. The image runs as the user `zap`, which must be able to write the
+work directory:
+
+```sh
+scripts/demo-stack up
+mkdir -p zap && cp .zap/rules.tsv zap/ && chmod a+rwx zap
+docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" \
+  zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
+  zap-baseline.py -t "$(scripts/demo-stack url)" -c rules.tsv \
+  -J zap-report.json -r zap-report.html -I
+scripts/demo-stack down
+```
+
+`.zap/rules.tsv` is the rules file. Each line is tab separated: the alert id,
+IGNORE, INFO, WARN or FAIL, and the alert's name in parentheses. An alert that
+is not listed stays WARN. `-g FILE` in place of `-c` writes every rule as WARN
+to start from. An IGNORE always has a comment line above it that says why,
+which `backend/tests/repo/test_zap_baseline_workflow.py` checks.
+
+To triage an alert, read its URLs and evidence in the HTML report and find the
+code that sends the answer (the app, `demo/src` or `demo/edge`):
+
+- A false positive, or an alert that does not apply to bwtidy, gets an IGNORE
+  line with its reason.
+- A real flaw stays WARN and is reported, not fixed in the scan's change.
+  Anything someone could use against a bwtidy server or its users goes in a
+  draft security advisory, as `SECURITY.md` says. Anything else is a bug
+  issue. The fix is its own change, and the next run shows the alert gone.
+
 ## Smoke test on a real account
 
 Before a first run on a real vault, check the basics on an account whose
