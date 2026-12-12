@@ -452,12 +452,15 @@ test("Cancel deletes the login and goes back to the form", async () => {
 
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
+  // jsdom leaves the focus on the disabled password field during the login,
+  // so the focus alone does not show that the form is back.
   await waitFor(() =>
-    expect(screen.getByLabelText(/Master password/)).toHaveFocus(),
+    expect(screen.queryByLabelText("Answer to the CLI")).not.toBeInTheDocument(),
   );
+  expect(screen.getByLabelText(/Master password/)).toBeEnabled();
+  expect(screen.getByLabelText(/Master password/)).toHaveFocus();
   const [cancel] = callsTo(fetchMock, "DELETE", "/api/bw-login");
   expect(cancel && loginHeader(cancel)).toBe(LOGIN_ID);
-  expect(screen.queryByLabelText("Answer to the CLI")).not.toBeInTheDocument();
 });
 
 test("a 409 on start shows the reason", async () => {
