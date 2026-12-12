@@ -1100,6 +1100,25 @@ slow input or anything else someone could use against a bwtidy server is a
 security issue and goes in a draft security advisory, as `SECURITY.md` says.
 Anything else is a bug issue. Add the input as a seed once the fix is in.
 
+## The demo stack test
+
+`scripts/demo-stack test` builds the demo image from the worktree, starts
+the demo stack (`compose.demo.yaml`) and runs
+`demo/tests/stack/test_demo_stack.py` against it, through the edge: a
+visitor's whole demo, every refused route, that no bwtidy container reaches
+the internet, the cleanup at the end and the limits. What it checks and how
+to run a part of it is in [The demo](demo.md#the-stack-test). It takes
+about three minutes and about 1 GB of RAM, on a stack of its own beside the
+dev stacks. `scripts/demo-stack down` removes it. `scripts/ci` never runs
+it, so run it after a change to `demo/`, `compose.demo.yaml` or the gateway.
+
+`backend/tests/repo/test_demo_stack_files.py` reads `compose.demo.yaml`,
+`demo/Dockerfile` and `demo/edge/Dockerfile` alone, in `scripts/ci`: the
+internal networks, the one published port, the one allowed server, the dropped
+capabilities, the controller's own user, the Vaultwarden version of the dev
+stack, that the edge's files are built in with their own modes and that the
+normal image holds no demo code.
+
 ## ZAP baseline scan
 
 The [OWASP ZAP baseline](https://www.zaproxy.org/docs/docker/baseline-scan/)
@@ -1109,7 +1128,7 @@ leaks. It is a passive scan. It spiders the target for a minute and reports
 what it sees in the answers, without attacks.
 
 Its target is the demo stack (`scripts/demo-stack`, see
-[The demo stack test](#the-demo-stack-test) and `dev/demo.md`). The demo is
+[The demo stack test](#the-demo-stack-test) above and `dev/demo.md`). The demo is
 the one bwtidy that is reachable without a vault login, and it is built from
 the checkout, so the scan sees the app, the demo gateway and the edge as they
 are in the branch. The spider stops at the demo's consent and start forms, so
@@ -1156,25 +1175,6 @@ code that sends the answer (the app, `demo/src` or `demo/edge`):
   Anything someone could use against a bwtidy server or its users goes in a
   draft security advisory, as `SECURITY.md` says. Anything else is a bug
   issue. The fix is its own change, and the next run shows the alert gone.
-
-## The demo stack test
-
-`scripts/demo-stack test` builds the demo image from the worktree, starts
-the demo stack (`compose.demo.yaml`) and runs
-`demo/tests/stack/test_demo_stack.py` against it, through the edge: a
-visitor's whole demo, every refused route, that no bwtidy container reaches
-the internet, the cleanup at the end and the limits. What it checks and how
-to run a part of it is in [The demo](demo.md#the-stack-test). It takes
-about three minutes and about 1 GB of RAM, on a stack of its own beside the
-dev stacks. `scripts/demo-stack down` removes it. `scripts/ci` never runs
-it, so run it after a change to `demo/`, `compose.demo.yaml` or the gateway.
-
-`backend/tests/repo/test_demo_stack_files.py` reads `compose.demo.yaml`,
-`demo/Dockerfile` and `demo/edge/Dockerfile` alone, in `scripts/ci`: the
-internal networks, the one published port, the one allowed server, the dropped
-capabilities, the controller's own user, the Vaultwarden version of the dev
-stack, that the edge's files are built in with their own modes and that the
-normal image holds no demo code.
 
 ## Smoke test on a real account
 
