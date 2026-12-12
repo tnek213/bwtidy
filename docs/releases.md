@@ -8,6 +8,13 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.14
+
+2026-12-12 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.14)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.13...v1.0.0-beta.14)
+
 - Read how bwtidy defends your vault in the new page
   [Assurance case](explanation/assurance-case.md), and who decides what in the
   project in [CONTRIBUTING.md](https://github.com/tnek213/bwtidy/blob/main/CONTRIBUTING.md#who-decides-what)
