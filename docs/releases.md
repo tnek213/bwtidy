@@ -8,6 +8,18 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.15
+
+2026-12-13 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.15)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.14...v1.0.0-beta.15)
+
+1.0.0-beta.15 stops bwtidy from opening in a frame. If you upgrade an
+existing installation, nothing is migrated, but a dashboard or page that
+embeds bwtidy in a frame shows an empty box until you open bwtidy in its own
+tab or window instead.
+
 ### Security
 
 - Keep a page on another port of the same host, or on a sibling subdomain,
