@@ -8,7 +8,14 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+### Security
+
+- Keep a page on another port of the same host, or on a sibling subdomain,
+  from showing bwtidy or the demo in a frame and steering your clicks in an
+  unlocked vault, as advisory
+  [GHSA-vrv7-6w2p-hppp](https://github.com/tnek213/bwtidy/security/advisories/GHSA-vrv7-6w2p-hppp)
+  describes. bwtidy now refuses to open in a frame, so a dashboard that embeds
+  it shows an empty box ([#554](https://github.com/tnek213/bwtidy/pull/554))
 
 ## 1.0.0-beta.14
 
