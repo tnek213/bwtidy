@@ -8,7 +8,9 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- Resume a vault restore when several attachments on an item share a name.
+  The script compares their contents and uploads the missing copies.
+  ([#566](https://github.com/tnek213/bwtidy/pull/566))
 
 ## 1.0.0-beta.15
 
