@@ -2,14 +2,16 @@
 (docs/reference/ui.md, Restore).
 
 Each test uses an item no other test touches: Bank account for a notes edit, Backup disk for
-the trash.
+the trash and a new note for an archived item.
 """
 
 import re
 
 from playwright.sync_api import Locator, Page, expect
-from support.api import Api, commit_new_entries, last_entry_id, rows_by_name
-from support.pages import QUEUED, item_cell, row, search
+from support.api import COMMIT_TIMEOUT, Api, commit_new_entries, last_entry_id, rows_by_name
+from support.elsewhere import elsewhere
+from support.login import enter_account, log_in
+from support.pages import QUEUED, grid, item_cell, row, search
 
 
 def menu_action(page: Page, item_id: str, column: str, action: str) -> None:
@@ -125,3 +127,49 @@ def test_restore_brings_a_trashed_item_back(unlocked_page: Page, api: Api):
     page.get_by_role("button", name="Vault", exact=True).click()
     search(page, name)
     expect(row(page, item_id)).to_have_count(1)
+
+
+def test_restore_of_a_restore_uses_the_archived_item_from_the_backup(unlocked_page: Page, api: Api):
+    page = unlocked_page
+    name = "Archived restore note"
+    changed_notes = "Changed before archiving"
+    create = {"kind": "createItem", "type": 2, "name": name, "values": {"notes": "Original notes"}}
+    api.post("/api/operations", {"operations": [create]}, timeout=COMMIT_TIMEOUT * 1000)
+    item = rows_by_name(api)[name]
+    item_id = item["id"]
+
+    try:
+        edit = {
+            "kind": "setLeaf",
+            "itemId": item_id,
+            "revisionDate": item["revisionDate"],
+            "column": "notes",
+            "value": changed_notes,
+        }
+        api.post("/api/operations", {"operations": [edit]}, timeout=COMMIT_TIMEOUT * 1000)
+        elsewhere('bw archive item "$1" >/dev/null', item_id)
+
+        api.delete("/api/session")
+        enter_account(page)
+        log_in(page)
+        grid(page)
+        assert name not in rows_by_name(api)
+
+        ## The Change log uses the id because the archived item has no grid row.
+        changed = change_log_row(page, "setLeaf", item_id)
+        restore(page, api, changed, name, "put back as before (it stays archived)")
+        restored = change_log_row(page, "restoreItems", item_id)
+        restore(page, api, restored, name, "put back as before (it stays archived)")
+
+        check = (
+            "import json, sys; item = json.load(sys.stdin); "
+            "print(bool(item.get('archivedDate')) and not item.get('deletedDate') "
+            "and item.get('notes') == sys.argv[1])"
+        )
+        matches = elsewhere(
+            'bw get item "$1" | python3 -c "$2" "$3"', item_id, check, changed_notes
+        )
+        assert matches.strip() == "True", "the item no longer has its archived notes"
+    finally:
+        elsewhere('bw delete item "$1" --permanent >/dev/null', item_id)
+        api.delete("/api/session")

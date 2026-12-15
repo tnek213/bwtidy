@@ -281,8 +281,7 @@ def diff(
         for step in plan_restore(op, contents, cache):
             shown = {"id": step.item_id, "name": step.name}
             rows.append(row(shown, RESTORE_COLUMN, None, step.text))
-            if step.action == PUT:
-                saved = contents.items[step.item_id]
+            if step.action == PUT and (saved := contents.active_item(step.item_id)) is not None:
                 now = restorable[step.item_id]
                 rows.extend(_put_back_cells(now, saved, contents, cache, lookups))
             elif step.action == TRASH:

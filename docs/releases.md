@@ -8,7 +8,8 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- Use the saved values of archived items when you restore a Change log row.
+  ([#565](https://github.com/tnek213/bwtidy/pull/565))
 
 ## 1.0.0-beta.15
 

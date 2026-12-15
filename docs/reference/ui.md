@@ -689,11 +689,13 @@ depends on where the item is in the backup and where it is now:
 An item that is put back keeps the attachments it has now. An item created
 anew gets the attachments that the backup holds for it.
 
-An archived item counts as active and stays archived, so its text ends in
-"(it stays archived)". Without premium Bitwarden would take it out of the
-archive. So Restore refuses to put back an archived item until you take it
-out of the archive yourself. Moving it to the trash or leaving it is never
-refused.
+An archived item outside the trash counts as active in the backup and in
+your vault. Restore uses the values from the backup and keeps the archive
+status of a current item. An item it creates anew starts outside the archive.
+When the item stays archived its text ends in "(it stays archived)". Without
+premium Bitwarden would take it out of the archive. So Restore refuses to
+put back an archived item until you take it out of the archive yourself.
+Moving it to the trash or leaving it is never refused.
 
 An item whose folder is gone goes into the first folder of the same name. A
 new folder of that name is created when there is none. A collection that is
