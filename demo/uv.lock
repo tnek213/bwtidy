@@ -64,11 +64,11 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "cryptography", specifier = ">=51.0.1,<52" },
-    { name = "fastapi", specifier = ">=0.165,<0.166" },
+    { name = "fastapi", specifier = ">=0.165,<0.169" },
     { name = "httpx2", specifier = ">=2.16,<3" },
     { name = "mcp", specifier = ">=2.3.0,<3" },
     { name = "pyrage", specifier = ">=1.4.0,<2" },
-    { name = "uvicorn", specifier = ">=0.55,<0.56" },
+    { name = "uvicorn", specifier = ">=0.55,<0.57" },
 ]
 
 [package.metadata.requires-dev]
@@ -86,7 +86,7 @@ dev = [
 docs = [
     { name = "markdown-it-py", specifier = ">=4.3.0,<5" },
     { name = "resvg-py", specifier = ">=0.5.0,<0.6" },
-    { name = "zensical", specifier = "==0.1.5" },
+    { name = "zensical", specifier = "==0.1.6" },
 ]
 fuzz = [{ name = "atheris", specifier = ">=3.1.0,<4" }]
 
