@@ -354,8 +354,10 @@ in `docs/index.md`.
   backup layout, the settings keys) has one current format, the one the code
   writes and reads. The code reads no other.
 - Name no person in the repo apart from the copyright lines (README.md's
-  License section, the About page, the authors in `backend/pyproject.toml`).
-  A rule carries no date, no history and no author, and needs no reason.
+  License section, the About page, the authors in `backend/pyproject.toml`)
+  and the thanks to a contributor in `docs/releases.md` (dev/release.md, The
+  release notes). A rule carries no date, no history and no author, and needs
+  no reason.
 - Examples use placeholder hosts such as <https://bwtidy.example>.
 - Commit messages follow the style in
   [CONTRIBUTING.md](CONTRIBUTING.md#commits). An agent writes the subject

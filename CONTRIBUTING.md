@@ -117,6 +117,9 @@ A pull request with a user-visible change adds its bullet under Unreleased in
 says. CI fails without it. For a change no user notices, the maintainer gives
 the pull request the label `no release note` instead.
 
+The bullet of a contributor's pull request thanks them by their GitHub name.
+Add the thanks to your bullet yourself or leave it to the maintainer.
+
 ### Dependencies
 
 Dependencies change only through the lock files:

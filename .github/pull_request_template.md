@@ -30,6 +30,9 @@ up. -->
 - [ ] The docs are updated where behavior changed ([Where to
   start](../CONTRIBUTING.md#where-to-start)).
 - [ ] The commit messages follow the style ([Commits](../CONTRIBUTING.md#commits)).
+- [ ] The commits are signed if possible ([Signed
+  commits](../CONTRIBUTING.md#signed-commits)). Unsigned ones are squashed into
+  one commit.
 - [ ] A user-visible change has its bullet under Unreleased in docs/releases.md
   ([The release notes](../dev/release.md#the-release-notes)).
 
