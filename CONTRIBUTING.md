@@ -48,6 +48,17 @@ improvement" issue form with the page already filled in.
 If a feature you want does not fit, you are welcome to fork. The license allows
 it.
 
+## Keep a pull request focused
+
+Keep a pull request to one goal and make the smallest change that reaches it.
+A person should be able to review all of it by hand. Leave out unrelated
+cleanups, renames and reformatting, or open a separate pull request for them.
+There can be exceptions, so say in the pull request why a change has to be
+larger.
+
+Contributions made with AI are welcome on the same terms. Read and understand
+the whole change before you open the pull request, as you answer for it.
+
 ## Where to start
 
 - [dev/README.md](dev/README.md) has the setup and the commands. It links to

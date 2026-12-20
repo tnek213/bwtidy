@@ -26,6 +26,8 @@ up. -->
 - [ ] The feature was discussed first (link the issue or discussion), or this is
   a bug or docs fix ([Before you start on a
   feature](../CONTRIBUTING.md#before-you-start-on-a-feature)).
+- [ ] The change is as small as its goal allows ([Keep a pull request
+  focused](../CONTRIBUTING.md#keep-a-pull-request-focused)).
 - [ ] `scripts/ci` passes ([Where to start](../CONTRIBUTING.md#where-to-start)).
 - [ ] The docs are updated where behavior changed ([Where to
   start](../CONTRIBUTING.md#where-to-start)).

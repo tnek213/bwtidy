@@ -53,8 +53,8 @@ the Bitwarden or Vaultwarden server it is on "your server".
 ![The bwtidy grid with the vault's items as rows and their fields as columns](docs/images/vault-grid.png)
 
 > [!NOTE]
-> **Made with AI.** AI coding agents wrote all of bwtidy under the author's
-> guidance. Claude Fable, Opus and Sonnet built it in many small steps. Codex
+> **Made with AI.** AI coding agents wrote big parts of bwtidy under the author's
+> guidance. Claude Fable, Opus and Sonnet worked in many small steps. Codex
 > (GPT-6.2-Astra) reviewed it for security and stability. No human has read
 > every line. Automated tests and reviews check each change. The author uses it
 > for real passwords. As with any tool that writes to a vault, keep an
