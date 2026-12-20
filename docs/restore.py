@@ -18,6 +18,7 @@ this script says more. The script uses only Python's standard library.
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import platform
@@ -28,6 +29,7 @@ import sys
 import tempfile
 import threading
 import zipfile
+from collections import Counter
 from contextlib import ExitStack
 
 WRITTEN_FOR = "Written for bwtidy COMMIT."
@@ -306,6 +308,15 @@ class Bw:
         if args[:2] == ("create", "attachment") and PREMIUM in done.stderr:
             return "premium"
         return "failed"
+
+    def attachment_digest(self, attachment_id, item_id, directory):
+        """Hash an attachment downloaded into the restore directory, or None on failure."""
+        args = ("--raw", "get", "attachment", attachment_id, "--itemid", item_id)
+        with tempfile.TemporaryFile(dir=directory) as file:
+            if self.call(args, None, file).returncode != 0:
+                return None
+            file.seek(0)
+            return file_digest(file)
 
     def interactive(self, *args):
         """Keep bw's terminal input and display only known authentication prompts."""
@@ -1114,6 +1125,25 @@ def set_folders(bw, old, pairs, old_names, new_names):
         result("Create the missing folders in the web vault and run the script again.")
 
 
+def file_digest(file):
+    """Hash an open binary file without keeping the whole file in memory."""
+    digest = hashlib.sha256()
+    for block in iter(lambda: file.read(64 * 1024), b""):
+        digest.update(block)
+    return digest.digest()
+
+
+def attachment_digests(bw, directory, item_id, attachment_ids):
+    """Count each content digest, or return None if an attachment could not be read."""
+    found = Counter()
+    for attachment_id in attachment_ids:
+        digest = bw.attachment_digest(attachment_id, item_id, directory)
+        if digest is None:
+            return None
+        found[digest] += 1
+    return found
+
+
 def upload_attachments(bw, backup, old, pairs):
     step("Uploading the attachments")
     uploaded = 0
@@ -1125,8 +1155,12 @@ def upload_attachments(bw, backup, old, pairs):
     archive = os.path.isfile(backup.path(ARCHIVE))
     for item in old:
         target = pairs.get(item["id"])
-        there = [a["fileName"] for a in (target or {}).get("attachments") or []]
+        there = {}
+        for attachment in (target or {}).get("attachments") or []:
+            there.setdefault(attachment["fileName"], []).append(attachment["id"])
         listed = list(members(item))
+        counts = Counter(file_name for _, file_name, _ in listed)
+        checked = {}
         names = [member for _, _, member in listed]
         shared = shared_files(backup, item["id"], names)
         renamed = renamed_on_windows(names)
@@ -1143,8 +1177,7 @@ def upload_attachments(bw, backup, old, pairs):
             if target is None:
                 failed += 1
                 problem(said + ": no imported item fits it, not uploaded")
-            elif file_name in there:
-                there.remove(file_name)
+            elif counts[file_name] == 1 and file_name in there:
                 there_already += 1
             elif os.name == "nt" and not windows_allows(file_name):
                 failed += 1
@@ -1165,6 +1198,25 @@ def upload_attachments(bw, backup, old, pairs):
                 problem(said + ": no file in the backup, not uploaded")
             else:
                 content = packed(backup, item["id"], member) if from_archive else None
+                if file_name in there:
+                    if file_name not in checked:
+                        checked[file_name] = attachment_digests(
+                            bw, backup.directory, target["id"], there[file_name]
+                        )
+                    digests = checked[file_name]
+                    if digests is None:
+                        failed += 1
+                        problem(said + ": bw could not check the files of this name, not uploaded")
+                        continue
+                    if content is None:
+                        with open(source, "rb") as file:
+                            digest = file_digest(file)
+                    else:
+                        digest = hashlib.sha256(content).digest()
+                    if digests[digest]:
+                        digests[digest] -= 1
+                        there_already += 1
+                        continue
                 outcome = upload(bw, source, staged, target["id"], content)
                 if outcome == "ok":
                     uploaded += 1

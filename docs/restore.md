@@ -330,9 +330,14 @@ the restore directory with every decrypted file.
 
 Run the script again in the same directory and with the same account after
 fixing a problem. It skips completed imports and retries missing
-attachments and organization item settings. To restore into a different
-account, unzip the backup into a new directory. Run `python3 restore.py --help`
-or `py restore.py --help` on Windows to see the options.
+attachments and organization item settings. When several attachments on a
+backup item share a name, the script compares their contents with the files
+already in the vault. If it cannot read those files it reports the problem
+and leaves that name for the next run. Any extra files stay in the vault.
+
+To restore into a different account, unzip the backup into a new directory.
+Run `python3 restore.py --help` or `py restore.py --help` on Windows to see the
+options.
 
 If the script cannot pair an item, use the backup item id from the message
 to find it in `raw/items.json`, `raw/archived.json` or `raw/trash.json`.

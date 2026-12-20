@@ -732,23 +732,52 @@ def test_pairing_uses_content_before_the_unique_fallback():
     assert module.pair([fallback], new, names, names) == {}
 
 
+@pytest.mark.parametrize(
+    ("missing_id", "second"),
+    [
+        ("att-1", b"\xffsecond\r\n"),
+        ("att-2", b"\xffsecond\r\n"),
+        ("att-1", b"codes\n"),
+    ],
+    ids=["first missing", "second missing", "identical contents"],
+)
 def test_one_missing_duplicate_attachment_is_retried_with_its_original_name(
-    tmp_path: Path, account: FakeAccount
+    tmp_path: Path, account: FakeAccount, missing_id: str, second: bytes
 ):
     directory = tmp_path / "duplicate"
     attachments = ACTIVE["attachments"]
     assert isinstance(attachments, list)
     item = {**ACTIVE, "attachments": [*attachments, {"id": "att-2", "fileName": "codes.txt"}]}
-    write_backup(directory, [item], files=FILES)
+    files = {**FILES, "old-login/att-2-codes.txt": second}
+    missing = "old-login/codes.txt" if missing_id == "att-1" else "old-login/att-2-codes.txt"
+    write_backup(
+        directory, [item], files={name: data for name, data in files.items() if name != missing}
+    )
     first = run_script(directory, account, *QUIET)
     assert first.returncode == 0, first.stderr
-    assert "att-2 of backup item old-login: no file in the backup" in first.stdout
-    (directory / "item-attachments" / "old-login" / "att-2-codes.txt").write_bytes(b"second")
+    assert f"{missing_id} of backup item old-login: no file in the backup" in first.stdout
+    (directory / "item-attachments" / missing).write_bytes(files[missing])
+
+    account.set(download_error=SECRET)
+    blocked = run_script(directory, account, *QUIET)
+    assert blocked.returncode == 0, blocked.stderr
+    assert "bw could not check the files of this name, not uploaded" in blocked.stdout
+    assert "0 uploaded, 0 already there" in blocked.stdout
+    assert SECRET not in blocked.stdout + blocked.stderr
+
+    account.set(download_error=None)
     after = run_script(directory, account, *QUIET)
     assert after.returncode == 0, after.stderr
     assert "1 uploaded, 1 already there" in after.stdout
     [restored] = account.items()
-    assert [attachment["fileName"] for attachment in restored["attachments"]] == ["codes.txt"] * 2
+    expected = [("codes.txt", data) for data in sorted(files.values())]
+    assert account.files(restored) == expected
+
+    again = run_script(directory, account, *QUIET)
+    assert again.returncode == 0, again.stderr
+    assert "0 uploaded, 2 already there" in again.stdout
+    [restored] = account.items()
+    assert account.files(restored) == expected
 
 
 @pytest.mark.parametrize("where", ["absolute", "relative"])
