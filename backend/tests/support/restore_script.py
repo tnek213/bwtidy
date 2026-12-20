@@ -58,7 +58,8 @@ def by_id(item_id):
 
 active = [i for i in store if not i.get("deletedDate")]
 locked = ("sync", "list", "get", "import", "create", "edit")
-if args[0] in locked and os.environ.get("BW_SESSION") != vault["session"]:
+command = args[1] if args[0] == "--raw" else args[0]
+if command in locked and os.environ.get("BW_SESSION") != vault["session"]:
     fail("Vault is locked.")
 if args == ["--version"]:
     print(vault.get("version", "2026.11.1"))
@@ -96,6 +97,12 @@ elif args[0] == "list":
     out(vault.get(args[1], []))
 elif args[:2] == ["get", "item"]:
     out(by_id(args[2]))
+elif args[:3] == ["--raw", "get", "attachment"]:
+    if vault.get("download_error"):
+        fail(vault["download_error"])
+    item = by_id(args[args.index("--itemid") + 1])
+    content = vault["files"][item["id"] + "/" + args[3]]
+    sys.stdout.buffer.write(base64.b64decode(content))
 elif args[0] == "import":
     with open(args[2], encoding="utf-8") as file:
         data = json.load(file)

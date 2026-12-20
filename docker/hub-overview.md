@@ -83,8 +83,8 @@ the Bitwarden or Vaultwarden server it is on "your server".
 <!-- the note of README.md without its [!NOTE] line, as Docker Hub
 shows the text of a GitHub alert without its formatting -->
 
-> **Made with AI.** AI coding agents wrote all of bwtidy under the author's
-> guidance. Claude Fable, Opus and Sonnet built it in many small steps. Codex
+> **Made with AI.** AI coding agents wrote big parts of bwtidy under the author's
+> guidance. Claude Fable, Opus and Sonnet worked in many small steps. Codex
 > (GPT-6.2-Astra) reviewed it for security and stability. No human has read
 > every line. Automated tests and reviews check each change. The author uses it
 > for real passwords. As with any tool that writes to a vault, keep an
@@ -208,7 +208,7 @@ suite locally.
 
 # License
 
-Copyright (C) 2026 Kent Larsson
+Copyright (C) 2026 Kent Larsson and bwtidy contributors
 
 bwtidy is licensed under the MIT license. The full text is in
 [LICENSE](https://github.com/tnek213/bwtidy/blob/main/LICENSE). It comes
