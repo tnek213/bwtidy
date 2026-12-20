@@ -13,6 +13,9 @@ Changes on main that are not yet in a versioned Docker image.
 - Resume a vault restore when several attachments on an item share a name.
   The script compares their contents and uploads the missing copies. Thanks to
   @lexikin ([#566](https://github.com/tnek213/bwtidy/pull/566))
+- Run the image's Bitwarden CLI with semver 7.8.6, which fixes a flaw that does
+  not affect bwtidy, as the CLI never reads a version range with it
+  ([#586](https://github.com/tnek213/bwtidy/pull/586))
 
 ## 1.0.0-beta.15
 
