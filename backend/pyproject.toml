@@ -9,11 +9,11 @@ license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
     "cryptography>=51.0.1,<52",
-    "fastapi>=0.165,<0.166",
+    "fastapi>=0.165,<0.169",
     "httpx2>=2.16,<3",
     "mcp>=2.3.0,<3",
     "pyrage>=1.4.0,<2",
-    "uvicorn>=0.55,<0.56",
+    "uvicorn>=0.55,<0.57",
 ]
 
 [project.scripts]
@@ -39,7 +39,7 @@ dev = [
 docs = [
     "markdown-it-py>=4.3.0,<5",
     "resvg-py>=0.5.0,<0.6",
-    "zensical==0.1.5",
+    "zensical==0.1.6",
 ]
 fuzz = [
     "atheris>=3.1.0,<4",
