@@ -201,8 +201,30 @@ jobs:
       - run: scripts/ci --group frontend
         if: ${{ steps.changes.outputs.changed == 'true' }}
 
+  patches:
+    name: debian patches
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE" ] && git diff --quiet "$BASE...HEAD" -- Dockerfile '*/Dockerfile' dev/patches.md \
+            scripts/debian-patches scripts/devlib .github/workflows/ci.yml; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - run: scripts/debian-patches
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+
   ci:
-    needs: [repo, backend, pytest, demo, frontend]
+    needs: [repo, backend, pytest, demo, frontend, patches]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     # pull-requests lets the release note check read the labels

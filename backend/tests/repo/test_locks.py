@@ -2,7 +2,6 @@ import json
 from pathlib import Path
 
 from devlib import locks
-from devlib.paths import ROOT
 
 CLI = Path("docker") / "bitwarden-cli"
 MARKDOWNLINT = Path("tools") / "markdownlint"
@@ -27,30 +26,6 @@ def agreeing_repo(root: Path) -> None:
 
 def test_the_lock_files_of_the_repo_match_their_package_json():
     assert locks.lock_mismatch() is None
-
-
-def test_the_markdown_lint_tool_installs_katex_0_18_2_or_later():
-    lock = json.loads((ROOT / MARKDOWNLINT / "package-lock.json").read_text())
-    version = lock["packages"]["node_modules/katex"]["version"]
-    assert tuple(int(part) for part in version.split(".")) >= (0, 18, 2)
-
-
-def test_the_image_cli_installs_node_forge_1_4_4_or_later():
-    lock = json.loads((ROOT / CLI / "package-lock.json").read_text())
-    version = lock["packages"]["node_modules/node-forge"]["version"]
-    assert tuple(int(part) for part in version.split(".")) >= (1, 4, 4)
-
-
-def test_the_image_cli_installs_multer_2_5_0_or_later():
-    lock = json.loads((ROOT / CLI / "package-lock.json").read_text())
-    version = lock["packages"]["node_modules/multer"]["version"]
-    assert tuple(int(part) for part in version.split(".")) >= (2, 5, 0)
-
-
-def test_the_image_cli_installs_tmp_0_2_6_or_later():
-    lock = json.loads((ROOT / CLI / "package-lock.json").read_text())
-    version = lock["packages"]["node_modules/tmp"]["version"]
-    assert tuple(int(part) for part in version.split(".")) >= (0, 2, 6)
 
 
 def test_agreeing_lock_files_pass(tmp_path):

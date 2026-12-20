@@ -97,6 +97,8 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "S"]
 ## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
 "../scripts/ci" = ["S603", "S607"]
 ## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/debian-patches" = ["S603", "S607"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
 "../scripts/demo-egress" = ["S603", "S607"]
 ## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
 "../scripts/demo-stack" = ["S603"]
