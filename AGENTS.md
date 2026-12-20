@@ -42,6 +42,7 @@ ask for docs changes.
     - `dev/README.md`: set up, the commands, the credentials
     - `dev/dev-vault.md`: the dev stacks, the snapshot, the fixture
     - `dev/testing.md`: the suites and how to write a test
+    - `dev/patches.md`: the security patches of dependencies and when each can go
     - `dev/release.md`: merging pull requests, the version and how to write
       its release notes, releasing with `scripts/release` and the workflow
       `release.yml`, the docs site and the image
@@ -141,6 +142,10 @@ version the lock holds:
 - npm's caret `^X.Y.Z` in a `package.json`
 - a lower bound and `<X+1` in `backend/pyproject.toml` or
   `demo/pyproject.toml` (`<0.(Y+1)` for 0.Y.Z)
+
+A security patch of a dependency (an npm override, a Debian package upgraded in
+a Dockerfile, a uv override or constraint) gets its row in `dev/patches.md` in
+the same commit, and the row goes when the patch does.
 
 `scripts/update-deps` updates everything within those ranges. It lists what
 lies beyond them for a person to decide. The Dockerfile pins its images by tag

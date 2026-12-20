@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""debian-patches: check that every Debian package the Dockerfiles upgrade still needs it.
+
+  scripts/debian-patches
+
+Reads the first fixed version of each package from dev/patches.md and looks in the base image that
+the Dockerfile pins. Exits 1 when the base image already has that version or a later one, or lacks
+the package: the upgrade does nothing then, remove it and its row. Needs docker and downloads a
+base image that is not here yet.
+"""
+
+import subprocess
+import sys
+
+from devlib import patches
+
+## seconds for one docker run, the download of the base image included
+TIMEOUT = 600
+## prints the version of package $1, and "fixed" when it is at least $2
+SCRIPT = """
+version="$(dpkg-query -W -f='${Version}' "$1")" || exit 3
+echo "$version"
+if dpkg --compare-versions "$version" ge "$2"; then echo fixed; fi
+"""
+
+
+def problem(patch: patches.DebianPatch, fixed: str) -> str | None:
+    """Why the upgrade of one package can go, None while it is needed."""
+    command = ["docker", "run", "--rm", "--network", "none", "--entrypoint", "sh", patch.image]
+    result = subprocess.run(
+        [*command, "-c", SCRIPT, "sh", patch.package, fixed],
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT,
+    )
+    if result.returncode == 3:
+        return f"{patch.where} upgrades {patch.package}, which the base image {patch.image} lacks"
+    if result.returncode != 0:
+        raise SystemExit(f"debian-patches: docker run {patch.image} failed\n{result.stderr}")
+    version, *has_fix = result.stdout.split()
+    if has_fix:
+        return (
+            f"{patch.where} need not upgrade {patch.package} any more, the base image has "
+            f"{version} (fixed in {fixed}). Remove it there and its row in {patches.LIST}"
+        )
+    print(f"{patch.package}: still needed, the base image has {version} (fixed in {fixed})")
+    return None
+
+
+def main(args: list[str]) -> int:
+    if args:
+        print(__doc__)
+        return 0 if args in (["--help"], ["-h"]) else 2
+    if problems := patches.list_problems():
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    fixed = {(r.patch.where, r.patch.package): r.fixed for r in patches.read_list()[0]}
+    found = [problem(p, fixed[p.where, p.package]) for p in patches.debian_patches()]
+    if failed := [each for each in found if each]:
+        print("\n".join(failed), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
