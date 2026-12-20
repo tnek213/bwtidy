@@ -161,7 +161,7 @@ suite locally.
 
 ## License
 
-Copyright (C) 2026 Kent Larsson
+Copyright (C) 2026 Kent Larsson and bwtidy contributors
 
 bwtidy is licensed under the MIT license. The full text is in
 [LICENSE](LICENSE). It comes without warranty of any kind.

@@ -76,8 +76,8 @@ export default function AboutPage() {
         )}
         <Section id="about-license" title="License">
           <Prose>
-            Copyright (C) 2026 Kent Larsson. bwtidy is licensed under the MIT license. The full text is in{' '}
-            <External href={LICENSE_URL}>LICENSE</External>. It comes without warranty of any kind.
+            Copyright (C) 2026 Kent Larsson and bwtidy contributors. bwtidy is licensed under the MIT license. The full
+            text is in <External href={LICENSE_URL}>LICENSE</External>. It comes without warranty of any kind.
           </Prose>
           <Prose>
             <External href={SOURCE_URL}>Source code</External>: everyone who uses bwtidy may read it, change it and share
