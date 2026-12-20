@@ -107,9 +107,14 @@ yourself, which `scripts/ci` honors as it is.
 The GitHub workflow has one job per group. On a pull request each job compares
 the changed paths and passes immediately when its area is unchanged. Every job
 runs in full on a push to main. A selected group runs all of its checks. The
-final `ci` job requires every group and checks the release note. The docs job
-caches the Kroki diagrams by a hash of the docs sources. Each `setup-uv` step
-uses the uv cache.
+final `ci` job requires every group and checks the release note.
+
+Before checking the group results, the final `ci` job checks out the change and
+sets up uv. The release note check therefore reports on its own when a group
+fails, and it remains skipped outside pull requests.
+
+The docs job caches the Kroki diagrams by a hash of the docs sources. Each
+`setup-uv` step uses the uv cache.
 
 The job "debian patches" belongs to no group. It runs `scripts/debian-patches`,
 which needs docker, when a Dockerfile or the list of [dependency

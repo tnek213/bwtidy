@@ -24,3 +24,28 @@ def test_the_release_note_check_reads_the_labels_of_now():
     [step] = [step for step in JOBS["ci"]["steps"] if "check-pr" in step.get("run", "")]
     assert "gh api" in step["run"]
     assert "labels" not in str(step["env"])
+
+
+def test_the_release_note_check_has_a_checkout_when_a_group_fails():
+    steps = JOBS["ci"]["steps"]
+    checkout = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("uses", "").startswith("actions/checkout@")
+    )
+    setup_uv = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("uses", "").startswith("astral-sh/setup-uv@")
+    )
+    group_results = next(
+        index for index, step in enumerate(steps) if step.get("name") == "Check the group results"
+    )
+    release_note = next(
+        index for index, step in enumerate(steps) if step.get("name") == "Check the release note"
+    )
+    assert checkout < group_results
+    assert checkout < release_note
+    assert setup_uv < group_results
+    assert setup_uv < release_note
+    assert steps[release_note]["if"] == "${{ !cancelled() && github.event_name == 'pull_request' }}"

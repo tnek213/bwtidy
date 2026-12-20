@@ -404,10 +404,15 @@ release pull request passes without the label: when the head's
 left main, and VERSION is the version of the head's `frontend/package.json`,
 that entry is the pull request's note. Unreleased alone does not show it when
 it said "Nothing yet." on main: `scripts/release prepare` moves the bullets
-the branch added into the entry and writes "Nothing yet." again. The check
-runs after `scripts/ci` and whatever it found, and the workflow runs
-again when a label is added or removed (the `pull_request` types `labeled` and
-`unlabeled`). The check reads the labels the pull request has at that moment.
+the branch added into the entry and writes "Nothing yet." again.
+
+The job checks out the change and sets up uv before it checks the group results.
+The release note check therefore reports on its own when a group fails, and it
+remains skipped outside pull requests.
+
+The workflow runs the check again when a label is added or removed (the
+`pull_request` types `labeled` and `unlabeled`). The check reads the labels the
+pull request has at that moment.
 
 The runs of a pull request never cancel each other. GitHub judges the required
 check `ci` by the newest run of the commit, and a cancelled run there would

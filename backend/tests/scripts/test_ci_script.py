@@ -515,8 +515,11 @@ def test_github_ci_fails_if_any_required_group_did_not_pass(workflow_jobs, resul
     assert set(aggregate["needs"]) == (workflow_jobs.keys() - {"ci"})
     results = {name: {"result": "success"} for name in aggregate["needs"]}
     results["pytest"] = {"result": result}
+    group_results = next(
+        step for step in aggregate["steps"] if step.get("name") == "Check the group results"
+    )
     check = subprocess.run(
-        ["bash", "-e", "-c", aggregate["steps"][0]["run"]],
+        ["bash", "-e", "-c", group_results["run"]],
         env={**os.environ, "RESULTS": json.dumps(results)},
         capture_output=True,
         text=True,
