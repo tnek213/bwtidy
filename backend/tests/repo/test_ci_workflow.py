@@ -1,0 +1,26 @@
+"""What .github/workflows/ci.yml does so that its required check ci tells the truth."""
+
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[3]
+WORKFLOW = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+JOBS = WORKFLOW["jobs"]
+
+
+def test_the_runs_of_a_pull_request_never_cancel_each_other():
+    group = WORKFLOW["concurrency"]["group"]
+    assert group == "ci-${{ github.event_name == 'pull_request' && github.run_id || github.ref }}"
+
+
+def test_the_required_job_needs_every_group_and_is_never_skipped():
+    ## GitHub counts a skipped required job as passed
+    assert set(JOBS["ci"]["needs"]) == set(JOBS) - {"ci"}
+    assert JOBS["ci"]["if"] == "${{ always() }}"
+
+
+def test_the_release_note_check_reads_the_labels_of_now():
+    [step] = [step for step in JOBS["ci"]["steps"] if "check-pr" in step.get("run", "")]
+    assert "gh api" in step["run"]
+    assert "labels" not in str(step["env"])
