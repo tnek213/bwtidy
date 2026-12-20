@@ -34,8 +34,8 @@ gate that is already done.
   vault data. The same weeks have no release with a security fix of bwtidy
   itself or of a dependency that affects bwtidy in practice. The weeks start
   again with each such release. For now they count from
-  [1.0.0-beta.11](../releases.md#100-beta11), which fixed two security flaws
-  of the restore script.
+  [1.0.0-beta.15](../releases.md#100-beta15), which fixed a security flaw of
+  the web UI and the demo.
 - On the day the beta is to become a release candidate:
 
     - no open security advisory of bwtidy
