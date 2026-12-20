@@ -111,6 +111,10 @@ final `ci` job requires every group and checks the release note. The docs job
 caches the Kroki diagrams by a hash of the docs sources. Each `setup-uv` step
 uses the uv cache.
 
+The job "debian patches" belongs to no group. It runs `scripts/debian-patches`,
+which needs docker, when a Dockerfile or the list of [dependency
+patches](patches.md) changed.
+
 ### How the normal tier scopes the dev tests
 
 The normal tier compares with the same merge base as the quick tier. The
@@ -964,29 +968,12 @@ version, its build bundles no module under `bitwarden_license/` and its
 commit of the bundled SDK and that every WebAssembly file of the build is the
 SDK's.
 
-`docker/bitwarden-cli/package.json` also holds an `overrides` entry that sets
-node-forge to 1.4.4. The CLI 2026.11.1 depends on node-forge 1.4.0 exactly,
-which has a flaw in how it verifies signatures (CVE-2026-85393). The override
-goes once `@bitwarden/cli` itself depends on node-forge 1.4.4 or later.
-`tests/repo/test_locks.py` checks that the lock file installs such a version.
-The entry also sets multer to 2.5.0 and tmp to 0.2.7. The CLI depends on
-multer 2.4.0 exactly (GHSA-q7qp-rjg7-q26m, a denial of service, fixed in
-2.5.0), and its `external-editor` asks for tmp ^0.0.33 (GHSA-52f5-9888-hmc6,
-fixed in 0.2.4, and GHSA-ph9p-34f9-6g65, fixed in 0.2.6). They do not affect
-bwtidy in practice, as `bw serve` answers only bwtidy inside the container,
-but OpenSSF Scorecard counts them. `tests/repo/test_locks.py` checks that the
-lock file installs multer 2.5.0 or later and tmp 0.2.6 or later. Each of these
-two overrides goes once `@bitwarden/cli` itself depends on a fixed version.
-`--cli-pin` and the workflow of Dependabot's pull requests change only the
-CLI's version, so they keep the entry.
-
-`tools/markdownlint/package.json` holds an `overrides` entry that sets katex to
-0.18.2. markdownlint-cli2 0.24.2 brings katex 0.16.47 through
-micromark-extension-math, which has a prototype pollution flaw
-(GHSA-238p-pmpm-9mq7). The tool never renders math, but the OSV scan of the
-OpenSSF Scorecard counts the lock file entry. The override goes once
-markdownlint-cli2 itself brings katex 0.18.2 or later.
-`tests/repo/test_locks.py` checks that the lock file installs such a version.
+A dependency that something else holds back at a version with a security flaw
+is patched: by an `overrides` entry of a `package.json`, an `--only-upgrade` in
+a Dockerfile or a setting of uv. [Dependency patches](patches.md) lists every
+patch with why it is there and when it can go, and says which checks read the
+list. `--cli-pin` and the workflow of Dependabot's pull requests change only
+the CLI's version, so they keep its overrides.
 
 After a change to the dependencies (`npm install` in `frontend/`, `uv add` or
 `uv lock` in `backend/`), run `scripts/third-party` and commit the

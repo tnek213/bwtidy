@@ -13,6 +13,8 @@ The other pages of this guide:
 - [Testing](testing.md): the test suites, how to run and write a test of each
   kind, the timeouts, the Playwright gotchas, the documentation screenshots
   and a smoke test on a real account.
+- [Dependency patches](patches.md): the security patches of dependencies, why
+  each is there and when it can go.
 - [Releasing](release.md): merging pull requests, the version, the release
   notes, the documentation site, GitHub Pages and publishing the image.
 - [The demo](demo.md): the design of the public demo (the project `demo/`, with
@@ -60,26 +62,27 @@ cd frontend && BWTIDY_API=http://127.0.0.1:<BWTIDY_APP_PORT> npm run dev
 
 Every script prints its usage with `--help`.
 
-| Script                  | What it does                                                                                                                                         |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/ci`            | fast checks and the integration and e2e files that cover the change ([Testing](testing.md))                                                          |
-| `scripts/dev-vault`     | the worktree's dev stacks: `up`, `setup`, `seed`, `exec`, `reset`, `down` ([The dev vault](dev-vault.md#commands))                                   |
-| `scripts/dev-app`       | starts the stack and the gateway, opens bwtidy at the account form                                                                                   |
-| `scripts/manual`        | tests main by hand: updates it, resets the vault, runs `scripts/dev-app` ([The dev vault](dev-vault.md#testing-by-hand))                             |
-| `scripts/integration`   | the integration tests in the app container ([Testing](testing.md#integration-tests))                                                                 |
-| `scripts/e2e`           | the browser tests against the gateway ([Testing](testing.md#end-to-end-tests))                                                                       |
-| `scripts/demo-stack`    | the worktree's demo stack: `up`, `test`, `compose`, `down` ([The demo](demo.md#the-stack-test))                                                      |
-| `scripts/demo-egress`   | run as root on the demo's host: limits what its public network reaches ([The demo](demo.md#limit-the-way-out))                                       |
-| `scripts/docs-shots`    | takes the documentation screenshots ([Testing](testing.md#documentation-screenshots))                                                                |
-| `scripts/install-hooks` | installs the pre-push hook ([Testing](testing.md#the-pre-push-hook))                                                                                 |
-| `scripts/pre-push`      | what the pre-push hook runs: ci (quick unless main) on what is pushed, the docs screenshots of a UI change ([Testing](testing.md#the-pre-push-hook)) |
-| `scripts/docs-lint`     | checks the images, links and prose of every markdown file ([Testing](testing.md#docs-lint))                                                          |
-| `scripts/mcp-reference` | writes `docs/reference/mcp-tools.md` from the MCP tools ([Testing](testing.md#the-mcp-reference))                                                    |
-| `scripts/fuzz`          | fuzzes the pattern engine with Atheris for a time budget ([Testing](testing.md#fuzzing))                                                             |
-| `scripts/third-party`   | writes the About page's list of packages ([Testing](testing.md#dependencies))                                                                        |
-| `scripts/update-deps`   | updates every dependency within its range, lists the rest ([Testing](testing.md#dependencies))                                                       |
-| `scripts/docs-site`     | builds or serves the documentation site ([Releasing](release.md#the-documentation-site))                                                             |
-| `scripts/release`       | prepares a release, tags it, prints its notes, checks the release note of a pull request ([Releasing](release.md#to-release))                        |
+| Script                   | What it does                                                                                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/ci`             | fast checks and the integration and e2e files that cover the change ([Testing](testing.md))                                                          |
+| `scripts/dev-vault`      | the worktree's dev stacks: `up`, `setup`, `seed`, `exec`, `reset`, `down` ([The dev vault](dev-vault.md#commands))                                   |
+| `scripts/dev-app`        | starts the stack and the gateway, opens bwtidy at the account form                                                                                   |
+| `scripts/manual`         | tests main by hand: updates it, resets the vault, runs `scripts/dev-app` ([The dev vault](dev-vault.md#testing-by-hand))                             |
+| `scripts/integration`    | the integration tests in the app container ([Testing](testing.md#integration-tests))                                                                 |
+| `scripts/e2e`            | the browser tests against the gateway ([Testing](testing.md#end-to-end-tests))                                                                       |
+| `scripts/demo-stack`     | the worktree's demo stack: `up`, `test`, `compose`, `down` ([The demo](demo.md#the-stack-test))                                                      |
+| `scripts/demo-egress`    | run as root on the demo's host: limits what its public network reaches ([The demo](demo.md#limit-the-way-out))                                       |
+| `scripts/docs-shots`     | takes the documentation screenshots ([Testing](testing.md#documentation-screenshots))                                                                |
+| `scripts/install-hooks`  | installs the pre-push hook ([Testing](testing.md#the-pre-push-hook))                                                                                 |
+| `scripts/pre-push`       | what the pre-push hook runs: ci (quick unless main) on what is pushed, the docs screenshots of a UI change ([Testing](testing.md#the-pre-push-hook)) |
+| `scripts/docs-lint`      | checks the images, links and prose of every markdown file ([Testing](testing.md#docs-lint))                                                          |
+| `scripts/mcp-reference`  | writes `docs/reference/mcp-tools.md` from the MCP tools ([Testing](testing.md#the-mcp-reference))                                                    |
+| `scripts/fuzz`           | fuzzes the pattern engine with Atheris for a time budget ([Testing](testing.md#fuzzing))                                                             |
+| `scripts/third-party`    | writes the About page's list of packages ([Testing](testing.md#dependencies))                                                                        |
+| `scripts/update-deps`    | updates every dependency within its range, lists the rest ([Testing](testing.md#dependencies))                                                       |
+| `scripts/debian-patches` | checks that the base images still lack the Debian fixes the Dockerfiles add ([Dependency patches](patches.md#remove-a-patch))                        |
+| `scripts/docs-site`      | builds or serves the documentation site ([Releasing](release.md#the-documentation-site))                                                             |
+| `scripts/release`        | prepares a release, tags it, prints its notes, checks the release note of a pull request ([Releasing](release.md#to-release))                        |
 
 After ty, `scripts/ci` runs `uv run --locked lint-imports --no-cache` in `backend/`:
 import-linter checks the backend's imports against the contracts in

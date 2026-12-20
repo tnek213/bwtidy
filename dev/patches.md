@@ -1,0 +1,68 @@
+# Dependency patches
+
+A patch here raises a dependency that something else holds back at a version
+with a security flaw. Each one is temporary: once the parent or the base image
+has the fix, the patch does nothing useful and an npm override can even hold
+the package back. This page lists every patch, so that none is forgotten.
+
+| Package | Where | Why | Added | Remove when |
+| --- | --- | --- | --- | --- |
+| `node-forge` 1.4.4 | `docker/bitwarden-cli/package.json` | A forged signature can pass its check ([GHSA-2g46-22mc-6gwp](https://github.com/advisories/GHSA-2g46-22mc-6gwp)) and a signature can leak part of a private key ([GHSA-w73w-hhm4-q25p](https://github.com/advisories/GHSA-w73w-hhm4-q25p)). 1.4.4 is the first version without both. The Bitwarden CLI asks for 1.4.0, which has both. | 2026-12-04 | The CLI asks for `1.4.4` or later |
+| `multer` 2.5.0 | `docker/bitwarden-cli/package.json` | A request can make a server stop responding ([GHSA-q7qp-rjg7-q26m](https://github.com/advisories/GHSA-q7qp-rjg7-q26m)). The Bitwarden CLI asks for 2.4.0, which has the flaw. It does not affect bwtidy in practice, as `bw serve` answers only bwtidy inside the container, but OpenSSF Scorecard counts it. | 2026-12-12 | The CLI asks for `2.5.0` or later |
+| `tmp` 0.2.7 | `docker/bitwarden-cli/package.json` | Temporary files can end up outside their directory ([GHSA-52f5-9888-hmc6](https://github.com/advisories/GHSA-52f5-9888-hmc6), [GHSA-ph9p-34f9-6g65](https://github.com/advisories/GHSA-ph9p-34f9-6g65)). The Bitwarden CLI brings `external-editor`, which asks for ^0.0.33. It does not affect bwtidy in practice, but OpenSSF Scorecard counts it. | 2026-12-12 | `external-editor` asks for `0.2.6` or later, or the CLI drops it |
+| `katex` 0.18.2 | `tools/markdownlint/package.json` | A flaw elsewhere in a program can turn off its limits on untrusted input ([GHSA-238p-pmpm-9mq7](https://github.com/advisories/GHSA-238p-pmpm-9mq7)). markdownlint-cli2 brings `micromark-extension-math`, which asks for ^0.16.0. The tool never renders math, but OpenSSF Scorecard counts it. | 2026-12-11 | `micromark-extension-math` asks for `0.18.2` or later |
+| `passwd`, `login.defs` | `Dockerfile` | A local user can become root through the tools that change accounts ([CVE-2026-150246](https://security-tracker.debian.org/tracker/CVE-2026-150246)). Debian has the fix, the pinned Python base image does not. | 2026-12-04 | The base image has `1:4.17.5-0+deb13u1` or later |
+
+## What gets a row
+
+A patch is one of these, and nothing else:
+
+- an entry under `overrides` in a `package.json`
+- a package that a Dockerfile raises with `apt-get install --only-upgrade`
+- an entry of `override-dependencies` or `constraint-dependencies` under
+  `[tool.uv]` in `backend/pyproject.toml` or `demo/pyproject.toml`
+
+An ordinary update gets no row, as there is nothing to undo: a new version in a
+lock file, a raised range or a new image digest. Try that first. A patch is for
+a fix that an ordinary update cannot reach.
+
+## Add a patch
+
+Add the row in the same commit as the patch. The checks read the table, so its
+cells have a fixed form:
+
+- Package: the name in backticks, then the version exactly as the patch
+  states it. A Debian package has no version, as the upgrade takes the newest.
+  Packages with the same flaw and fix can share a row.
+- Where: the file that holds the patch, in backticks.
+- Why: the flaw in plain words with a link to its advisory, and what holds the
+  package back.
+- Added: the date (YYYY-MM-DD) the patch was added.
+- Remove when: the condition, with the first fixed version in backticks as the
+  last or only version there. When a later flaw needs a newer version, raise
+  the patch and this version together.
+
+The demo resolves its own lock file, so a Python patch may be needed in both
+projects. Prefer a lower bound (`>=`) in `override-dependencies`, since an exact
+version holds the package back.
+
+## Remove a patch
+
+Two checks say when a patch can go. Remove the patch and its row together, then
+run `npm install` or `uv lock` in the project.
+
+- `backend/tests/repo/test_patches.py` runs in `scripts/ci`. It fails when a
+  patch has no row or a row has no patch. It also fails when a lock file holds
+  a version older than the fix, or when every package that asks for an
+  overridden npm package asks for a fixed version or none asks for it any more.
+- `scripts/debian-patches` fails when a base image already has the fixed
+  version of a Debian package. It needs docker and downloads the base image, so
+  the CI job "debian patches" runs it when a Dockerfile, this page or the check
+  itself changed.
+
+So a bump of the Bitwarden CLI or of a base image that makes a patch
+unnecessary fails its checks until the patch is gone.
+
+Nothing says yet when a Python patch can go, as `uv.lock` does not record the
+versions that packages ask for. To find out, remove it, run `uv lock` and see
+whether the lock file still holds a fixed version.
