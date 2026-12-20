@@ -791,6 +791,50 @@ def test_restore_takes_an_archived_item_out_of_the_trash_and_keeps_it_archived(r
     assert after["archivedDate"] and after["deletedDate"]
 
 
+def restore_while_archived(env: AppEnv) -> dict[str, Any]:
+    """Restore a change of login-1 while it is archived. Answers the restore's change log row,
+    whose backup holds the item in the archive with the username "changed"."""
+    assert env.post(env.set_leaf("login-1", "login.username", "changed")).status_code == 200
+    [row] = env.change_log()
+    archive(env, "login-1")
+    assert env.restore(row["id"]).status_code == 200
+    return env.change_log()[0]
+
+
+def test_restore_does_not_archive_an_item_again_that_left_the_archive(renv: AppEnv):
+    env = renv
+    row = restore_while_archived(env)
+    ## taken out of the archive on another device
+    [item] = env.bw.archived
+    env.bw.archived.remove(item)
+    del item["archivedDate"]
+    env.bw.items.append(item)
+    env.reload()
+    plan = env.plan(row["id"])
+    assert plan.status_code == 200, plan.text
+    assert [i["action"] for i in plan.json()["items"]] == ["put"]
+    assert env.post(plan.json()["operation"]).status_code == 200
+    assert env.item("login-1")["login"]["username"] == "changed"
+    item_id, body = env.bw.put[-1]
+    assert item_id == "login-1"
+    assert "archivedDate" not in body
+
+
+def test_restore_creates_a_deleted_item_anew_outside_the_archive(renv: AppEnv):
+    env = renv
+    row = restore_while_archived(env)
+    ## deleted for good on another device
+    env.bw.archived.clear()
+    env.reload()
+    plan = env.plan(row["id"])
+    assert plan.status_code == 200, plan.text
+    assert [i["action"] for i in plan.json()["items"]] == ["create"]
+    assert env.post(plan.json()["operation"]).status_code == 200
+    created = env.bw.created[-1]
+    assert created["login"]["username"] == "changed"
+    assert "archivedDate" not in created
+
+
 @pytest.mark.parametrize("trash", [False, True], ids=["archived", "archived-in-the-trash"])
 def test_restore_refuses_an_archived_item_of_an_account_without_premium(
     renv: AppEnv, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, trash: bool
