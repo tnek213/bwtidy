@@ -1,6 +1,6 @@
 # Runs the check groups on every push to main, every pull request and on demand. A pull request
 # skips a group whose area did not change. The final ci job keeps the required check's name and
-# checks the release note after every group passed. A label change runs that release note check again.
+# checks the release note even when a group fails. A label change runs that release note check again.
 name: CI
 
 on:
@@ -232,6 +232,16 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      # setup-uv publishes no major version tag, only full versions
+      # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
       - name: Check the group results
         env:
           RESULTS: ${{ toJSON(needs) }}
@@ -248,16 +258,6 @@ jobs:
               raise SystemExit(1)
           print("Every check group passed")
           PY
-      # v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 0
-      # setup-uv publishes no major version tag, only full versions
-      # v10.4.0
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
-        with:
-          enable-cache: true
-          cache-dependency-glob: backend/uv.lock
       - name: Check the release note
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
