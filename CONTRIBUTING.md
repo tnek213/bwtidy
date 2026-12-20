@@ -178,6 +178,16 @@ Write commit messages as <https://cbea.ms/git-commit/> describes:
 bwtidy does not use Conventional Commits. A subject has no `feat:`, `fix:` or
 other prefix.
 
+### Your email address
+
+A commit shows its author's email address. Once the commit is on main the
+address stays in the public history for good. If you would rather hide yours,
+you can commit with your GitHub noreply address. GitHub's guide
+[Setting your commit email address][commit-email] shows how. The choice is
+yours.
+
+[commit-email]: https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address
+
 ### Signed commits
 
 Sign your commits if you can (SSH or GPG) so GitHub shows them as Verified.

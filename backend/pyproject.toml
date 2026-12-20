@@ -3,7 +3,7 @@ name = "bwtidy"
 version = "1.0.0b15"
 description = "Self-hosted web UI and MCP server for keeping a Bitwarden or Vaultwarden vault consistent"
 authors = [
-    { name = "Kent Larsson", email = "kent.larsson@gmail.com" }
+    { name = "Kent Larsson" }
 ]
 license = "MIT"
 requires-python = ">=3.13"
