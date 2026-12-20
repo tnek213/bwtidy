@@ -12,7 +12,7 @@
 ARG BWTIDY_IMAGE=docker.io/tnek213/bwtidy:latest@sha256:9044cd610aada42cfe2cc668bdeca83cd353440ade009b2b8bbb7c0dbf0dba5f
 
 ## the same uv as the normal Dockerfile, pinned the same way
-FROM ghcr.io/astral-sh/uv:0.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
+FROM ghcr.io/astral-sh/uv:0.14@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 FROM ${BWTIDY_IMAGE}
 
