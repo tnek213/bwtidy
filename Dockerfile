@@ -99,7 +99,7 @@ COPY --from=bitwarden-cli-source /src/clients/apps/cli/build node_modules/@bitwa
 COPY --from=bitwarden-cli-source /src/SOURCE /src/clients/LICENSE_GPL.txt node_modules/@bitwarden/cli/
 COPY --from=bitwarden-cli-source /src/sdk-internal node_modules/@bitwarden/cli/sdk-internal
 
-FROM python:3.15-slim-trixie@sha256:41ffdbb4535cfbbf0217721cee1e491b961b3e72f2bd53b5504317a11f3ad381 AS python
+FROM python:3.15-slim-trixie@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f AS python
 
 ## the documentation site the gateway serves at /docs/, built strictly with the Zensical that
 ## backend/uv.lock pins (the backend's group docs, without bwtidy and its dependencies)
@@ -158,11 +158,9 @@ FROM python AS app
 RUN rm -rf /usr/local/lib/python3.15/site-packages/pip /usr/local/lib/python3.15/site-packages/pip-*.dist-info \
     /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.15
 
-## node links libatomic.so.1, which the node image has and the Python image lacks. The upgrade
-## brings Debian's security fixes that the base image lacks (dev/patches.md says until when).
+## node links libatomic.so.1, which the node image has and the Python image lacks
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libatomic1 \
-    && apt-get install -y --no-install-recommends --only-upgrade passwd login.defs \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=bitwarden-cli /usr/local/bin/node /usr/local/bin/node
 COPY --from=bitwarden-cli /usr/local/lib/bitwarden-cli/node_modules /usr/local/lib/bitwarden-cli/node_modules
