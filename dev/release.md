@@ -407,7 +407,11 @@ it said "Nothing yet." on main: `scripts/release prepare` moves the bullets
 the branch added into the entry and writes "Nothing yet." again. The check
 runs after `scripts/ci` and whatever it found, and the workflow runs
 again when a label is added or removed (the `pull_request` types `labeled` and
-`unlabeled`).
+`unlabeled`). The check reads the labels the pull request has at that moment.
+
+The runs of a pull request never cancel each other. GitHub judges the required
+check `ci` by the newest run of the commit, and a cancelled run there would
+block the merge.
 
 ## The documentation site
 

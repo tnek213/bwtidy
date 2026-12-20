@@ -13,8 +13,11 @@ on:
 permissions:
   contents: read
 
+# GitHub judges the required check ci by the newest run of a commit, and runs that start together
+# (opened and labeled) can cancel each other in any order. A cancelled run fails ci, so each run of
+# a pull request has its own group. On main a new run still cancels the one before it.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -202,6 +205,10 @@ jobs:
     needs: [repo, backend, pytest, demo, frontend]
     if: ${{ always() }}
     runs-on: ubuntu-latest
+    # pull-requests lets the release note check read the labels
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Check the group results
         env:
@@ -234,5 +241,9 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-        run: scripts/release check-pr "$BASE" "$HEAD" "$LABELS"
+          NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        # the labels of now, as those of the event may be out of date when this step runs
+        run: |
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '[.labels[].name]')
+          scripts/release check-pr "$BASE" "$HEAD" "$labels"
