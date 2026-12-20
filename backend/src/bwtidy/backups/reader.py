@@ -109,6 +109,13 @@ class BackupContents:
         ## the archived items, those in the trash too
         self.archived: dict[str, dict[str, Any]] = {i["id"]: i for i in archived if i.get("id")}
 
+    def active_item(self, item_id: str) -> dict[str, Any] | None:
+        """The item outside the trash, including an archived item."""
+        item = self.items.get(item_id) or self.archived.get(item_id)
+        if item is not None and not item.get("deletedDate"):
+            return item
+        return None
+
     def attachment_member(self, item: dict[str, Any], attachment: dict[str, Any]) -> str | None:
         """Where the backup holds an attachment of a backup item, None when it does not.
 

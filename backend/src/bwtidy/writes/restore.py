@@ -45,7 +45,7 @@ async def write_restore_items(path: WriteContext, write: Write, op: RestoreItems
     client = path.client
     await _cover_places(path, op, contents)
     for step in steps:
-        saved = contents.items.get(step.item_id)
+        saved = contents.active_item(step.item_id)
         if step.action == PUT and saved is not None:
             await _put_back(path, write, step.item_id, saved, contents)
         elif step.action in (UNTRASH, CREATE) and saved is not None:
@@ -83,7 +83,7 @@ async def _cover_places(path: WriteContext, op: RestoreItems, contents: BackupCo
     taking that at face value would make a second folder or drop a collection. One that
     is really deleted costs the retry budget once per restore.
     """
-    saved = [contents.items[i] for i in op.itemIds if i in contents.items]
+    saved = [item for item_id in op.itemIds if (item := contents.active_item(item_id)) is not None]
     folders = {s["folderId"] for s in saved if s.get("folderId")}
     if folders - ids(path.cache.folders):
         path.cache.folders, _ = await list_covering(path.client.list_folders, folders)
@@ -107,8 +107,10 @@ async def _placed(
     that name, a new one when there is none, no folder when the backup has no name for
     it. For the collections see placed_collections. now is the item as it is, None for one
     that has no place yet (to create or to move in), which cannot go without a collection.
+    The archive date belongs to the current item. A new copy starts outside the archive.
     """
     placed = dict(saved)
+    placed.pop("archivedDate", None)
     if saved.get("organizationId"):
         placed["collectionIds"] = placed_collections(saved, now, contents, path.cache.collections)
         if now is None and not placed["collectionIds"]:

@@ -8,6 +8,8 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+- Undo a restore of an archived item without moving the item to the trash.
+  Thanks to @lexikin ([#565](https://github.com/tnek213/bwtidy/pull/565))
 - Resume a vault restore when several attachments on an item share a name.
   The script compares their contents and uploads the missing copies. Thanks to
   @lexikin ([#566](https://github.com/tnek213/bwtidy/pull/566))

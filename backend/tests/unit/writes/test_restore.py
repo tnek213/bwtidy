@@ -18,7 +18,7 @@ import bwtidy.backups.reader as reader
 from tests.support.app_env import AppEnv, zip_backup
 from tests.support.cli_state import write_cli_state
 from tests.support.fake_bw import fail
-from tests.support.queue_helpers import enqueue_ui, entry
+from tests.support.queue_helpers import commit_now, enqueue_ui, entry
 from tests.support.sample_vault import CARD, LOGIN
 from tests.support.writes_helpers import (
     PHONE,
@@ -737,6 +737,26 @@ def test_restore_puts_an_archived_item_back_and_keeps_it_archived(renv: AppEnv):
     assert after["archivedDate"] == archived["archivedDate"]
     assert "login-1" not in {i["id"] for i in env.bw.items}
 
+    ## the restore's own backup held the item in the archive
+    restore_row = env.change_log()[0]
+    undo = env.plan(restore_row["id"])
+    assert undo.status_code == 200, undo.text
+    assert [(i["action"], i["text"]) for i in undo.json()["items"]] == [
+        ("put", "put back as before (it stays archived)")
+    ]
+    queued = enqueue_ui(env, undo.json()["operation"])
+    assert queued.status_code == 201, queued.text
+    [entry_id] = queued.json()["ids"]
+    assert [(r["column"], r["after"]) for r in entry(env, entry_id)["diff"]] == [
+        ("restore", "put back as before (it stays archived)"),
+        ("login.username", "changed"),
+    ]
+    assert commit_now(env).json()["applied"] == [entry_id]
+    [after] = env.bw.archived
+    assert after["login"]["username"] == "changed"
+    assert after["archivedDate"] == archived["archivedDate"]
+    assert not after.get("deletedDate")
+
 
 def test_restore_takes_an_archived_item_out_of_the_trash_and_keeps_it_archived(renv: AppEnv):
     env = renv
@@ -758,6 +778,61 @@ def test_restore_takes_an_archived_item_out_of_the_trash_and_keeps_it_archived(r
     [after] = env.bw.archived
     assert after["login"]["username"] == LOGIN["login"]["username"]
     assert after["archivedDate"] and not after.get("deletedDate")
+
+    ## the restore's own backup held the archived item in the trash
+    restore_row = env.change_log()[0]
+    undo = env.plan(restore_row["id"])
+    assert undo.status_code == 200, undo.text
+    assert [(i["action"], i["text"]) for i in undo.json()["items"]] == [
+        ("trash", "move to the trash")
+    ]
+    assert env.post(undo.json()["operation"]).status_code == 200
+    [after] = env.bw.archived
+    assert after["archivedDate"] and after["deletedDate"]
+
+
+def restore_while_archived(env: AppEnv) -> dict[str, Any]:
+    """Restore a change of login-1 while it is archived. Answers the restore's change log row,
+    whose backup holds the item in the archive with the username "changed"."""
+    assert env.post(env.set_leaf("login-1", "login.username", "changed")).status_code == 200
+    [row] = env.change_log()
+    archive(env, "login-1")
+    assert env.restore(row["id"]).status_code == 200
+    return env.change_log()[0]
+
+
+def test_restore_does_not_archive_an_item_again_that_left_the_archive(renv: AppEnv):
+    env = renv
+    row = restore_while_archived(env)
+    ## taken out of the archive on another device
+    [item] = env.bw.archived
+    env.bw.archived.remove(item)
+    del item["archivedDate"]
+    env.bw.items.append(item)
+    env.reload()
+    plan = env.plan(row["id"])
+    assert plan.status_code == 200, plan.text
+    assert [i["action"] for i in plan.json()["items"]] == ["put"]
+    assert env.post(plan.json()["operation"]).status_code == 200
+    assert env.item("login-1")["login"]["username"] == "changed"
+    item_id, body = env.bw.put[-1]
+    assert item_id == "login-1"
+    assert "archivedDate" not in body
+
+
+def test_restore_creates_a_deleted_item_anew_outside_the_archive(renv: AppEnv):
+    env = renv
+    row = restore_while_archived(env)
+    ## deleted for good on another device
+    env.bw.archived.clear()
+    env.reload()
+    plan = env.plan(row["id"])
+    assert plan.status_code == 200, plan.text
+    assert [i["action"] for i in plan.json()["items"]] == ["create"]
+    assert env.post(plan.json()["operation"]).status_code == 200
+    created = env.bw.created[-1]
+    assert created["login"]["username"] == "changed"
+    assert "archivedDate" not in created
 
 
 @pytest.mark.parametrize("trash", [False, True], ids=["archived", "archived-in-the-trash"])

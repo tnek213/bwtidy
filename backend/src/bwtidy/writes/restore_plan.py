@@ -146,7 +146,7 @@ def plan_restore(
                 f"item {item_id} is active now but was not when the restore was planned, "
                 "plan it again"
             )
-        saved = contents.items.get(item_id)
+        saved = contents.active_item(item_id)
         name = (now or saved or contents.trash.get(item_id) or {}).get("name")
         if saved is not None:
             if now is None:
