@@ -270,6 +270,10 @@ The bullets:
   `([#23](https://github.com/tnek213/bwtidy/pull/23), [#35](https://github.com/tnek213/bwtidy/pull/35))`.
   Every change reaches main through a pull request, so every bullet has at
   least one.
+- A contributor's pull request has one bullet of its own, short and about what
+  changed. It thanks them by their GitHub name right before the link:
+  `- Sort the grid by date. Thanks to @USER ([#23](https://github.com/tnek213/bwtidy/pull/23))`.
+  The maintainer's and the bots' pull requests get no thanks.
 - Links to other docs pages stay relative, as the page is on the docs site.
   The GitHub release body gets them as absolute URLs.
 
