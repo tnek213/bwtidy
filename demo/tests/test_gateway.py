@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import shutil
+import sqlite3
 import sys
 import tempfile
 import time
@@ -817,6 +818,97 @@ def test_the_app_carries_the_banner(env: Env, path: str):
     assert "your vault is deleted when the session ends" in page
     assert '<form method="post" action="/demo/end">' in page
     assert "height: calc(100vh - var(--demo-banner)) !important" in page
+
+
+def test_the_app_loads_the_activity_script_deferred(env: Env):
+    page = env.request("GET", "/", env.start()).text
+    tag = '<script src="/demo/static/activity.js" defer></script>'
+    assert page.index("<head>") < page.index(tag) < page.index("</head>")
+    answer = env.request("GET", "/demo/static/activity.js")
+    assert answer.status_code == 200
+    assert answer.headers["content-type"] == "text/javascript; charset=utf-8"
+    script = answer.text
+    assert "TICK_MS = 30000" in script
+    assert '["pointerdown", "keydown", "wheel", "scroll"]' in script
+    assert "{ capture: true, passive: true }" in script
+    assert 'report("load")' in script
+    assert 'report("active")' in script
+    assert '"/demo/activity?kind=" + kind' in script
+    assert 'credentials: "same-origin"' in script
+    assert "body" not in script
+
+
+@contextlib.contextmanager
+def stats_on(tmp_path: Path) -> Generator[Env]:
+    with open_env(tmp_path, stats=True, stats_db=tmp_path / "stats.db") as env:
+        yield env
+
+
+def ended_sample(env: Env) -> dict[str, Any]:
+    """The extra of a capacity sample taken now."""
+    env.call(env.gateway.recorder.sample)
+    env.call(env.gateway.recorder.flush)
+    conn = sqlite3.connect(env.root / "stats.db")
+    try:
+        (extra,) = conn.execute("SELECT extra FROM capacity ORDER BY rowid DESC").fetchone()
+    finally:
+        conn.close()
+    found = json.loads(extra)
+    return {name: found[name] for name in ("ended_active", "ended_unloaded")}
+
+
+def test_an_activity_report_without_a_live_demo_records_nothing(tmp_path: Path):
+    with stats_on(tmp_path) as env:
+        cookies = env.start()
+        for sent in ({}, {ACCOUNT_COOKIE: "unknown"}):
+            for kind in ("load", "active"):
+                answer = env.request("POST", f"/demo/activity?kind={kind}", sent)
+                assert answer.status_code == 204
+                assert answer.content == b""
+        cross = env.request(
+            "POST",
+            "/demo/activity?kind=load",
+            cookies,
+            headers={"Sec-Fetch-Site": "cross-site"},
+        )
+        assert (cross.status_code, cross.text) == (403, demo_gateway.CROSS_SITE)
+        env.request("POST", "/demo/end", cookies)
+        ## a tab left open after its demo ended stays quiet
+        assert env.request("POST", "/demo/activity?kind=active", cookies).status_code == 204
+        assert ended_sample(env) == {"ended_active": [], "ended_unloaded": 1}
+
+
+def test_active_time_grows_no_faster_than_the_wall_clock(tmp_path: Path):
+    with stats_on(tmp_path) as env:
+        clock = [1000.0]
+        env.demo.clock = lambda: clock[0]
+        cookies = env.start()
+        assert env.request("POST", "/demo/activity?kind=load", cookies).status_code == 204
+        for step in (0, 30, 30, 5):
+            clock[0] += step
+            answer = env.request("POST", "/demo/activity?kind=active", cookies)
+            assert answer.status_code == 204
+        env.request("POST", "/demo/end", cookies)
+        assert ended_sample(env) == {"ended_active": [90], "ended_unloaded": 0}
+        ## each ended demo counts in one sample only
+        assert ended_sample(env) == {"ended_active": [], "ended_unloaded": 0}
+
+
+def test_a_demo_ended_without_a_report_never_loaded(tmp_path: Path):
+    with stats_on(tmp_path) as env:
+        env.start()
+        worker = env.running()[0]
+        worker.proc.terminate()
+        wait_for(lambda: env.controller.released != [], "the release")
+        assert ended_sample(env) == {"ended_active": [], "ended_unloaded": 1}
+
+
+def test_with_the_stats_off_the_reports_keep_nothing(env: Env):
+    cookies = env.start()
+    assert env.request("POST", "/demo/activity?kind=load", cookies).status_code == 204
+    assert env.demo.activity == {}
+    env.request("POST", "/demo/end", cookies)
+    assert env.demo.counters.ended_unloaded == 0
 
 
 @pytest.mark.parametrize(

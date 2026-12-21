@@ -11,7 +11,9 @@ outer middleware that runs before the gateway's proxy:
 - `/` and `/index.html` are the frontend with the demo banner, or 303 to /demo without the
   routing cookie of a live demo.
 - With BWTIDY_STATS=1 the events carry the vault id, each capacity sample the demo's own
-  numbers, and the start page shows the usage below its button (bwtidy_demo.stats).
+  numbers, and the start page shows the usage below its button (bwtidy_demo.stats). The app's
+  page loads activity.js, which reports to `POST /demo/activity` that it loaded and when it was
+  used.
 - When a worker exits, its account directory with its backups goes and the controller deletes
   the Vaultwarden user. The same happens at the start for every directory left from before, and
   a demo older than DEMO_SESSION_MAX is stopped whatever its activity.
@@ -86,6 +88,7 @@ STATS_PATH = "/demo/stats.json"
 STATIC_PATH = "/demo/static"
 START_PATH = "/demo/start"
 END_PATH = "/demo/end"
+ACTIVITY_PATH = "/demo/activity"
 CONSENT_PATH = "/demo/consent"
 CONSENT_MAX_AGE = 365 * 24 * 60 * 60
 ACCOUNT_PATH = "/gateway/account"
@@ -135,6 +138,7 @@ SAME_SITE = frozenset({"same-origin", "none"})
 BODY = re.compile(r"<body\b[^>]*>", re.IGNORECASE)
 HEAD = re.compile(r"<head\b[^>]*>", re.IGNORECASE)
 ROBOTS_META = '<meta name="robots" content="noindex, nofollow" />'
+ACTIVITY_SCRIPT = f'<script src="{STATIC_PATH}/activity.js" defer></script>'
 ## where a docs page's content starts, the theme's article, else the page's body
 DOCS_CONTENT = re.compile(r"<article\b[^>]*md-content__inner[^>]*>", re.IGNORECASE)
 DOCS_PATH = "/docs"
@@ -229,9 +233,11 @@ def template(name: str) -> str:
 
 
 def with_banner(index: str) -> str:
-    """index.html with the banner right after its <body> and the robots meta tag in its <head>."""
+    """index.html with the banner right after its <body>, and the robots meta tag and the
+    activity script in its <head>."""
     banner = template("banner.html")
-    index = HEAD.sub(lambda match: match.group(0) + "\n" + ROBOTS_META, index, count=1)
+    head = "\n" + ROBOTS_META + "\n" + ACTIVITY_SCRIPT
+    index = HEAD.sub(lambda match: match.group(0) + head, index, count=1)
     return BODY.sub(lambda match: match.group(0) + "\n" + banner, index, count=1)
 
 
@@ -441,6 +447,10 @@ class Demo:
         self._client: httpx.AsyncClient | None = None
         ## the monotonic start of every live demo, for the hard maximum
         self.started: dict[AccountKey, float] = {}
+        ## what the browser of every handed-out demo reported with the stats on, handed to the
+        ## counters at its end
+        self.activity: dict[AccountKey, stats.Activity] = {}
+        self.clock = time.monotonic
         ## the emails released or being released, so each user is released once
         self._released: set[str] = set()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -560,6 +570,9 @@ class Demo:
         Idempotent: once the directory is gone and the user released, it does nothing.
         """
         self.started.pop(key, None)
+        activity = self.activity.pop(key, None)
+        if activity is not None:
+            self.counters.ended(activity)
         gateway = self.gateway
         async with gateway.lock(key):
             if gateway.workers.at(key.path(gateway.accounts.root)) is not None:
@@ -629,6 +642,8 @@ class Demo:
             session = await log_in(worker, vault)
             token = self.gateway.issue(key, None)
             self.started[key] = time.monotonic()
+            if self.usage is not None:
+                self.activity[key] = stats.Activity()
             started = True
         except LimitError:
             log.info("A demo start for %s reached a cap", vault.email)
@@ -660,6 +675,17 @@ class Demo:
                 name, httponly=True, samesite="strict", path="/", secure=self.secure
             )
         return response
+
+    def activity_report(self, request: Request, kind: str) -> Response:
+        """What activity.js reports of a live demo. Anything else records nothing, and only a
+        cross-site request gets an error, so the script stays quiet once its demo ended."""
+        if request.headers.get("sec-fetch-site", "none") not in SAME_SITE:
+            return PlainTextResponse(CROSS_SITE, 403)
+        key = self.gateway.route(request.cookies.get(ACCOUNT_COOKIE))
+        activity = self.activity.get(key) if key is not None and key in self.started else None
+        if activity is not None:
+            activity.report(kind, self.clock())
+        return Response(status_code=204)
 
     async def stop_expired(self) -> None:
         """Stop every demo older than DEMO_SESSION_MAX. Its exit hook cleans up."""
@@ -783,6 +809,10 @@ class Demo:
         @router.post(END_PATH, include_in_schema=False)
         async def end(request: Request) -> Response:
             return await self.end_request(request, RedirectResponse(START_PAGE, status_code=303))
+
+        @router.post(ACTIVITY_PATH, include_in_schema=False)
+        def activity(request: Request, kind: str = "") -> Response:
+            return self.activity_report(request, kind)
 
         @router.get("/", include_in_schema=False)
         @router.get("/index.html", include_in_schema=False)
