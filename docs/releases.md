@@ -8,6 +8,20 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.16
+
+2026-12-21 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.16)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.15...v1.0.0-beta.16)
+
+Use the new restore script for any backup made before 1.0.0-beta.16. It
+fixes several attachments that share a name. Copy `docs/restore.py` from a
+current bwtidy checkout into the restore directory of the unzipped backup and
+replace any copy already there. A backup made before archived items were kept
+must first go through [Migrate a backup made before archived items
+were kept](restore.md#migrate-a-backup-made-before-archived-items-were-kept).
+
 - Undo a restore of an archived item without moving the item to the trash.
   Thanks to @lexikin ([#565](https://github.com/tnek213/bwtidy/pull/565))
 - Resume a vault restore when several attachments on an item share a name.
