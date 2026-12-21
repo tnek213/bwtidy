@@ -19,8 +19,8 @@ Use the new restore script for any backup made before 1.0.0-beta.16. It
 fixes several attachments that share a name. Copy `docs/restore.py` from a
 current bwtidy checkout into the restore directory of the unzipped backup and
 replace any copy already there. A backup made before archived items were kept
-must first go through
-[Migrate a backup made before archived items were kept](restore.md#migrate-a-backup-made-before-archived-items-were-kept).
+must first go through [Migrate a backup made before archived items
+were kept](restore.md#migrate-a-backup-made-before-archived-items-were-kept).
 
 - Undo a restore of an archived item without moving the item to the trash.
   Thanks to @lexikin ([#565](https://github.com/tnek213/bwtidy/pull/565))
