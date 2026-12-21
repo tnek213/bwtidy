@@ -10,8 +10,14 @@ Changes on main that are not yet in a versioned Docker image.
 
 - Start one demo when you click Start demo twice or reload while it starts
   ([#595](https://github.com/tnek213/bwtidy/pull/595))
+- See on the demo's start page how long the last demos were actively used in
+  the browser, and how many started demos never loaded
+  ([#596](https://github.com/tnek213/bwtidy/pull/596))
+- See that the demo is starting after you click Start demo. If the demo is
+  full, it tries again while you keep the tab open
+  ([#599](https://github.com/tnek213/bwtidy/pull/599))
 - Start the demo in about a second, as a session is kept ready
-  ([#594](https://github.com/tnek213/bwtidy/pull/594))
+  ([#600](https://github.com/tnek213/bwtidy/pull/600))
 
 ## 1.0.0-beta.16
 

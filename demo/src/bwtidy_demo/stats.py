@@ -3,8 +3,8 @@
 bwtidy's gateway records them. The demo labels each account's events
 with its four-word vault id, and adds to every capacity sample what only the demo knows: the
 vaults started and the visitors turned away since the last sample (no vault ready or the demo
-full), how long the starts took,
-and the controller's ready and building vaults and DEMO_MAX.
+full), how long the starts took, how long the demos that ended were actively used in the browser
+and how many never loaded, and the controller's ready and building vaults and DEMO_MAX.
 
 The panel under the start page and GET /demo/stats.json show aggregates only: no vault id, no
 visitor's own timeline, no frames and no fingerprints. Both read one summary, made at most once
@@ -18,12 +18,13 @@ import sqlite3
 import statistics
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from bwtidy.gateway.accounts import AccountKey
-from bwtidy.stats.db import TIME_FORMAT, read_stats, stamp
+from bwtidy.stats.db import read_stats, stamp
 from bwtidy.stats.labels import UI_OPERATION_LABELS
 from bwtidy.stats.parse import MCP, UI
 from bwtidy.stats.summary import summary
@@ -40,12 +41,6 @@ CACHE_SECONDS = 60.0
 ## how often the controller's counts are asked for, so a sample is never far behind them
 STATUS_EVERY = 20.0
 CHANNELS = {UI: "Web UI", MCP: "MCP"}
-## the files GET /demo/static/NAME serves, from the package's static folder
-STATIC = {
-    "uplot/uPlot.iife.min.js": "text/javascript; charset=utf-8",
-    "uplot/uPlot.min.css": "text/css; charset=utf-8",
-    "usage.js": "text/javascript; charset=utf-8",
-}
 LINE = (
     "The demo counts start page views and anonymous usage. "
     "It stores no addresses and nothing you type."
@@ -55,21 +50,27 @@ UNAVAILABLE = "The usage numbers cannot be shown right now."
 STATUS_FIELDS = ("ready", "building", "max")
 ## how many of the demos that ended last the active time covers (DEMO_STATS_DEMOS)
 DEMOS = 30
-## a demo with an event this recent may still be running, so it does not count yet
-ENDED_AFTER = timedelta(minutes=5)
-## The UI operations the frontend sends on a timer, not on a click (setInterval, setTimeout and
-## refetchInterval in frontend/src): the heartbeat, the session check, the queue and auto-commit
-## polls and the Bitwarden login's output poll. A tab left open keeps sending them until the
-## idle timeout ends the demo, so they say nothing about use. Every MCP call is an action.
-BACKGROUND = frozenset(
-    {
-        "POST /api/session/heartbeat",
-        "GET /api/session",
-        "GET /api/queue",
-        "GET /api/queue/auto-commit",
-        "GET /api/bw-login/output",
-    }
-)
+## what one kind=active report of activity.js adds, its tick
+ACTIVE_TICK = 30
+## the least wall clock between two reports that count, so no client adds more than real time
+ACTIVE_GAP = 25.0
+
+
+@dataclass
+class Activity:
+    """What activity.js reported of one handed-out demo, in RAM until the demo ends."""
+
+    loaded: bool = False
+    active: int = 0
+    ## the monotonic time of the last kind=active report that counted
+    last: float | None = None
+
+    def report(self, kind: str, now: float) -> None:
+        if kind == "load":
+            self.loaded = True
+        elif kind == "active" and (self.last is None or now - self.last >= ACTIVE_GAP):
+            self.active += ACTIVE_TICK
+            self.last = now
 
 
 def vault_id(key: AccountKey) -> str:
@@ -88,6 +89,10 @@ class Counters:
         self.full = 0
         self.wait_ms_total = 0
         self.wait_ms_max = 0
+        ## the active seconds of the demos that loaded and ended, and the count of those that
+        ## never loaded
+        self.ended_active: list[int] = []
+        self.ended_unloaded = 0
         ## the controller's last counts, None while it does not answer
         self.status: dict[str, int] | None = None
 
@@ -105,7 +110,14 @@ class Counters:
         else:
             self.no_vault += 1
 
-    def extra(self) -> dict[str, int]:
+    def ended(self, activity: Activity) -> None:
+        """A handed-out demo ended, with what its browser reported."""
+        if activity.loaded:
+            self.ended_active.append(activity.active)
+        else:
+            self.ended_unloaded += 1
+
+    def extra(self) -> dict[str, Any]:
         """The sample's extra (create_gateway_app's stats_extra), the counts set back to 0."""
         found = {
             "sessions": self.sessions,
@@ -113,10 +125,14 @@ class Counters:
             "turned_away_full": self.full,
             "wait_ms_total": self.wait_ms_total,
             "wait_ms_max": self.wait_ms_max,
+            "ended_active": self.ended_active,
+            "ended_unloaded": self.ended_unloaded,
             "warm": self.warm(),
             **(self.status or {}),
         }
         self.sessions = self.no_vault = self.full = self.wait_ms_total = self.wait_ms_max = 0
+        self.ended_active = []
+        self.ended_unloaded = 0
         return found
 
 
@@ -277,37 +293,39 @@ def traffic(conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
     }
 
 
-def moment(at: str) -> datetime:
-    return datetime.strptime(at, TIME_FORMAT).replace(tzinfo=UTC)
-
-
-def active_time(conn: sqlite3.Connection, start: str, now: datetime, demos: int) -> dict[str, Any]:
-    """How long the demos that ended last were actively used, in whole seconds: from a demo's
-    first event to its last one that is not BACKGROUND. Only the numbers over all of them."""
-    background = sorted(BACKGROUND)
-    marks = ", ".join("?" * len(background))
+def active_time(conn: sqlite3.Connection, start: str, demos: int) -> dict[str, Any]:
+    """How long the demos that ended last were actively used in the browser, in whole seconds:
+    the newest demos entries of the samples' ended_active since start. never_loaded sums their
+    ended_unloaded. Only the numbers over all of them."""
+    ## json_each runs before the WHERE, so a sample without the list gets an empty object
     rows = conn.execute(
-        "SELECT min(at), max(at), max(CASE WHEN channel = ? AND operation IN"
-        f" ({marks}) THEN NULL ELSE at END) FROM events WHERE at >= ? GROUP BY account",
-        (UI, *background, start),
+        "SELECT item.value FROM capacity, json_each(CASE WHEN json_valid(extra)"
+        " AND json_type(extra, '$.ended_active') = 'array' THEN extra ELSE '{}' END,"
+        " '$.ended_active') AS item"
+        " WHERE at >= ? AND item.type = 'integer'"
+        " ORDER BY at DESC, capacity.rowid DESC, item.key DESC LIMIT ?",
+        (start, demos),
     ).fetchall()
-    running = stamp(now - ENDED_AFTER)
-    ended = sorted(
-        ((newest, first, acted) for first, newest, acted in rows if newest <= running),
-        reverse=True,
-    )[:demos]
-    durations = [
-        max(0, round((moment(acted) - moment(first)).total_seconds())) if acted else 0
-        for _, first, acted in ended
-    ]
+    durations = [max(0, value) for (value,) in rows]
+    (never_loaded,) = conn.execute(
+        f"SELECT {summed('ended_unloaded')} FROM capacity WHERE at >= ?", (start,)
+    ).fetchone()
     if not durations:
-        return {"demos": 0, "min": None, "median": None, "average": None, "max": None}
+        return {
+            "demos": 0,
+            "min": None,
+            "median": None,
+            "average": None,
+            "max": None,
+            "never_loaded": never_loaded,
+        }
     return {
         "demos": len(durations),
         "min": min(durations),
         "median": round(statistics.median(durations)),
         "average": round(statistics.mean(durations)),
         "max": max(durations),
+        "never_loaded": never_loaded,
     }
 
 
@@ -325,7 +343,7 @@ def read_usage(path: Path, now: datetime, demos: int = DEMOS) -> dict[str, Any]:
             "demo": {
                 "errors_window": window,
                 **extras(conn, found["since"]),
-                "active_time": active_time(conn, found["since"], now, demos),
+                "active_time": active_time(conn, found["since"], demos),
                 "today": today(conn, now),
                 "chart_days": CHART_DAYS,
                 "days": days(conn, now),
@@ -414,14 +432,20 @@ def clock(value: int) -> str:
 
 def active_line(active: dict[str, Any]) -> str:
     demos = active["demos"]
-    if not demos:
+    unloaded = active["never_loaded"]
+    if not demos and not unloaded:
         return "No demo has ended yet."
-    return (
+    line = (
         f"Last {demos} demo{'' if demos == 1 else 's'}, time actively used:"
         f" {clock(active['min'])} at least,"
         f" {clock(active['median'])} median, {clock(active['average'])} on average"
         f" and {clock(active['max'])} at most."
+        if demos
+        else "No demo that loaded has ended yet."
     )
+    if unloaded:
+        line += f" {count(unloaded)} demo{'' if unloaded == 1 else 's'} started but never loaded."
+    return line
 
 
 def tile(value: str, label: str, today_text: str) -> str:
