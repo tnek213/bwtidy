@@ -500,11 +500,53 @@ def test_the_pages_of_the_demo_hold_no_inline_script(env: Env):
     inline = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>|\son[a-z]+\s*=", re.IGNORECASE)
     pages = [
         env.request("GET", "/demo").text,
+        env.request("GET", "/demo?note=full").text,
         env.request("GET", "/demo?note=declined").text,
         env.request("GET", "/", env.start()).text,
     ]
     for page in pages:
         assert inline.search(page) is None, inline.search(page)
+
+
+START_SCRIPT = '<script src="/demo/static/start.js" defer></script>'
+
+
+def test_the_start_page_loads_the_start_script_with_and_without_stats(tmp_path: Path):
+    with open_env(tmp_path) as env:
+        page = env.request("GET", "/demo").text
+        assert START_SCRIPT in page
+        assert '<p id="start-status" role="status"></p>' in page
+        assert "button:disabled::after" in page
+        assert "@media (prefers-reduced-motion: reduce)" in page
+        assert "animation: none" in page
+        assert "Stop trying" not in page
+    with open_env(tmp_path, stats=True) as env:
+        page = env.request("GET", "/demo?note=full").text
+        assert START_SCRIPT in page
+        assert "/demo/static/usage.js" in page
+
+
+def test_the_start_script_shows_progress_and_retries_only_busy_starts_in_this_tab(env: Env):
+    response = env.request("GET", "/demo/static/start.js")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "text/javascript; charset=utf-8"
+    script = response.text
+    assert "Starting your demo" in script
+    assert "This takes about half a minute. Keep this tab open." in script
+    assert "The demo tries again in " in script
+    assert "Try again in a few minutes." in script
+    assert "Stop trying" in script
+    assert "var RETRY_SECONDS = 20;" in script
+    assert "var LIMIT_MS = 15 * 60 * 1000;" in script
+    assert re.findall(r"\?note=(\w+)", script) == ["full", "free"]
+    assert "sessionStorage.setItem" in script
+    assert "sessionStorage.getItem" in script
+    assert "sessionStorage.removeItem" in script
+    assert "cookie" not in script.lower()
+    assert "document.visibilityState" in script
+    assert "button.disabled = true" in script
+    assert "button.click()" in script
+    assert "preventDefault" not in script
 
 
 ## the one field the start page's form carries: the one-time start id of dev/demo.md, Start flow
@@ -676,7 +718,8 @@ def test_the_demo_asks_before_storing_anything(tmp_path: Path, secure: bool):
     with open_env(tmp_path, cookie_notice=True, secure_cookies=secure) as env:
         page = env.request("GET", "/demo")
         assert page.status_code == 200
-        assert "<script" not in page.text
+        assert START_SCRIPT in page.text
+        assert page.text.lower().count("<script") == 1
         assert 'method="post" action="/demo/consent"' in page.text
         assert 'formmethod="get" formaction="/demo" name="note" value="declined"' in page.text
         assert "Accept</button>" in page.text

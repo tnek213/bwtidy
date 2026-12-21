@@ -152,6 +152,24 @@ text from the request:
 | `?note=full`   | every vault handed out (503) or a gateway cap        | "The demo is full right now. Try again in a few minutes." |
 | `?note=failed` | anything else: the controller, the worker, the login | "The demo could not start. Try again in a minute."        |
 
+When you click Start demo, `start.js` disables the button and changes its
+text to "Starting your demo". A spinner shows activity unless you prefer
+reduced motion. A status line says the start takes about half a minute and
+asks you to keep the tab open. The form posts as usual with or without
+JavaScript.
+
+The script keeps the time of the first click in the tab's `sessionStorage`.
+On the `full` or `free` note it counts down 20 seconds and submits the new
+form with its fresh start id. That gives at most three automatic retries a
+minute per tab, below the edge's default of six starts a minute per address.
+A hidden tab pauses the countdown. Stop trying cancels it and clears the
+stored time.
+
+Retries stop 15 minutes after the first click, including time in a hidden
+tab. The page then asks you to try again in a few minutes. The `failed`
+note never retries. Without a click in this tab or with storage blocked,
+the note leaves it to you to try again.
+
 Below the button the start page shows the demo's usage (see Usage stats).
 
 `GET /` and `GET /index.html` without a routing cookie of a live demo
@@ -1162,9 +1180,10 @@ section and the route answers 404.
 
 uPlot (MIT) is vendored in `bwtidy_demo/static/uplot/`, the two files of its
 npm package as they are, with `VENDORED.md` naming the version, the source and
-the sums. The wrapper serves them, `usage.js` and `activity.js` under `/demo/static/`
-(only those four names), so the page loads nothing from another host. The page
-keeps the start page's colors and font.
+the sums. Under `/demo/static/` the wrapper serves only `uplot/uPlot.min.css`,
+`uplot/uPlot.iife.min.js`, `usage.js`, `activity.js` and `start.js`. The start
+page loads `start.js` even with stats off (see Start flow). It loads nothing
+from another host. The page keeps the start page's colors and font.
 
 The full stats, with the top errors and their frames, are for the operator
 where the demo runs:

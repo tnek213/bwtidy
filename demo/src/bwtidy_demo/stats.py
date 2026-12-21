@@ -41,13 +41,6 @@ CACHE_SECONDS = 60.0
 ## how often the controller's counts are asked for, so a sample is never far behind them
 STATUS_EVERY = 20.0
 CHANNELS = {UI: "Web UI", MCP: "MCP"}
-## the files GET /demo/static/NAME serves, from the package's static folder
-STATIC = {
-    "uplot/uPlot.iife.min.js": "text/javascript; charset=utf-8",
-    "uplot/uPlot.min.css": "text/css; charset=utf-8",
-    "usage.js": "text/javascript; charset=utf-8",
-    "activity.js": "text/javascript; charset=utf-8",
-}
 LINE = (
     "The demo counts start page views and anonymous usage. "
     "It stores no addresses and nothing you type."

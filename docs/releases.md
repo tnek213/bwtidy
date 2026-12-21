@@ -13,6 +13,9 @@ Changes on main that are not yet in a versioned Docker image.
 - See on the demo's start page how long the last demos were actively used in
   the browser, and how many started demos never loaded
   ([#596](https://github.com/tnek213/bwtidy/pull/596))
+- See that the demo is starting after you click Start demo. If the demo is
+  full, it tries again while you keep the tab open
+  ([#599](https://github.com/tnek213/bwtidy/pull/599))
 
 ## 1.0.0-beta.16
 
