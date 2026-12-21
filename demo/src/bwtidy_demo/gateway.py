@@ -4,8 +4,9 @@ It wraps `create_gateway_app` with a router of its own and the worker exit hook,
 outer middleware that runs before the gateway's proxy:
 
 - `GET /demo` is the start page. `POST /demo/start` takes a ready vault from the controller,
-  logs its worker in server side and answers 303 to / with both cookies. `POST /demo/end` and
-  `DELETE /gateway/account` end the demo.
+  logs its worker in server side and answers 303 to / with both cookies. A repeated post of the
+  form's start id joins the same start. `POST /demo/end` and `DELETE /gateway/account` end the
+  demo.
 - Every route that takes a server, an email or a password from the browser answers 403, and
   `POST /api/mcp/token` asks for a token of at most one day.
 - `/` and `/index.html` are the frontend with the demo banner, or 303 to /demo without the
@@ -25,14 +26,16 @@ import html
 import json
 import logging
 import re
+import secrets
 import string
 import time
-from collections.abc import AsyncGenerator, AsyncIterator, Coroutine, Iterable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Coroutine, Iterable
 from dataclasses import dataclass, field
 from http.cookies import CookieError, SimpleCookie
 from importlib import resources
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs
 
 import httpx2 as httpx
 import uvicorn
@@ -108,6 +111,14 @@ RELEASE_WAIT = 1.0
 MCP_TOKEN_DAYS = 1
 ## the body of POST /api/mcp/token is a few bytes, anything far larger is refused
 TOKEN_BODY_LIMIT = 4096
+## the body of POST /demo/start holds only the form's start id
+START_BODY_LIMIT = 1024
+## the start id the start page's form carries: secrets.token_urlsafe(24) is 32 of these
+START_ID = re.compile(r"[A-Za-z0-9_-]{16,64}")
+## a start's id is forgotten this many seconds after its start finished
+START_FORGET = 120.0
+## the most start ids held at once
+START_IDS_MAX = 1000
 
 REFUSED = "The demo logs you in itself. Start a new demo at /demo."
 CROSS_SITE = "Start the demo from its own page at /demo."
@@ -413,6 +424,28 @@ async def log_in(worker: Worker, vault: Vault) -> str:
     return session_cookie(headers)
 
 
+## what one start flow yields: the note of `noted`, or the routing token and the session cookie
+Outcome = str | tuple[str, str]
+
+
+@dataclass
+class Start:
+    """One start's flow task, and when it finished on the demo's clock (None while it runs)."""
+
+    task: asyncio.Task[Outcome]
+    finished: float | None = None
+
+    def finish(self, at: float) -> None:
+        self.finished = at
+
+
+def start_id_of(body: bytes) -> str | None:
+    """The start id of a start form's urlencoded body, None without a valid one."""
+    values = parse_qs(body.decode("utf-8", "replace")).get("start_id", [])
+    candidate = values[0] if values else ""
+    return candidate if START_ID.fullmatch(candidate) else None
+
+
 class Demo:
     """The demo's state beside the gateway's: the controller, the starts and the cleanup."""
 
@@ -441,6 +474,10 @@ class Demo:
         self._client: httpx.AsyncClient | None = None
         ## the monotonic start of every live demo, for the hard maximum
         self.started: dict[AccountKey, float] = {}
+        ## the starts by their one-time start id, so a repeated post joins the same start
+        self.starts: dict[str, Start] = {}
+        ## the clock the start ids are forgotten by, patched in tests instead of sleeping
+        self.clock: Callable[[], float] = time.monotonic
         ## the emails released or being released, so each user is released once
         self._released: set[str] = set()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -595,26 +632,24 @@ class Demo:
         else:
             await self.release(email)
 
-    async def start(self, request: Request) -> Response:
-        if request.headers.get("sec-fetch-site", "none") not in SAME_SITE:
-            return PlainTextResponse(CROSS_SITE, 403)
-        if self.gateway.needs_consent(request):
-            return PlainTextResponse(CONSENT_REQUIRED, 403)
-        await self.end(request.cookies.get(ACCOUNT_COOKIE))
+    async def _start_flow(self, old_token: str | None) -> Outcome:
+        """One start of a demo (dev/demo.md, Start flow): end the demo of the browser's routing
+        cookie, take a ready vault and log its worker in server side."""
+        await self.end(old_token)
         began = time.monotonic()
         try:
             vault = await self.take()
         except DemoFull:
             log.info("A demo start found every demo vault handed out")
             self.counters.refused(full=True)
-            return noted("full")
+            return "full"
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
             log.error("The controller handed out no vault: %s", type(error).__name__)
-            return noted("failed")
+            return "failed"
         if vault is None:
             log.info("A demo start found no ready vault")
             self.counters.refused(full=False)
-            return noted("free")
+            return "free"
         key: AccountKey | None = None
         worker: Worker | None = None
         token = session = ""
@@ -633,23 +668,83 @@ class Demo:
         except LimitError:
             log.info("A demo start for %s reached a cap", vault.email)
             self.counters.refused(full=True)
-            return noted("full")
+            return "full"
         except Exception as error:
             ## the step of a failed login, else the type only: no answer of the worker is logged
             reason = str(error) if isinstance(error, LoginFailed) else type(error).__name__
             log.error("The demo start for %s failed: %s", vault.email, reason)
-            return noted("failed")
+            return "failed"
         finally:
             if not started:
                 await self.abandon(vault.email, key, worker)
         log.info("Started the demo %s", vault.email)
         self.counters.started(time.monotonic() - began)
+        return token, session
+
+    def _answer(self, outcome: Outcome) -> Response:
+        """The answer every post of one start gets: the 303 of the note, or 303 to / with both
+        cookies set exactly as a start sets them."""
+        if isinstance(outcome, str):
+            return noted(outcome)
+        token, session = outcome
         response = RedirectResponse("/", status_code=303)
         for name, value in ((ACCOUNT_COOKIE, token), (SESSION_COOKIE, session)):
             response.set_cookie(
                 name, value, httponly=True, samesite="strict", path="/", secure=self.secure
             )
         return response
+
+    def _prune_starts(self, now: float) -> None:
+        """Forget the starts finished START_FORGET ago, then the oldest finished ones, so one
+        more start never crowds the table past START_IDS_MAX."""
+        expired = [
+            start_id
+            for start_id, start in self.starts.items()
+            if start.finished is not None and now - start.finished >= START_FORGET
+        ]
+        for start_id in expired:
+            del self.starts[start_id]
+        finished = [
+            start_id for start_id, start in self.starts.items() if start.finished is not None
+        ]
+        for start_id in finished[: max(0, len(self.starts) - START_IDS_MAX + 1)]:
+            del self.starts[start_id]
+
+    def _track(self, start_id: str, old_token: str | None) -> Start:
+        """Run one start flow for this id in its own task and keep it by the id."""
+        task = asyncio.create_task(self._start_flow(old_token))
+        start = Start(task)
+        task.add_done_callback(lambda _task: start.finish(self.clock()))
+        self.starts[start_id] = start
+        return start
+
+    async def start(self, request: Request) -> Response:
+        if request.headers.get("sec-fetch-site", "none") not in SAME_SITE:
+            return PlainTextResponse(CROSS_SITE, 403)
+        if self.gateway.needs_consent(request):
+            return PlainTextResponse(CONSENT_REQUIRED, 403)
+        try:
+            body = await read_body(request.receive, START_BODY_LIMIT)
+        except Disconnected:
+            ## the browser is gone: nothing to answer and no start to run or join
+            return Response(status_code=499)
+        except BodyTooLarge:
+            return PlainTextResponse(TOO_LARGE, 413)
+        start_id = start_id_of(body)
+        if start_id is None:
+            ## a page rendered before the start id: a start of its own, as before
+            outcome = await self._start_flow(request.cookies.get(ACCOUNT_COOKIE))
+            return self._answer(outcome)
+        self._prune_starts(self.clock())
+        start = self.starts.get(start_id)
+        if start is None:
+            if len(self.starts) >= START_IDS_MAX:
+                log.info("A demo start found %d starts still running", len(self.starts))
+                return noted("failed")
+            start = self._track(start_id, request.cookies.get(ACCOUNT_COOKIE))
+        ## shielded, so a browser that drops its first post does not cancel the start
+        outcome = await asyncio.shield(start.task)
+        return self._answer(outcome)
 
     async def end_request(self, request: Request, response: Response) -> Response:
         if self.gateway.needs_consent(request):
@@ -721,7 +816,9 @@ class Demo:
         async def start_page(request: Request, note: str | None = None) -> Response:
             text = NOTES.get(note or "")
             if not self.gateway.needs_consent(request):
-                action = template("start_button.html")
+                action = string.Template(template("start_button.html")).substitute(
+                    start_id=secrets.token_urlsafe(24)
+                )
             elif note == "declined":
                 action = template("consent_declined.html")
             else:

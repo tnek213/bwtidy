@@ -92,11 +92,29 @@ anything but what it is meant to call.
    `bwtidy_consent` cookie that bwtidy reads. Decline shows a message and a
    link to change the answer. It stores nothing. With consent or with
    `DEMO_COOKIE_NOTICE=0`, a plain HTML form offers Start demo and posts to
-   `/demo/start`. The two login cookies are SameSite=Strict, so they are set
+   `/demo/start`. The form carries a hidden `start_id`, a fresh
+   `secrets.token_urlsafe(24)` at every render, and the page is
+   `Cache-Control: no-store`, so a reload posts a new id. The two login
+   cookies are SameSite=Strict, so they are set
    on a same-site navigation. Both POSTs answer 403 for a cross-site
    request. A start without consent also gets 403 when the notice is on.
-2. `POST /demo/start` first ends the demo of the browser's routing cookie,
-   if it has a live one, as End demo does. It then asks the controller for a
+2. `POST /demo/start` reads its body itself (more than 1 KiB answers 413)
+   and takes the form's `start_id` from it, `[A-Za-z0-9_-]{16,64}`. The
+   wrapper keeps each id in RAM with the asyncio task that runs one start
+   and the moment it finished. A post whose id is held joins that start and
+   gets the same answer, built from the start's outcome: the 303 to `/`
+   with both cookies, or the 303 of the note. It never ends the demo of the
+   browser's routing cookie, so a second click, a double click or a reload
+   while a start runs takes no second vault, starts no second worker and
+   counts no second start. Only a new id first ends the demo of the
+   browser's routing cookie, if it has a live one, as End demo does. A post
+   without a valid id, from a page rendered before this version, starts a
+   demo of its own, as before. The task is awaited shielded, so a browser
+   that drops its first post does not cancel the start. An id is forgotten
+   120 seconds after its start finished and at most 1000 ids are held (the
+   oldest finished ones go first, and a table full of running starts
+   answers the `failed` note). The table is pruned when a start comes in,
+   so it needs no timer. The start asks the controller for a
    ready vault (`POST /take` with the controller token): its server
    (`https://vaultwarden`), its email and its master password. The password
    never leaves the `demo` process: no page, no log, no cookie. A server
@@ -890,8 +908,8 @@ checks:
   one to `vaultwarden` succeeds. Vaultwarden reaches nothing outside
   either, and the edge reaches `demo` but neither Vaultwarden nor the
   controller, by name or by address.
-- A visitor: `/` sends to `/demo`, the start page has no input field, the
-  start answers both cookies, the session is unlocked on
+- A visitor: `/` sends to `/demo`, the start page's only field is the hidden
+  start id, the start answers both cookies, the session is unlocked on
   `https://vaultwarden` with a four word id, the grid and MCP's
   `list_items` (with a token capped to one day) list the fixture's items.
   The grid shows the attachments of `dev/fixture-personal-extras.json` on
@@ -1055,7 +1073,8 @@ What the demo adds to bwtidy's stats (`bwtidy_demo/stats.py`):
   (`create_gateway_app(stats_account=...)`), not bwtidy's opaque id. The id
   names a vault that is gone once its demo ended.
 - Each capacity sample's `extra` (`stats_extra`) holds what the demo saw since
-  the last sample: `sessions` (the demo vaults started),
+  the last sample: `sessions` (the demo vaults started, one per start: the
+  posts that join a start count nothing, see Start flow),
   `turned_away_no_vault` and `turned_away_full` (starts that got the "free" or
   the "full" note from the wrapper, a start the edge limits never reaches it),
   `wait_ms_total` and `wait_ms_max` (how long the
