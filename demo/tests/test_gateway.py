@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Generator, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -27,7 +28,7 @@ from bwtidy.protocol import (
 from fastapi.testclient import TestClient
 
 from bwtidy_demo import gateway as demo_gateway
-from bwtidy_demo.gateway import NOTES, REFUSED, DemoSettings, create_demo_app, read_index
+from bwtidy_demo.gateway import NOTES, REFUSED, TOO_LARGE, DemoSettings, create_demo_app, read_index
 
 SERVER = "https://vaultwarden"
 TOKEN = "controller-token-1"
@@ -505,17 +506,147 @@ def test_the_pages_of_the_demo_hold_no_inline_script(env: Env):
         assert inline.search(page) is None, inline.search(page)
 
 
-def test_the_start_page_has_one_button_and_no_field(env: Env):
+## the one field the start page's form carries: the one-time start id of dev/demo.md, Start flow
+START_ID_FIELD = re.compile(
+    r'<input type="hidden" name="start_id" value="([A-Za-z0-9_-]{16,64})" />'
+)
+
+
+def test_the_start_page_has_one_button_and_one_hidden_start_id(env: Env):
     response = env.request("GET", "/demo")
     assert response.status_code == 200
     page = response.text
     assert '<form method="post" action="/demo/start">' in page
     assert "Start demo" in page
-    assert "<input" not in page
+    [start_id] = START_ID_FIELD.findall(page)
+    assert page.count("<input") == 1
+    assert page.count("<button") == 1
+    [other] = START_ID_FIELD.findall(env.request("GET", "/demo").text)
+    assert other != start_id
     assert "deleted when the session ends" in page
     assert "Never enter your own details" in page
     assert "after 45 minutes at most" in page
     assert all(note not in page for note in NOTES.values())
+
+
+def test_two_posts_with_the_same_id_at_once_take_one_vault(env: Env):
+    start_id = "at-once-" + "x" * 24
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(
+            pool.map(
+                lambda _: env.request("POST", "/demo/start", data={"start_id": start_id}),
+                range(2),
+            )
+        )
+    assert len(env.controller.taken) == 1
+    for response in responses:
+        assert response.status_code == 303
+        assert response.headers["location"] == "/"
+        assert set(response.cookies) == {ACCOUNT_COOKIE, SESSION_COOKIE}
+    assert responses[0].cookies[ACCOUNT_COOKIE] == responses[1].cookies[ACCOUNT_COOKIE]
+    assert responses[0].cookies[SESSION_COOKIE] == responses[1].cookies[SESSION_COOKIE]
+    assert env.demo.counters.extra()["sessions"] == 1
+
+
+def test_a_post_with_the_same_id_after_the_start_gets_the_same_answer(env: Env):
+    start_id = "finished-" + "y" * 24
+    first = env.request("POST", "/demo/start", data={"start_id": start_id})
+    assert first.status_code == 303
+    second = env.request("POST", "/demo/start", data={"start_id": start_id})
+    assert second.status_code == 303
+    assert second.headers["location"] == "/"
+    assert second.cookies[ACCOUNT_COOKIE] == first.cookies[ACCOUNT_COOKIE]
+    assert second.cookies[SESSION_COOKIE] == first.cookies[SESSION_COOKIE]
+    assert len(env.controller.taken) == 1
+    address = env.controller.taken[0]
+    assert env.directory(address).exists()
+    assert env.controller.released == []
+    cookies = {
+        ACCOUNT_COOKIE: first.cookies[ACCOUNT_COOKIE],
+        SESSION_COOKIE: first.cookies[SESSION_COOKIE],
+    }
+    assert env.request("GET", "/", cookies).status_code == 200
+    assert env.demo.counters.extra()["sessions"] == 1
+
+
+def test_a_start_id_is_forgotten_120_seconds_after_the_start(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+):
+    start_id = "forgotten-" + "z" * 24
+    first = env.request("POST", "/demo/start", data={"start_id": start_id})
+    assert first.status_code == 303
+    later = time.monotonic() + 121
+    monkeypatch.setattr(env.demo, "clock", lambda: later)
+    second = env.request("POST", "/demo/start", data={"start_id": start_id})
+    assert second.status_code == 303
+    assert second.headers["location"] == "/"
+    assert second.cookies[ACCOUNT_COOKIE] != first.cookies[ACCOUNT_COOKIE]
+    assert len(env.controller.taken) == 2
+
+
+def test_a_different_id_an_invalid_id_or_no_id_starts_a_new_demo(env: Env):
+    responses = [
+        env.request("POST", "/demo/start", data={"start_id": "first-" + "a" * 24}),
+        env.request("POST", "/demo/start", data={"start_id": "second-" + "b" * 24}),
+        env.request("POST", "/demo/start", data={"start_id": "short"}),
+        env.request("POST", "/demo/start"),
+    ]
+    assert len(env.controller.taken) == 4
+    tokens = set()
+    for response in responses:
+        assert response.status_code == 303
+        assert response.headers["location"] == "/"
+        tokens.add(response.cookies[ACCOUNT_COOKIE])
+    assert len(tokens) == 4
+
+
+def test_a_start_that_found_the_demo_full_answers_every_post_of_its_id(tmp_path: Path):
+    with open_env(tmp_path, FakeController(ready=[], full=True)) as env:
+        start_id = "full-" + "f" * 28
+        for _ in range(2):
+            response = env.request("POST", "/demo/start", data={"start_id": start_id})
+            assert response.status_code == 303
+            assert response.headers["location"] == "/demo?note=full"
+            assert set(response.cookies) == set()
+        assert env.controller.taken == []
+        assert env.demo.counters.extra()["turned_away_full"] == 1
+
+
+def test_a_start_body_over_the_limit_answers_413_and_takes_no_vault(env: Env):
+    body = b"start_id=" + b"x" * 2000
+    response = env.request("POST", "/demo/start", content=body)
+    assert response.status_code == 413
+    assert response.text == TOO_LARGE
+    assert env.controller.taken == []
+    assert env.request("POST", "/demo/start").status_code == 303
+
+
+def test_a_start_over_a_table_full_of_running_starts_is_refused(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(demo_gateway, "START_IDS_MAX", 1)
+
+    async def never() -> demo_gateway.Outcome:
+        await asyncio.Event().wait()
+        return "failed"
+
+    async def hold() -> asyncio.Task[demo_gateway.Outcome]:
+        task = asyncio.create_task(never())
+        env.demo.starts["held-" + "h" * 24] = demo_gateway.Start(task)
+        return task
+
+    task = env.call(hold)
+    response = env.request("POST", "/demo/start", data={"start_id": "new-" + "n" * 28})
+    assert response.status_code == 303
+    assert response.headers["location"] == "/demo?note=failed"
+    assert env.controller.taken == []
+
+    async def drop() -> None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+    env.call(drop)
 
 
 BLOCKED_NAME = re.compile(r"cookie|consent|gdpr|privacy|banner|notice", re.IGNORECASE)
