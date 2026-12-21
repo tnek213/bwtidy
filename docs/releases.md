@@ -9,7 +9,7 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 Changes on main that are not yet in a versioned Docker image.
 
 - Start one demo when you click Start demo twice or reload while it starts
-  ([#591](https://github.com/tnek213/bwtidy/pull/591))
+  ([#595](https://github.com/tnek213/bwtidy/pull/595))
 
 ## 1.0.0-beta.16
 
