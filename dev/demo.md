@@ -212,7 +212,8 @@ without `<body>` fails the start) and inserts a fixed banner
 (`bwtidy_demo/templates/banner.html`) right after `<body>`: "Demo: your vault is
 deleted when the session ends. Never enter your own details." with an End
 demo button (a form that POSTs to `/demo/end`, which does what `DELETE
-/gateway/account` does and answers 303 to `/demo`).
+/gateway/account` does and answers 303 to `/demo`). Its head gets the robots
+meta tag and the activity script of [Usage stats](#usage-stats).
 
 The frontend's shell (the outer `Box` of `App.tsx`) is `100vh` high, and a
 `vh` height ignores its parent, so shrinking `#root` alone would cut off the
@@ -1082,6 +1083,25 @@ What the demo adds to bwtidy's stats (`bwtidy_demo/stats.py`):
   vault was logged in), and the controller's `ready`, `building` and `max`
   (`DEMO_MAX`). The wrapper asks the controller's `GET /status` every 20
   seconds and leaves the three out while it does not answer.
+- The same `extra` holds `ended_active` and `ended_unloaded`. The list
+  `ended_active` has the active seconds of every demo that loaded and ended
+  since the last sample. The count `ended_unloaded` is of those that ended
+  and never loaded. A demo hands them over once when it ends (End demo, the
+  end of its session or the hard maximum). A demo ended by a restart of the
+  wrapper is lost.
+- The app's page loads `bwtidy_demo/static/activity.js`. The wrapper adds it
+  to the head the way it adds the banner. The script sends one `POST
+  /demo/activity?kind=load` when it runs. Then every 30 seconds it sends
+  `kind=active` if the tab is visible and the visitor pressed a pointer or a
+  key, turned the wheel or scrolled since the last tick. Each request has no
+  body and the query holds only the kind, so nothing typed or pointed at
+  leaves the browser.
+- The route counts a report only for the routing cookie of a demo that was
+  handed out. Any other report answers 204 and counts nothing. So a tab left
+  open after its demo ended stays quiet. A cross-site one gets the start's 403.
+  `kind=active` adds 30 seconds at most once per 25 seconds of the wall clock
+  per demo. So a client cannot add more than real time. The wrapper keeps the
+  numbers in RAM until the demo ends, and never a visitor's own timeline.
 
 The public panel is the Usage section under the start button, made in the
 HTML itself, so it works without JavaScript:
@@ -1096,19 +1116,13 @@ HTML itself, so it works without JavaScript:
   clears them 7 days after its release at the latest. The Errors table covers
   the same window. The stats keep one row per error with its count across all
   time. An error last seen in the window counts with its whole count.
-- How long the last `DEMO_STATS_DEMOS` (30) demos that ended were actively
-  used: the shortest, the median, the average and the longest time, as M:SS
-  or H:MM:SS, with the count of demos found (fewer early on). A demo counts
-  from its first event to its last event that is not background traffic, and
-  one with only background events counts as 0 seconds. Before the first demo
-  ends the line says "No demo has ended yet."
-- Background traffic is what the frontend sends on a timer, not on a click:
-  the heartbeat, `GET /api/session`, the queue and auto-commit polls and the
-  Bitwarden login's output poll (`BACKGROUND` in `bwtidy_demo/stats.py`). A
-  tab left open keeps sending them until the idle timeout ends the demo, so
-  the first to the last event would measure how long the tab was open. Every
-  MCP call is an action. A demo with an event in the last 5 minutes may still
-  be running and is left out.
+- How long the last `DEMO_STATS_DEMOS` (30) demos that loaded and ended were
+  actively used in the browser: the shortest, the median, the average and
+  the longest time. They show as M:SS or H:MM:SS with the count of demos
+  found (fewer early on). They are the newest entries of `ended_active` across the
+  samples of the 200 days. The line then says how many started demos never
+  loaded (the sum of `ended_unloaded`) when there are any. Before the first
+  demo ends it says "No demo has ended yet."
 - A bar per UTC day of the last 14 days with today included. Each bar is the
   most demo sessions active at once that day. The capacity (`DEMO_MAX`) runs
   across the bars as a dashed line with a marker on each day a visitor was
@@ -1134,7 +1148,8 @@ HTML itself, so it works without JavaScript:
 `GET /demo/stats.json` answers what the panel shows. It adds a `demo` key to
 `summary(conn, 200)` with the demo totals, `today` and `active_time` (`demos`,
 `min`, `median`, `average` and `max` in whole seconds, all `null` before a
-demo has ended) alongside the `days` and `traffic` for the charts. Its
+demo that loaded has ended) alongside the `days` and `traffic` for the charts.
+`active_time` adds `never_loaded`, the count of the demos that never loaded. Its
 `errors` cover the errors' window instead of the 200 days. The `demo` key names
 that window in `errors_window` (`since` and `version`, which is `null` when the
 7 days win). `today` adds `errors_last_seen`, the newest error of the day or
@@ -1147,8 +1162,8 @@ section and the route answers 404.
 
 uPlot (MIT) is vendored in `bwtidy_demo/static/uplot/`, the two files of its
 npm package as they are, with `VENDORED.md` naming the version, the source and
-the sums. The wrapper serves them and `usage.js` under `/demo/static/` (only
-those three names), so the page loads nothing from another host. The page
+the sums. The wrapper serves them, `usage.js` and `activity.js` under `/demo/static/`
+(only those four names), so the page loads nothing from another host. The page
 keeps the start page's colors and font.
 
 The full stats, with the top errors and their frames, are for the operator
