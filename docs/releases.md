@@ -16,6 +16,8 @@ Changes on main that are not yet in a versioned Docker image.
 - See that the demo is starting after you click Start demo. If the demo is
   full, it tries again while you keep the tab open
   ([#599](https://github.com/tnek213/bwtidy/pull/599))
+- Start the demo in about a second, as a session is kept ready
+  ([#600](https://github.com/tnek213/bwtidy/pull/600))
 
 ## 1.0.0-beta.16
 

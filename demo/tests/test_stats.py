@@ -906,3 +906,30 @@ def test_the_edge_keeps_no_access_log_but_its_error_log():
     config = (ROOT / "demo" / "edge" / "default.conf.template").read_text()
     assert "    access_log off;\n" in config
     assert "error_log" not in config
+
+
+def test_the_chart_leaves_the_warm_sessions_out_of_the_sessions_at_once(tmp_path: Path):
+    now = MIDNIGHT + timedelta(hours=12)
+    samples = [
+        db.Sample(db.stamp(now - timedelta(hours=2)), 3, 4, 0, json.dumps({"warm": 1})),
+        db.Sample(db.stamp(now - timedelta(hours=1)), 1, 4, 0, json.dumps({"warm": 2})),
+        db.Sample(db.stamp(now), 1, 4, 0, "{}"),
+    ]
+    conn = db.open_stats(tmp_path / "stats.db")
+    try:
+        db.write(conn, [], [], samples)
+        assert [day["active"] for day in stats.days(conn, now)] == [2]
+        db.write(conn, [], [], [db.Sample(db.stamp(now + timedelta(minutes=1)), 4, 4, 0, "{}")])
+        assert [day["active"] for day in stats.days(conn, now)] == [4]
+    finally:
+        conn.close()
+
+
+def test_a_lone_warm_session_shows_no_session_at_once(tmp_path: Path):
+    now = MIDNIGHT + timedelta(hours=12)
+    conn = db.open_stats(tmp_path / "stats.db")
+    try:
+        db.write(conn, [], [], [db.Sample(db.stamp(now), 1, 4, 0, json.dumps({"warm": 2}))])
+        assert [day["active"] for day in stats.days(conn, now)] == [0]
+    finally:
+        conn.close()

@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 from collections.abc import Generator, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -285,7 +286,9 @@ def gateway_settings(tmp_path: Path, **extra: Any) -> GatewaySettings:
 
 
 def demo_settings(**extra: Any) -> DemoSettings:
-    return DemoSettings(controller_url="http://controller", controller_token=TOKEN, **extra)
+    """The demo's settings, with no warm session unless a test asks for them."""
+    options: dict[str, Any] = {"warm": 0, **extra}
+    return DemoSettings(controller_url="http://controller", controller_token=TOKEN, **options)
 
 
 @contextlib.contextmanager
@@ -1146,7 +1149,13 @@ def test_an_index_without_a_head_is_refused(tmp_path: Path):
 
 
 def test_the_demo_settings_from_the_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    for name in ("DEMO_CONTROLLER_URL", "DEMO_SESSION_MAX", "DEMO_STATS_DEMOS", "DEMO_SERVER"):
+    for name in (
+        "DEMO_CONTROLLER_URL",
+        "DEMO_SESSION_MAX",
+        "DEMO_STATS_DEMOS",
+        "DEMO_SERVER",
+        "DEMO_WARM",
+    ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DEMO_SECRETS", str(tmp_path))
     with pytest.raises(SettingsError, match="DEMO_CONTROLLER_URL"):
@@ -1161,7 +1170,18 @@ def test_the_demo_settings_from_the_environment(tmp_path: Path, monkeypatch: pyt
     assert settings.server == SERVER
     assert settings.session_max == 2700
     assert settings.stats_demos == 30
+    assert settings.warm == 1
+    assert settings.warm_heartbeat == 30
+    assert settings.warm_activity == 300
     assert TOKEN not in repr(settings)
+    for value, warm in (("0", 0), ("6", 6)):
+        monkeypatch.setenv("DEMO_WARM", value)
+        assert DemoSettings.from_env().warm == warm
+    for value in ("-1", "abc", "7"):
+        monkeypatch.setenv("DEMO_WARM", value)
+        with pytest.raises(SettingsError, match="DEMO_WARM must be a whole number from 0 to 6"):
+            DemoSettings.from_env()
+    monkeypatch.delenv("DEMO_WARM")
     monkeypatch.setenv("DEMO_SESSION_MAX", "nope")
     with pytest.raises(SettingsError, match="DEMO_SESSION_MAX"):
         DemoSettings.from_env()
@@ -1229,3 +1249,195 @@ def test_a_page_outside_the_docs_and_a_docs_asset_are_untouched(env: Env):
     assert env.request("GET", "/docs/style.css").text == "body { color: red }"
     assert "data-demo-note" not in env.request("GET", "/demo").text
     assert "data-demo-note" not in env.request("GET", "/docs/../index.html").text
+
+
+## --- warm sessions (dev/demo.md, Start flow)
+
+
+def wait_warm(env: Env, count: int = 1) -> None:
+    wait_for(lambda: len(env.demo.ready) == count, f"{count} warm sessions")
+
+
+def routed(env: Env, response: httpx.Response) -> str:
+    """The email of the demo the answer's routing cookie leads to."""
+    key = env.gateway.route(response.cookies[ACCOUNT_COOKIE])
+    assert key is not None
+    return key.email
+
+
+def test_one_session_is_warmed_after_the_start_and_a_click_takes_it(tmp_path: Path):
+    with open_env(tmp_path, demo={"warm": 1}) as env:
+        wait_warm(env)
+        [warm] = env.controller.taken
+        assert len(env.running()) == 1
+        assert [line[:2] for line in env.seen(warm)] == LOGIN_SEQUENCE
+        ## no routing cookie before the click, so no browser reaches the worker
+        assert env.gateway._routes == {}
+        extra = env.demo.counters.extra()
+        assert extra["warm"] == 1
+        assert extra["sessions"] == 0
+        response = env.request("POST", "/demo/start")
+        assert response.status_code == 303
+        assert response.headers["location"] == "/"
+        assert set(response.cookies) == {ACCOUNT_COOKIE, SESSION_COOKIE}
+        assert routed(env, response) == warm
+        cookies = dict(response.cookies)
+        assert env.request("GET", "/", cookies).status_code == 200
+        session = env.request("GET", "/api/session", cookies)
+        assert session.json()["cookie"] == f"{SESSION_COOKIE}={cookies[SESSION_COOKIE]}"
+        ## the next one is warmed at once
+        wait_for(lambda: len(env.controller.taken) == 2 and len(env.demo.ready) == 1, "the next")
+        assert env.demo.ready[0].key.email == env.controller.taken[1]
+        assert env.demo.counters.extra()["sessions"] == 1
+        assert len(env.gateway._routes) == 1
+    ## the warm worker ends like every worker when the wrapper stops
+    assert sorted(env.controller.released) == sorted(env.controller.taken)
+
+
+def test_a_click_while_a_session_is_warmed_waits_for_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    gate = threading.Event()
+    real = demo_gateway.log_in
+
+    async def gated(worker: Any, vault: Any) -> str:
+        await asyncio.to_thread(gate.wait, 30)
+        return await real(worker, vault)
+
+    monkeypatch.setattr(demo_gateway, "log_in", gated)
+    try:
+        with open_env(tmp_path, demo={"warm": 1}) as env:
+            wait_for(lambda: env.demo.warming, "the warming")
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                clicked = pool.submit(env.request, "POST", "/demo/start")
+                wait_for(lambda: env.demo._claim is not None, "the click's claim")
+                ## claimed by the click, so no longer warm
+                assert env.demo.warm_count() == 0
+                gate.set()
+                response = clicked.result(timeout=30)
+            assert response.status_code == 303
+            assert response.headers["location"] == "/"
+            assert routed(env, response) == env.controller.taken[0]
+            wait_warm(env)
+            assert env.demo.ready[0].key.email == env.controller.taken[1]
+    finally:
+        gate.set()
+
+
+def test_two_clicks_at_once_get_two_different_sessions(tmp_path: Path):
+    with open_env(tmp_path, demo={"warm": 1}) as env:
+        wait_warm(env)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(lambda _: env.request("POST", "/demo/start"), range(2)))
+        for response in responses:
+            assert response.status_code == 303
+            assert response.headers["location"] == "/"
+        assert routed(env, responses[0]) != routed(env, responses[1])
+        sessions = {response.cookies[SESSION_COOKIE] for response in responses}
+        assert len(sessions) == 2
+        assert env.demo.counters.extra()["sessions"] == 2
+
+
+def test_no_session_is_warmed_while_visitors_take_every_worker(tmp_path: Path):
+    with open_env(tmp_path, demo={"warm": 1}, max_workers=1) as env:
+        wait_warm(env)
+        assert routed(env, env.request("POST", "/demo/start")) == env.controller.taken[0]
+        time.sleep(0.2)
+        assert env.demo.ready == []
+        assert not env.demo.warming
+        assert len(env.controller.taken) == 1
+        ## the warming refused itself, so only the visitor past the cap counts as turned away
+        response = env.request("POST", "/demo/start")
+        assert response.headers["location"] == "/demo?note=full"
+        second = env.controller.taken[1]
+        assert env.controller.released == [second]
+        assert len(env.running()) == 1
+        assert env.gateway.workers.take_turned_away() == 1
+        assert env.demo.counters.extra()["turned_away_full"] == 1
+
+
+def recording_calls(monkeypatch: pytest.MonkeyPatch, failing: set[str]) -> list[tuple]:
+    """Every call to a worker as (email, method, url, cookie). A heartbeat for an email in
+    failing answers 500."""
+    seen: list[tuple] = []
+    real = demo_gateway.call
+
+    async def recording(
+        worker: Any, method: str, url: str, headers: Any = (), body: Any = None
+    ) -> Any:
+        headers = list(headers)
+        seen.append((worker.key.email, method, url, dict(headers).get("cookie")))
+        if url == "/api/session/heartbeat" and worker.key.email in failing:
+            return 500, httpx.Headers(), None
+        return await real(worker, method, url, headers, body)
+
+    monkeypatch.setattr(demo_gateway, "call", recording)
+    return seen
+
+
+def test_a_warm_session_gets_a_heartbeat_and_now_and_then_an_activity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    seen = recording_calls(monkeypatch, set())
+    demo = {"warm": 1, "warm_heartbeat": 0.05, "warm_activity": 0.2}
+    with open_env(tmp_path, demo=demo) as env:
+        wait_warm(env)
+        session = env.demo.ready[0]
+
+        def kept() -> list[tuple]:
+            return [line for line in seen if line[2] in ("/api/session/heartbeat", "/api/session")]
+
+        wait_for(lambda: sum(1 for line in kept() if line[1] == "GET") >= 2, "two activities")
+        lines = kept()
+        assert {line[3] for line in lines} == {f"{SESSION_COOKIE}={session.cookie}"}
+        heartbeats = sum(1 for line in lines if line[1] == "POST")
+        activities = len(lines) - heartbeats
+        assert heartbeats >= 2 * activities
+        assert ["GET", "/api/session"] in [line[:2] for line in env.seen(session.key.email)]
+
+
+def test_a_failed_keep_alive_ends_the_session_and_warms_another(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    failing: set[str] = set()
+    recording_calls(monkeypatch, failing)
+    with open_env(tmp_path, demo={"warm": 1, "warm_heartbeat": 0.05}) as env:
+        wait_warm(env)
+        [first] = env.controller.taken
+        failing.add(first)
+        wait_for(lambda: env.controller.released == [first], "the release")
+        assert not env.directory(first).exists()
+        wait_for(
+            lambda: len(env.demo.ready) == 1 and env.demo.ready[0].key.email != first,
+            "another warm session",
+        )
+        assert len(env.running()) == 1
+        assert env.demo.counters.extra()["sessions"] == 0
+
+
+def test_demo_warm_0_warms_nothing(tmp_path: Path):
+    with open_env(tmp_path, demo={"warm": 0}) as env:
+        time.sleep(0.2)
+        assert env.controller.taken == []
+        assert env.running() == []
+        response = env.request("POST", "/demo/start")
+        assert response.status_code == 303
+        assert routed(env, response) == env.controller.taken[0]
+        time.sleep(0.2)
+        assert len(env.controller.taken) == 1
+        assert env.demo.ready == []
+
+
+def test_the_hard_maximum_counts_from_the_hand_out(tmp_path: Path):
+    with open_env(tmp_path, demo={"warm": 1, "session_max": 0.3, "max_poll": 0.05}) as env:
+        wait_warm(env)
+        [warm] = env.controller.taken
+        time.sleep(0.5)
+        assert env.controller.released == []
+        assert env.demo.ready[0].key.email == warm
+        clicked = time.monotonic()
+        response = env.request("POST", "/demo/start")
+        assert routed(env, response) == warm
+        key = env.gateway.route(response.cookies[ACCOUNT_COOKIE])
+        assert env.demo.started[key] >= clicked
+        wait_for(lambda: warm in env.controller.released, "the hard maximum")

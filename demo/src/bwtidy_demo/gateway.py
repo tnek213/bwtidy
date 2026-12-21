@@ -3,9 +3,10 @@
 It wraps `create_gateway_app` with a router of its own and the worker exit hook, and adds an
 outer middleware that runs before the gateway's proxy:
 
-- `GET /demo` is the start page. `POST /demo/start` takes a ready vault from the controller,
-  logs its worker in server side and answers 303 to / with both cookies. A repeated post of the
-  form's start id joins the same start. `POST /demo/end` and `DELETE /gateway/account` end the
+- `GET /demo` is the start page. `POST /demo/start` hands out a warm session (DEMO_WARM are
+  logged in ahead of time and kept alive), else takes a ready vault from the controller, logs its
+  worker in server side and answers 303 to / with both cookies. A repeated post of the form's
+  start id joins the same start. `POST /demo/end` and `DELETE /gateway/account` end the
   demo.
 - Every route that takes a server, an email or a password from the browser answers 403, and
   `POST /api/mcp/token` asks for a token of at most one day.
@@ -130,6 +131,15 @@ START_ID = re.compile(r"[A-Za-z0-9_-]{16,64}")
 START_FORGET = 120.0
 ## the most start ids held at once
 START_IDS_MAX = 1000
+## the sessions kept warm by default (DEMO_WARM) and the most DEMO_WARM may name
+WARM = 1
+WARM_MAX = 6
+## a warm session's keep-alive: a heartbeat this often, and GET /api/session (activity) this often
+WARM_HEARTBEAT = 30.0
+WARM_ACTIVITY = 300.0
+## a warming that failed is tried again after WARM_RETRY, then twice as long up to WARM_RETRY_MAX
+WARM_RETRY = 10.0
+WARM_RETRY_MAX = 300.0
 
 REFUSED = "The demo logs you in itself. Start a new demo at /demo."
 CROSS_SITE = "Start the demo from its own page at /demo."
@@ -172,6 +182,14 @@ class DemoFull(Exception):
     """The controller has handed out every vault it may hold (DEMO_MAX)."""
 
 
+class NoVault(Exception):
+    """The controller has no ready vault right now."""
+
+
+class StartFailed(Exception):
+    """A start failed and left nothing behind. Its reason is logged already."""
+
+
 @dataclass(frozen=True)
 class Vault:
     server: str
@@ -194,6 +212,10 @@ class DemoSettings:
     ## the public host name (DEMO_HOST, which compose gives bwtidy as BWTIDY_MCP_HOSTS), for
     ## the MCP address in the docs. Empty uses the host of the request.
     public_host: str = ""
+    ## the sessions kept logged in ahead of time, inside DEMO_MAX (DEMO_WARM)
+    warm: int = WARM
+    warm_heartbeat: float = WARM_HEARTBEAT
+    warm_activity: float = WARM_ACTIVITY
 
     @classmethod
     def from_env(cls) -> "DemoSettings":
@@ -224,6 +246,7 @@ class DemoSettings:
             stats_demos=env_count("DEMO_STATS_DEMOS", stats.DEMOS, most=STATS_DEMOS_MAX),
             idle_timeout=Policy.from_env().idle_timeout,
             public_host=(env_text("BWTIDY_MCP_HOSTS") or "").split(",")[0].strip(),
+            warm=env_count("DEMO_WARM", WARM, least=0, most=WARM_MAX),
         )
 
 
@@ -438,6 +461,17 @@ async def log_in(worker: Worker, vault: Vault) -> str:
     return session_cookie(headers)
 
 
+@dataclass(eq=False)
+class Session:
+    """A logged in demo session before its routing cookie: the key, the worker and the session
+    cookie, in RAM only. keeper is its keep-alive task while it waits warm."""
+
+    key: AccountKey
+    worker: Worker
+    cookie: str = field(repr=False)
+    keeper: asyncio.Task[None] | None = None
+
+
 ## what one start flow yields: the note of `noted`, or the routing token and the session cookie
 Outcome = str | tuple[str, str]
 
@@ -478,7 +512,7 @@ class Demo:
         self.page = with_banner(index)
         self.start_page = string.Template(template("start.html"))
         ## the usage stats, None unless BWTIDY_STATS=1 (dev/demo.md, Usage stats)
-        self.counters = stats.Counters()
+        self.counters = stats.Counters(warm=self.warm_count)
         self.usage = (
             stats.UsageCache(gateway_settings.stats_path, settings.stats_demos)
             if gateway_settings.stats
@@ -499,6 +533,13 @@ class Demo:
         ## the emails released or being released, so each user is released once
         self._released: set[str] = set()
         self._tasks: set[asyncio.Task[None]] = set()
+        ## the warm sessions ready to hand out, oldest first (dev/demo.md, Start flow)
+        self.ready: list[Session] = []
+        ## whether a session is being warmed, and the future of the one click that claimed it
+        self.warming = False
+        self._claim: asyncio.Future[Session | None] | None = None
+        ## set when a warm session may be missing: one was handed out or a demo ended
+        self._wake = asyncio.Event()
 
     @contextlib.asynccontextmanager
     async def running(self) -> AsyncGenerator[None]:
@@ -629,7 +670,13 @@ class Demo:
 
     async def cleanup(self, worker: Worker) -> None:
         """The gateway's on_worker_exit hook."""
+        for session in [s for s in self.ready if s.worker is worker]:
+            self.ready.remove(session)
+            if session.keeper is not None:
+                session.keeper.cancel()
+            log.warning("The worker of a warm demo session exited")
         await self.end_account(worker.key)
+        self._wake.set()
 
     async def end(self, token: str | None) -> None:
         """End the demo of this routing cookie: stop its worker, whose exit hook cleans up."""
@@ -653,28 +700,22 @@ class Demo:
         else:
             await self.release(email)
 
-    async def _start_flow(self, old_token: str | None) -> Outcome:
-        """One start of a demo (dev/demo.md, Start flow): end the demo of the browser's routing
-        cookie, take a ready vault and log its worker in server side."""
-        await self.end(old_token)
-        began = time.monotonic()
+    async def prepare(self, what: str) -> Session:
+        """Take a ready vault and log its worker in server side (dev/demo.md, Start flow), the
+        one copy of the steps a click and the warming share.
+
+        It raises DemoFull or NoVault for the controller's answer, LimitError for a cap of the
+        gateway and StartFailed for any other failure. A failure leaves nothing behind.
+        """
         try:
             vault = await self.take()
-        except DemoFull:
-            log.info("A demo start found every demo vault handed out")
-            self.counters.refused(full=True)
-            return "full"
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
             log.error("The controller handed out no vault: %s", type(error).__name__)
-            return "failed"
+            raise StartFailed from None
         if vault is None:
-            log.info("A demo start found no ready vault")
-            self.counters.refused(full=False)
-            return "free"
+            raise NoVault
         key: AccountKey | None = None
         worker: Worker | None = None
-        token = session = ""
-        started = False
         try:
             if normalize_server(vault.server)[0] != self.settings.server:
                 raise AccountError("The vault is not on the demo's server.")
@@ -682,27 +723,171 @@ class Demo:
             worker = await self.gateway.open(key, create=True)
             if worker is None:
                 raise WorkerStartError("The worker did not start.")
-            session = await log_in(worker, vault)
-            token = self.gateway.issue(key, None)
-            self.started[key] = time.monotonic()
-            if self.usage is not None:
-                self.activity[key] = stats.Activity()
-            started = True
+            cookie = await log_in(worker, vault)
         except LimitError:
-            log.info("A demo start for %s reached a cap", vault.email)
-            self.counters.refused(full=True)
-            return "full"
+            log.info("%s for %s reached a cap", what, vault.email)
+            await self.abandon(vault.email, key, worker)
+            raise
         except Exception as error:
             ## the step of a failed login, else the type only: no answer of the worker is logged
             reason = str(error) if isinstance(error, LoginFailed) else type(error).__name__
-            log.error("The demo start for %s failed: %s", vault.email, reason)
-            return "failed"
-        finally:
-            if not started:
-                await self.abandon(vault.email, key, worker)
-        log.info("Started the demo %s", vault.email)
+            log.error("%s for %s failed: %s", what, vault.email, reason)
+            await self.abandon(vault.email, key, worker)
+            raise StartFailed from None
+        except BaseException:
+            await self.abandon(vault.email, key, worker)
+            raise
+        return Session(key, worker, cookie)
+
+    def hand_out(self, session: Session, began: float) -> Outcome:
+        """The session's routing cookie: from here on a browser reaches its worker."""
+        token = self.gateway.issue(session.key, None)
+        self.started[session.key] = time.monotonic()
+        if self.usage is not None:
+            self.activity[session.key] = stats.Activity()
+        log.info("Started the demo %s", session.key.email)
         self.counters.started(time.monotonic() - began)
-        return token, session
+        self._wake.set()
+        return token, session.cookie
+
+    def take_ready(self) -> Session | None:
+        """The oldest warm session whose worker still runs, taken off the list."""
+        while self.ready:
+            session = self.ready.pop(0)
+            if session.keeper is not None:
+                session.keeper.cancel()
+            if self.gateway.workers.get(session.key) is session.worker:
+                return session
+        return None
+
+    async def claim_warming(self) -> Session | None:
+        """The session being warmed for this click alone, None when there is none to claim or
+        its warming failed."""
+        if not self.warming or self._claim is not None:
+            return None
+        claim: asyncio.Future[Session | None] = asyncio.get_running_loop().create_future()
+        self._claim = claim
+        try:
+            return await claim
+        except asyncio.CancelledError:
+            ## a click gone after the hand over: the session goes back to the warm ones
+            if claim.done() and not claim.cancelled() and (session := claim.result()):
+                self.keep(session)
+            raise
+
+    async def _start_flow(self, old_token: str | None) -> Outcome:
+        """One start of a demo (dev/demo.md, Start flow): end the demo of the browser's routing
+        cookie, then hand out a warm session, else take a ready vault and log its worker in."""
+        await self.end(old_token)
+        began = time.monotonic()
+        session = self.take_ready() or await self.claim_warming()
+        if session is not None:
+            return self.hand_out(session, began)
+        try:
+            session = await self.prepare("The demo start")
+        except DemoFull:
+            log.info("A demo start found every demo vault handed out")
+            self.counters.refused(full=True)
+            return "full"
+        except NoVault:
+            log.info("A demo start found no ready vault")
+            self.counters.refused(full=False)
+            return "free"
+        except LimitError:
+            self.counters.refused(full=True)
+            return "full"
+        except StartFailed:
+            return "failed"
+        return self.hand_out(session, began)
+
+    def warm_count(self) -> int:
+        """The warm sessions, ready or being warmed for no click, for the capacity sample."""
+        return len(self.ready) + (1 if self.warming and self._claim is None else 0)
+
+    def keep(self, session: Session) -> None:
+        """Add a session to the warm ones and keep it alive."""
+        self.ready.append(session)
+        session.keeper = asyncio.create_task(self.keep_alive(session))
+        self._tasks.add(session.keeper)
+        session.keeper.add_done_callback(self._tasks.discard)
+
+    async def keep_alive(self, session: Session) -> None:
+        """Keep a warm session's worker alive the way an open tab does, until it is handed out.
+
+        A heartbeat every warm_heartbeat and GET /api/session (which counts as activity) every
+        warm_activity. A failed call ends the session's worker, whose exit hook cleans up.
+        """
+        loop = asyncio.get_running_loop()
+        cookie = [("cookie", f"{SESSION_COOKIE}={session.cookie}")]
+        active = loop.time()
+        while True:
+            await asyncio.sleep(self.settings.warm_heartbeat)
+            calls = [("POST", "/api/session/heartbeat")]
+            if loop.time() - active >= self.settings.warm_activity:
+                calls.append(("GET", "/api/session"))
+                active = loop.time()
+            for method, url in calls:
+                try:
+                    status = (
+                        (await call(session.worker, method, url, cookie))[0]
+                        if session.worker.running
+                        else 0
+                    )
+                except Exception as error:
+                    log.warning(
+                        "A warm session's %s %s failed: %s", method, url, type(error).__name__
+                    )
+                    status = 0
+                if session not in self.ready:
+                    return
+                if not 200 <= status < 300:
+                    log.warning(
+                        "A warm session's %s %s answered %d, ending it", method, url, status
+                    )
+                    self.ready.remove(session)
+                    await self.gateway.workers.stop(session.worker)
+                    self._wake.set()
+                    return
+
+    async def warm_one(self) -> bool:
+        """Warm one session, for the click that claims it or else for the warm ones. False when
+        it failed or no worker slot was free."""
+        gateway = self.gateway
+        if gateway.workers.count() >= gateway.settings.max_workers:
+            return False
+        self.warming = True
+        self._claim = None
+        session: Session | None = None
+        try:
+            session = await self.prepare("Warming a demo session")
+        except (DemoFull, NoVault, LimitError, StartFailed):
+            pass
+        finally:
+            self.warming = False
+            claim, self._claim = self._claim, None
+            if claim is not None and not claim.done():
+                claim.set_result(session)
+            elif session is not None:
+                log.info("A demo session is warm")
+                self.keep(session)
+        return session is not None
+
+    async def keep_warm(self) -> None:
+        """Keep settings.warm sessions ready, one warmed at a time, until cancelled. A failed
+        warming waits WARM_RETRY, then twice as long up to WARM_RETRY_MAX, and a hand out or the
+        end of a demo cuts the wait short."""
+        retry = WARM_RETRY
+        while True:
+            self._wake.clear()
+            if len(self.ready) >= self.settings.warm:
+                await self._wake.wait()
+                continue
+            if await self.warm_one():
+                retry = WARM_RETRY
+                continue
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._wake.wait(), retry)
+            retry = min(retry * 2, WARM_RETRY_MAX)
 
     def _answer(self, outcome: Outcome) -> Response:
         """The answer every post of one start gets: the 303 of the note, or 303 to / with both
@@ -1042,6 +1227,8 @@ def create_demo_app(
             await demo.sweep()
             async with inner(app):
                 tasks = [asyncio.create_task(demo.enforce_max())]
+                if settings.warm:
+                    tasks.append(asyncio.create_task(demo.keep_warm()))
                 if demo.usage is not None:
                     tasks.append(asyncio.create_task(demo.watch_status()))
                 try:

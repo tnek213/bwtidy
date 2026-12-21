@@ -81,7 +81,9 @@ def vault_id(key: AccountKey) -> str:
 class Counters:
     """What the demo saw since the last capacity sample, in RAM. extra() takes it."""
 
-    def __init__(self) -> None:
+    def __init__(self, warm: Callable[[], int] = lambda: 0) -> None:
+        ## the warm sessions now (ready or being warmed), which are no visitors
+        self.warm = warm
         self.sessions = 0
         self.no_vault = 0
         self.full = 0
@@ -125,6 +127,7 @@ class Counters:
             "wait_ms_max": self.wait_ms_max,
             "ended_active": self.ended_active,
             "ended_unloaded": self.ended_unloaded,
+            "warm": self.warm(),
             **(self.status or {}),
         }
         self.sessions = self.no_vault = self.full = self.wait_ms_total = self.wait_ms_max = 0
@@ -233,8 +236,10 @@ def days(conn: sqlite3.Connection, now: datetime) -> list[dict[str, Any]]:
     once, the most there may be (DEMO_MAX, else the gateway's cap) and the visitors turned away
     because no vault was ready or because the demo was full."""
     midnight = now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    ## the warm sessions are workers too, but no visitors
     rows = conn.execute(
-        f'SELECT substr(at, 1, 10), max(active), max("limit"), max({number("max")}),'
+        f"SELECT substr(at, 1, 10), max(max(active - coalesce({number('warm')}, 0), 0)),"
+        f' max("limit"), max({number("max")}),'
         f" {summed('turned_away_no_vault')}, {summed('turned_away_full')}"
         " FROM capacity WHERE at >= ?"
         " GROUP BY substr(at, 1, 10) ORDER BY 1",
