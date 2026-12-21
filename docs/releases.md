@@ -10,6 +10,8 @@ Changes on main that are not yet in a versioned Docker image.
 
 - Start one demo when you click Start demo twice or reload while it starts
   ([#595](https://github.com/tnek213/bwtidy/pull/595))
+- Start the demo in about a second, as a session is kept ready
+  ([#594](https://github.com/tnek213/bwtidy/pull/594))
 
 ## 1.0.0-beta.16
 

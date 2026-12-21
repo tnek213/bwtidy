@@ -114,7 +114,9 @@ anything but what it is meant to call.
    120 seconds after its start finished and at most 1000 ids are held (the
    oldest finished ones go first, and a table full of running starts
    answers the `failed` note). The table is pruned when a start comes in,
-   so it needs no timer. The start asks the controller for a
+   so it needs no timer. The start hands out a warm session when one is
+   ready or being warmed (see Warm sessions below), and skips to step 3.6.
+   Otherwise it asks the controller for a
    ready vault (`POST /take` with the controller token): its server
    (`https://vaultwarden`), its email and its master password. The password
    never leaves the `demo` process: no page, no log, no cookie. A server
@@ -139,6 +141,37 @@ anything but what it is meant to call.
 4. Answer 303 to `/` with both cookies: HttpOnly, SameSite=Strict, Path=/,
    Secure per `BWTIDY_SECURE_COOKIES`.
 5. The frontend opens the grid as it does after any login, unchanged.
+
+### Warm sessions
+
+The wrapper runs steps 2 to 3.5 ahead of time for `DEMO_WARM` sessions
+(default 1, 0 turns it off). So a click only issues the routing cookie, and a
+start takes about a second instead of half a minute. A warm session is the
+account key, the worker and the session cookie held in RAM. No browser
+reaches its worker before the click. The gateway routes a browser only by a
+routing cookie, and `gateway.issue` runs at the hand out.
+
+A background task beside the hard maximum warms one session at a time while
+fewer than `DEMO_WARM` are ready. It uses the same method as a click
+(`Demo.prepare`), so a failed warming cleans up as a failed start does. A warm
+session takes a free worker slot inside `DEMO_MAX` and never more. With every
+slot taken the task warms nothing. After the controller's `free` or `full`
+answer, a gateway cap or a failed login it waits 10 seconds. Each further
+failure doubles the wait up to 5 minutes. A hand out or the end of a demo
+wakes the task at once.
+
+A warm session is kept alive the way an open tab is. It gets a heartbeat
+(`POST /api/session/heartbeat`) every 30 seconds and `GET /api/session` every
+5 minutes, which counts as activity. A failed call drops the session and
+stops its worker. The worker's exit hook cleans up as for any demo, and the
+task warms another session.
+
+A click takes the oldest ready warm session. Without one it waits for the
+session being warmed, which only that click may claim. So two clicks never get
+the same session. With neither it runs the steps above. The 45 minute maximum
+and the start page's wait count from the click. On shutdown the lifespan
+stops the warming and the warm workers end like every worker. The start sweep
+deletes what a crash left.
 
 A start that fails answers 303 to the start page with a note, and leaves no
 account behind: the worker is stopped, its exit hook deletes the directory
@@ -297,6 +330,7 @@ unusable one stops it at the start with a message naming it:
 | `DEMO_SERVER`         | `https://vaultwarden` | the demo's Vaultwarden. `BWTIDY_ALLOWED_SERVERS` must hold it and nothing else |
 | `DEMO_SESSION_MAX`    | `2700`                | the hard maximum of a demo, in seconds                                         |
 | `DEMO_STATS_DEMOS`    | `30`                  | the ended demos the Usage section's active time covers, a whole number to 1000 |
+| `DEMO_WARM`           | `1`                   | the sessions kept logged in ahead of time inside `DEMO_MAX`, 0 to 6            |
 
 `BWTIDY_STATIC_DIR` is required too: the banner is inserted into its
 `index.html`. The secrets volume's variable is `DEMO_SECRETS`, the name
@@ -507,6 +541,7 @@ The defaults, kept after measuring (Memory):
 | vaults ready in the pool     | 4                                            | `DEMO_POOL_READY` (controller)                                           |
 | vaults ready plus handed out | 6                                            | `DEMO_MAX` (controller)                                                  |
 | visitors at once             | 6                                            | `BWTIDY_MAX_WORKERS=6`                                                   |
+| warm sessions                | 1, inside the 6 visitors                     | `DEMO_WARM=1` (the wrapper)                                              |
 | starts in flight             | 2                                            | `BWTIDY_MAX_PENDING=2` (a start's directory is pending until its unlock) |
 | idle session end             | 15 minutes                                   | `BWTIDY_SESSION_IDLE_TIMEOUT=900` (seconds)                              |
 | closed tab                   | 2 minutes                                    | `BWTIDY_HEARTBEAT_TIMEOUT`, bwtidy's default 120                         |
@@ -922,11 +957,14 @@ checks:
 - Every refused route answers 403 with the wrapper's text, for a stranger
   and for a visitor, with a real server in the body and in other spellings
   of the path (sent raw). Afterwards the accounts root holds the one
-  directory of the one visitor, and no log names a real server.
+  directory of the one visitor beside the warm session's, and no log names a
+  real server.
 - A second visitor gets another id, both are in the ledger. End demo and
   Switch account delete the account directory and the Vaultwarden user (asked
   through the admin API from the controller container), the ended demo's
-  cookies and MCP token open nothing, and the pool refills.
+  cookies and MCP token open nothing, and the pool refills. The accounts
+  root and the controller's taken count always hold the `DEMO_WARM` warm
+  sessions besides the visitors.
 - The edge: a body of 2 MB gets 413, a burst on `/mcp` gets 429, a burst of
   starts gets the "full" note and takes no vault.
 - `DEMO_MAX=1`: the test starts the stack again with one vault, a second
@@ -1077,9 +1115,10 @@ What the demo adds to bwtidy's stats (`bwtidy_demo/stats.py`):
   posts that join a start count nothing, see Start flow),
   `turned_away_no_vault` and `turned_away_full` (starts that got the "free" or
   the "full" note from the wrapper, a start the edge limits never reaches it),
-  `wait_ms_total` and `wait_ms_max` (how long the
-  start page made a visitor wait for their vault, from the click until the
-  vault was logged in), and the controller's `ready`, `building` and `max`
+  `wait_ms_total` and `wait_ms_max` (how long the start page made a visitor
+  wait for their vault, from the click until the logged in vault was handed
+  out), `warm` (the warm sessions ready or being warmed at the sample, see
+  Warm sessions) and the controller's `ready`, `building` and `max`
   (`DEMO_MAX`). The wrapper asks the controller's `GET /status` every 20
   seconds and leaves the three out while it does not answer.
 
@@ -1110,11 +1149,12 @@ HTML itself, so it works without JavaScript:
   MCP call is an action. A demo with an event in the last 5 minutes may still
   be running and is left out.
 - A bar per UTC day of the last 14 days with today included. Each bar is the
-  most demo sessions active at once that day. The capacity (`DEMO_MAX`) runs
-  across the bars as a dashed line with a marker on each day a visitor was
-  turned away. The legend splits that day's count into no vault ready and
-  full, and the table has a column for each. A day without a sample has no
-  bar. uPlot draws it from
+  most demo sessions active at once that day. A sample's warm sessions are
+  workers but no visitors, so they are left out (never below 0). The capacity
+  (`DEMO_MAX`) runs across the bars as a dashed line with a marker on each
+  day a visitor was turned away. The legend splits that day's count into no
+  vault ready and full, and the table has a column for each. A day without a
+  sample has no bar. uPlot draws it from
   `/demo/stats.json`, and a table of the same days follows it for screen
   readers, collapsed by default. The legend wraps to fit the chart and shows
   the selected day in UTC.
@@ -1215,9 +1255,11 @@ That is under the 3 GB that remain after the 1 GB, so the default stays at
 `DEMO_MAX=6` and `BWTIDY_MAX_WORKERS=6`, and `DEMO_POOL_READY=4` (a ready
 vault is only a user in Vaultwarden, no process, so the pool costs almost
 nothing). A build takes about 12 s, so a pool of 4 serves a burst of starts
-while new vaults build. 8 visitors would add 440 MiB and reach the limit with
-full tmpfs, so a bigger machine is what raises `DEMO_MAX`, by about 220 MiB
-each.
+while new vaults build. A warm session (`DEMO_WARM`, see Warm sessions) is a
+logged in worker and costs a visitor's memory of about 220 MiB. It takes one
+of the 6 slots, so it stays inside the same budget and adds nothing to the
+total. 8 visitors would add 440 MiB and reach the limit with full tmpfs, so a
+bigger machine is what raises `DEMO_MAX`, by about 220 MiB each.
 
 ## Private, through an SSH tunnel
 

@@ -58,6 +58,10 @@ REQUEST_TIMEOUT = 120.0
 POOL_TIMEOUT = 240.0
 ## the default DEMO_POOL_READY of compose.demo.yaml
 POOL_READY = 4
+## the default DEMO_WARM of compose.demo.yaml: a vault taken and an account made ahead of a click
+WARM = 1
+## a start that found no vault free yet is tried again this often, within the edge's start rate
+START_RETRY = 10.0
 ## a capacity sample comes every minute and stats.json is cached for one
 STATS_TIMEOUT = 180.0
 ## real public servers, by name and by address: none may be reachable from a bwtidy container
@@ -287,6 +291,22 @@ def heartbeats() -> None:
         assert visitor.client.post("/api/session/heartbeat").status_code == 204
 
 
+def assert_accounts(*visitors: Visitor, warm: int = WARM) -> None:
+    """The account directories are exactly the visitors' and those of `warm` warm sessions.
+
+    A warm session's directory is made in the background, so this waits for it. A directory
+    left by an ended demo or made by a refused request is one too many and fails.
+    """
+    expected = {f"vaultwarden/{visitor.email}" for visitor in visitors}
+    deadline = time.monotonic() + POOL_TIMEOUT
+    while True:
+        found = set(account_dirs())
+        if expected <= found and len(found - expected) == warm:
+            return
+        assert time.monotonic() < deadline, (sorted(found), sorted(expected), warm)
+        time.sleep(1)
+
+
 def accept_cookies(client: httpx.Client) -> None:
     response = client.post("/demo/consent")
     assert response.status_code == 303
@@ -296,8 +316,11 @@ def accept_cookies(client: httpx.Client) -> None:
 
 def start(client: httpx.Client) -> Visitor:
     accept_cookies(client)
-    wait_status(lambda counts: counts["ready"] >= 1)
-    response = client.post("/demo/start")
+    ## the warm session may hold the one ready vault, so the start itself waits for one
+    deadline = time.monotonic() + POOL_TIMEOUT
+    while (response := client.post("/demo/start")).headers.get("location") == "/demo?note=free":
+        assert time.monotonic() < deadline, "no demo vault got free"
+        time.sleep(START_RETRY)
     assert response.status_code == 303, response.text
     assert response.headers["location"] == "/"
     return Visitor(client, client.get("/api/session").json()["bwLogin"]["email"])
@@ -601,7 +624,7 @@ def test_a_start_logs_the_visitor_in_with_both_cookies(first: Visitor):
     page = first.client.get("/")
     assert page.status_code == 200
     assert "Never enter your own details" in page.text
-    assert account_dirs() == [f"vaultwarden/{first.email}"]
+    assert_accounts(first)
 
 
 def test_the_grid_lists_the_seeded_items(first: Visitor):
@@ -797,7 +820,7 @@ def test_the_refused_requests_reached_no_worker_and_made_no_account(first: Visit
         assert first.client.post(path, json=REAL_LOGIN).status_code == 403
     ## a login that went through would have made a directory for its server
     assert hosts() == ["vaultwarden"]
-    assert account_dirs() == [f"vaultwarden/{first.email}"]
+    assert_accounts(first)
     session = first.client.get("/api/session").json()
     assert session["state"] == "unlocked"
     assert session["bwLogin"] == {
@@ -821,12 +844,13 @@ def test_the_refused_requests_reached_no_worker_and_made_no_account(first: Visit
 def test_a_second_visitor_gets_a_vault_of_their_own(first: Visitor, second: Visitor):
     assert second.email != first.email
     assert ID.fullmatch(second.id), second.id
-    assert account_dirs() == sorted(f"vaultwarden/{v.email}" for v in (first, second))
+    assert_accounts(first, second)
     ledger = in_container("controller", "cat", "/ledger/ids").stdout.split()
     assert {first.id, second.id} <= set(ledger)
     assert len(ledger) == len(set(ledger))
     assert users(first.email, second.email) == {first.email: True, second.email: True}
-    assert wait_status(lambda counts: counts["building"] == 0)["taken"] == 2
+    counts = wait_status(lambda counts: counts["building"] == 0 and counts["taken"] >= 2 + WARM)
+    assert counts["taken"] == 2 + WARM
 
 
 def test_the_end_deletes_the_account_and_the_vaultwarden_user(
@@ -837,7 +861,7 @@ def test_the_end_deletes_the_account_and_the_vaultwarden_user(
     assert response.status_code == 303
     assert response.headers["location"] == "/demo"
     assert set(first.client.cookies) == {CONSENT_COOKIE}
-    assert account_dirs() == [f"vaultwarden/{second.email}"]
+    assert_accounts(second)
     assert users(first.email, second.email) == {first.email: False, second.email: True}
     ## the cookies and the MCP token of the ended demo open nothing
     with httpx.Client(base_url=URL, cookies=old, timeout=REQUEST_TIMEOUT) as stale:
@@ -851,21 +875,22 @@ def test_the_end_deletes_the_account_and_the_vaultwarden_user(
         assert stale.post("/mcp", headers=headers, json=body).status_code == 401
     ## the other visitor is untouched
     assert second.client.get("/api/session").json()["state"] == "unlocked"
-    assert account_dirs() == [f"vaultwarden/{second.email}"]
+    assert_accounts(second)
 
 
 def test_the_pool_refills_after_the_end(second: Visitor):
     counts = wait_status(lambda counts: counts["ready"] == POOL_READY and counts["building"] == 0)
-    assert counts == {"ready": POOL_READY, "taken": 1, "building": 0, "failed": 0, "max": 6}
+    assert counts == {"ready": POOL_READY, "taken": 1 + WARM, "building": 0, "failed": 0, "max": 6}
 
 
 def test_switch_account_ends_the_demo_too(second: Visitor):
     LIVE.remove(second)
     assert second.client.delete("/gateway/account").status_code == 204
-    assert account_dirs() == []
+    assert f"vaultwarden/{second.email}" not in account_dirs()
+    assert_accounts()
     assert users(second.email) == {second.email: False}
-    counts = wait_status(lambda counts: counts["taken"] == 0 and counts["building"] == 0)
-    assert counts == {"ready": POOL_READY, "taken": 0, "building": 0, "failed": 0, "max": 6}
+    counts = wait_status(lambda counts: counts["taken"] == WARM and counts["building"] == 0)
+    assert counts == {"ready": POOL_READY, "taken": WARM, "building": 0, "failed": 0, "max": 6}
 
 
 ## --- the limits
@@ -962,13 +987,15 @@ def test_a_start_past_demo_max_gets_the_busy_note(one_vault: None):
         assert two.get("/").headers["location"] == "/demo"
         ## the running demo is untouched, and no second account was made
         assert visitor.client.get("/api/session").json()["state"] == "unlocked"
-        assert account_dirs() == [f"vaultwarden/{visitor.email}"]
+        ## DEMO_MAX 1: the visitor holds the one slot, so nothing is warm
+        assert_accounts(visitor, warm=0)
         assert visitor.end().status_code == 303
         ## its end makes room again
         later = start(two)
         assert later.email != visitor.email
         assert later.end().status_code == 303
-    assert account_dirs() == []
+        assert f"vaultwarden/{later.email}" not in account_dirs()
+    assert_accounts()
 
 
 ## --- the limits of the containers (dev/demo.md, Limits and timeouts)
@@ -1026,7 +1053,8 @@ def test_a_stack_over_a_ledger_and_secrets_of_root_still_works():
         assert users(visitor.email) == {visitor.email: True}
         assert visitor.end().status_code == 303
         assert users(visitor.email) == {visitor.email: False}
-    assert account_dirs() == []
+        assert f"vaultwarden/{visitor.email}" not in account_dirs()
+    assert_accounts()
 
 
 ## --- a checkout with restrictive modes
