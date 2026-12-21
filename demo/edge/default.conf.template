@@ -68,7 +68,7 @@ server {
     location = /demo/start {
         limit_req zone=start burst=${DEMO_START_BURST} nodelay;
         error_page 429 = @full;
-        ## the start page's form sends no fields
+        ## the start page's form sends only its start id
         client_max_body_size 1k;
         proxy_pass http://demo;
     }

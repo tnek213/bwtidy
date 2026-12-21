@@ -530,8 +530,11 @@ def test_the_front_page_sends_a_new_visitor_to_the_start_page():
         page = client.get("/demo")
         assert "Start demo" in page.text
         assert 'action="/demo/start"' in page.text
-    ## No credential field anywhere.
-    assert "<input" not in page.text.lower()
+    ## No credential field anywhere: the one input is the start's one-time id.
+    assert page.text.lower().count("<input") == 1
+    assert re.search(
+        r'<input type="hidden" name="start_id" value="[A-Za-z0-9_-]{16,64}" />', page.text
+    )
     assert "<textarea" not in page.text.lower()
 
 
