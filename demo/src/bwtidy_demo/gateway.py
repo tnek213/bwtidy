@@ -87,6 +87,13 @@ log = logging.getLogger(__name__)
 START_PAGE = "/demo"
 STATS_PATH = "/demo/stats.json"
 STATIC_PATH = "/demo/static"
+## the files GET /demo/static/NAME serves, from the package's static folder
+STATIC = {
+    "start.js": "text/javascript; charset=utf-8",
+    "uplot/uPlot.iife.min.js": "text/javascript; charset=utf-8",
+    "uplot/uPlot.min.css": "text/css; charset=utf-8",
+    "usage.js": "text/javascript; charset=utf-8",
+}
 START_PATH = "/demo/start"
 END_PATH = "/demo/end"
 CONSENT_PATH = "/demo/consent"
@@ -850,7 +857,7 @@ class Demo:
 
         @router.get(STATIC_PATH + "/{name:path}", include_in_schema=False)
         def static(name: str) -> Response:
-            kind = stats.STATIC.get(name)
+            kind = STATIC.get(name)
             if kind is None:
                 return PlainTextResponse("Not found", 404)
             data = resources.files("bwtidy_demo").joinpath("static", *name.split("/")).read_bytes()

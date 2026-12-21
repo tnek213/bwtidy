@@ -19,7 +19,7 @@ import httpx2 as httpx
 import pytest
 from bwtidy.stats import db
 
-from bwtidy_demo import stats
+from bwtidy_demo import gateway, stats
 from bwtidy_demo.gateway import NOTES, create_demo_app
 from tests.test_gateway import (
     Env,
@@ -817,7 +817,7 @@ def test_the_vendored_uplot_files_match_their_sha512():
 
 
 def test_the_wrapper_serves_its_static_files_and_nothing_else(env: Env):
-    for name, kind in stats.STATIC.items():
+    for name, kind in gateway.STATIC.items():
         answer = env.request("GET", f"/demo/static/{name}")
         assert answer.status_code == 200, name
         assert answer.headers["content-type"] == kind
@@ -832,6 +832,7 @@ def test_the_page_loads_nothing_from_another_host(env: Env):
     page = env.request("GET", "/demo").text
     assert re.findall(r'(?<![\w-])(?:src|href)="([^"]+)"', page) == [
         "/demo/static/uplot/uPlot.min.css",
+        "/demo/static/start.js",
         "/demo/static/uplot/uPlot.iife.min.js",
         "/demo/static/usage.js",
     ]

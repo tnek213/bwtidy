@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>bwtidy demo</title>
     $head
+    <script src="/demo/static/start.js" defer></script>
     <style>
       :root {
         color-scheme: light dark;
@@ -76,11 +77,53 @@
         font-weight: 600;
         cursor: pointer;
       }
+      button:disabled {
+        cursor: wait;
+      }
+      button:disabled::after {
+        content: "";
+        display: inline-block;
+        vertical-align: middle;
+        margin-inline-start: 0.6rem;
+        width: 0.85em;
+        height: 0.85em;
+        border: 0.15em solid currentColor;
+        border-right-color: transparent;
+        border-radius: 50%;
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button:disabled::after {
+          animation: none;
+        }
+      }
+      #start-retry:not(:empty) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 1rem;
+      }
+      #start-retry span {
+        flex: 1 1 14rem;
+        font-variant-numeric: tabular-nums;
+      }
+      #start-status:empty {
+        margin: 0;
+      }
+      #start-retry button,
       .choice button + button {
-        margin-inline-start: 0.5rem;
         border: 1px solid var(--accent);
         background: var(--card);
         color: var(--text);
+      }
+      .choice button + button {
+        margin-inline-start: 0.5rem;
       }
       .card {
         max-width: 36rem;
