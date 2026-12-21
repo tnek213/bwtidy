@@ -718,7 +718,8 @@ def test_the_demo_asks_before_storing_anything(tmp_path: Path, secure: bool):
     with open_env(tmp_path, cookie_notice=True, secure_cookies=secure) as env:
         page = env.request("GET", "/demo")
         assert page.status_code == 200
-        assert re.findall(r"<script[^>]*>.*?</script>", page.text, re.DOTALL) == [START_SCRIPT]
+        assert START_SCRIPT in page.text
+        assert page.text.lower().count("<script") == 1
         assert 'method="post" action="/demo/consent"' in page.text
         assert 'formmethod="get" formaction="/demo" name="note" value="declined"' in page.text
         assert "Accept</button>" in page.text
