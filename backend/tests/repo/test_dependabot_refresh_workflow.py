@@ -56,6 +56,12 @@ def test_it_runs_only_for_dependabots_backend_and_frontend_pull_requests_or_by_h
     assert COMMIT["if"] == "${{ needs.refresh.outputs.changed == 'true' }}"
 
 
+def test_its_steps_stop_on_a_failure_in_a_pipe():
+    ## GitHub's default bash has no pipefail, bash by name has
+    assert WORKFLOW["defaults"] == {"run": {"shell": "bash"}}
+    assert all("shell" not in step for step in STEPS)
+
+
 def test_one_commit_per_pull_request_at_a_time():
     assert "concurrency" not in WORKFLOW
     assert COMMIT["concurrency"] == {

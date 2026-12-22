@@ -23,6 +23,11 @@ on:
 
 permissions: {}
 
+# pipefail too, so a failed command in a pipe stops the step
+defaults:
+  run:
+    shell: bash
+
 jobs:
   check:
     if: >-

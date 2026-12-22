@@ -134,8 +134,8 @@ Check a change to the workflow with actionlint, as for the docs workflow below.
 
 Dependabot's pull requests for the backend (`dependabot/uv/backend/`) and the
 frontend (`dependabot/npm_and_yarn/frontend/`) change only the lock and
-manifest files. Two generated files go stale with them, and `ci` fails on
-both:
+manifest files. Either or both of two generated files can go stale with them,
+and `ci` fails on a stale one:
 
 - `demo/uv.lock`, which records the ranges of `backend/pyproject.toml` (the
   demo installs the backend from its path)
