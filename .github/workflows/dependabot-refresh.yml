@@ -1,9 +1,9 @@
 # Adds the commit that a Dependabot bump of the backend (uv) or the frontend (npm) needs to its pull
 # request: demo/uv.lock with the backend's new ranges and frontend/src/about/thirdParty.json with the
 # new versions (dev/release.md, The refresh of Dependabot's pull requests). The job refresh runs the
-# scripts of the pull request, whose files the check allows only among the lock and manifest files,
-# with a token that can only read and no cache. The job commit writes with a token that can, and
-# runs nothing: it sends only the allowed files that refresh hands over. It starts when "Dependabot
+# scripts of the pull request once git shows that its commit changes only lock and manifest files,
+# with a token that can only read and no cache access. The job commit writes with a token that can,
+# and runs nothing: it sends only the allowed files that refresh hands over. It starts when "Dependabot
 # CLI pin trigger" completes on the pull request, as GitHub blocks pull_request_target on public
 # repos by default. By hand it takes the number of such a pull request.
 name: Dependabot refresh
@@ -40,8 +40,7 @@ jobs:
       sha: ${{ steps.pr.outputs.sha }}
     steps:
       # the triggering run gives only its branch and commit, which find the pull request through
-      # the API. A run by hand gives the number. Both read the pull request and check it the same
-      # way, its files too: the scripts that refresh runs must be main's own
+      # the API. A run by hand gives the number. Both read the pull request and check it the same way.
       - name: Check the pull request
         id: pr
         env:
@@ -51,7 +50,6 @@ jobs:
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           pattern='^dependabot/(uv/backend|npm_and_yarn/frontend)/[A-Za-z0-9._/-]+$'
-          allowed='^(backend/pyproject\.toml|backend/uv\.lock|frontend/package\.json|frontend/package-lock\.json|demo/uv\.lock|frontend/src/about/thirdParty\.json)$'
           if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
             if [[ ! "$RUN_BRANCH" =~ $pattern ]] || [[ ! "$RUN_SHA" =~ ^[0-9a-f]{40}$ ]]; then
               echo "the triggering run is not on a Dependabot branch of the backend or the frontend" >&2
@@ -82,13 +80,6 @@ jobs:
             echo "pull request $NUMBER has moved on from the triggering run, whose own run follows" >&2
             exit 1
           fi
-          mapfile -t files < <(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files" --jq '.[].filename')
-          for file in "${files[@]}"; do
-            if [[ ! "$file" =~ $allowed ]]; then
-              echo "pull request $NUMBER changes $file, which is not a lock or manifest file" >&2
-              exit 1
-            fi
-          done
           printf 'number=%s\nref=%s\nsha=%s\n' "$NUMBER" "$ref" "$sha" >>"$GITHUB_OUTPUT"
 
   refresh:
@@ -97,6 +88,8 @@ jobs:
     # contents to check out the pull request's commit, nothing more
     permissions:
       contents: read
+    # the run has main's cache scope, which a package of the pull request must neither read nor write
+    cache-mode: none
     outputs:
       changed: ${{ steps.files.outputs.changed }}
     steps:
@@ -105,8 +98,25 @@ jobs:
         with:
           ref: ${{ needs.check.outputs.sha }}
           persist-credentials: false
-      # no cache: this run has main's cache scope, which a package of the pull request must not
-      # write into
+          # main too, for the files the commit changes since it left main
+          fetch-depth: 0
+      # git and not the API, so the files checked are those of the commit that runs. Renames count
+      # with both of their paths. The scripts that run are then main's own
+      - name: Check the changed files
+        run: |
+          allowed='^(backend/pyproject\.toml|backend/uv\.lock|frontend/package\.json|frontend/package-lock\.json|demo/uv\.lock|frontend/src/about/thirdParty\.json)$'
+          base=$(git merge-base origin/main HEAD)
+          changed=$(git diff --name-only --no-renames "$base" HEAD)
+          if [ -z "$changed" ]; then
+            echo "the pull request's commit changes no file" >&2
+            exit 1
+          fi
+          while IFS= read -r file; do
+            if [[ ! "$file" =~ $allowed ]]; then
+              echo "the pull request changes $file, which is not a lock or manifest file" >&2
+              exit 1
+            fi
+          done <<<"$changed"
       # setup-uv publishes no major version tag, only full versions
       # v10.4.0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
@@ -120,7 +130,11 @@ jobs:
         id: files
         run: |
           allowed='^ M (demo/uv\.lock|frontend/src/about/thirdParty\.json)$'
-          mapfile -t lines < <(git status --porcelain --untracked-files=all)
+          status=$(git status --porcelain --untracked-files=all)
+          lines=()
+          if [ -n "$status" ]; then
+            mapfile -t lines <<<"$status"
+          fi
           mkdir "$RUNNER_TEMP/refresh"
           for line in "${lines[@]}"; do
             if [[ ! "$line" =~ $allowed ]]; then
@@ -171,8 +185,13 @@ jobs:
           SHA: ${{ needs.check.outputs.sha }}
         run: |
           files="$RUNNER_TEMP/refresh"
-          mapfile -t paths < <(cd "$files" && find . -mindepth 1 ! -type d -printf '%P\n' | sort)
-          additions='[]'
+          listing=$(cd "$files" && find . -mindepth 1 ! -type d -printf '%P\n' | sort)
+          paths=()
+          if [ -n "$listing" ]; then
+            mapfile -t paths <<<"$listing"
+          fi
+          # through files, as a lock file in base64 is longer than one argument may be
+          : >"$RUNNER_TEMP/additions.jsonl"
           for path in "${paths[@]}"; do
             if [ "$path" != demo/uv.lock ] && [ "$path" != frontend/src/about/thirdParty.json ]; then
               echo "the refresh handed over $path, which it never writes" >&2
@@ -182,8 +201,9 @@ jobs:
               echo "the refresh handed over $path, which is not a plain file" >&2
               exit 1
             fi
-            additions=$(jq --arg path "$path" --arg contents "$(base64 -w0 "$files/$path")" \
-              '. + [{path: $path, contents: $contents}]' <<<"$additions")
+            base64 -w0 "$files/$path" >"$RUNNER_TEMP/contents.b64"
+            jq -nc --arg path "$path" --rawfile contents "$RUNNER_TEMP/contents.b64" \
+              '{path: $path, contents: $contents}' >>"$RUNNER_TEMP/additions.jsonl"
           done
           case "${paths[*]}" in
             "demo/uv.lock frontend/src/about/thirdParty.json") headline="Refresh the demo's lock and the About page's list" ;;
@@ -191,15 +211,16 @@ jobs:
             frontend/src/about/thirdParty.json) headline="List the new versions on the About page" ;;
             *) echo "the refresh handed over no file" >&2; exit 1 ;;
           esac
+          jq -s . "$RUNNER_TEMP/additions.jsonl" >"$RUNNER_TEMP/additions.json"
           jq -n --arg repo "$GITHUB_REPOSITORY" --arg ref "$REF" --arg sha "$SHA" \
-            --arg headline "$headline" --argjson additions "$additions" \
+            --arg headline "$headline" --slurpfile additions "$RUNNER_TEMP/additions.json" \
             '{
               query: "mutation ($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid url } } }",
               variables: {input: {
                 branch: {repositoryNameWithOwner: $repo, branchName: $ref},
                 expectedHeadOid: $sha,
                 message: {headline: $headline},
-                fileChanges: {additions: $additions}
+                fileChanges: {additions: $additions[0]}
               }}
             }' >"$RUNNER_TEMP/commit.json"
           url=$(gh api graphql --input "$RUNNER_TEMP/commit.json" --jq '.data.createCommitOnBranch.commit.url')

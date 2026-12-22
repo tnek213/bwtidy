@@ -154,19 +154,23 @@ request's locked packages and runs the pull request's scripts. Three jobs keep
 that apart from the token that can write:
 
 - `check` reads the pull request with only `pull-requests: read`, as the CLI
-  pin does. It also stops unless every file the pull request changes is one of
-  the lock and manifest files or the two generated files. So the scripts that
-  run are main's.
+  pin does.
 - `refresh` checks out the pull request's commit without credentials and with
-  only `contents: read`. It runs `uv lock` in `demo/` and
-  `scripts/third-party` without a cache, as a run of `workflow_run` has main's
-  cache scope. It stops when anything else changed and hands the changed files
-  to the next job as an artifact.
+  only `contents: read`. Before it runs anything, git must show that the
+  commit changes since main only the lock and manifest files or the two
+  generated files, a rename with both of its paths. So the scripts that run
+  are main's. It then runs `uv lock` in `demo/` and `scripts/third-party` with
+  `cache-mode: none`, as a run of `workflow_run` or `workflow_dispatch` has
+  main's cache scope. It stops when anything else changed and hands the
+  changed files to the next job as an artifact.
 - `commit` checks out nothing and runs nothing it receives. It sends the two
   files to the API (GraphQL `createCommitOnBranch`) with only
   `contents: write`, one run per pull request at a time, and refuses any other
   path or a symbolic link.
   `tests/repo/test_dependabot_refresh_workflow.py` checks these rules.
+
+actionlint 1.7.12 does not know the job key `cache-mode` yet and reports it
+as an unexpected key. That one finding is expected.
 
 A pull request whose files are fresh already gets no commit. Run it by hand
 from the workflow's page ("Run workflow" with the pull request's number), or

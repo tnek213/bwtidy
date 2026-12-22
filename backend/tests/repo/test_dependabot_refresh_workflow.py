@@ -89,10 +89,18 @@ def test_the_refresh_has_no_credentials_and_no_cache():
     assert checkout["with"] == {
         "ref": "${{ needs.check.outputs.sha }}",
         "persist-credentials": False,
+        "fetch-depth": 0,
     }
+    ## the token's own cache access, which a package could use without setup-uv
+    assert REFRESH["cache-mode"] == "none"
     [uv] = [s for s in REFRESH["steps"] if s.get("uses", "").startswith("astral-sh/setup-uv@")]
     assert uv["with"] == {"enable-cache": False}
     assert not [s for s in STEPS if s.get("uses", "").startswith("actions/cache@")]
+
+
+def test_the_refresh_checks_the_files_before_it_runs_anything():
+    names = [step.get("name") or step["uses"].split("@")[0] for step in REFRESH["steps"]]
+    assert names[:3] == ["actions/checkout", "Check the changed files", "astral-sh/setup-uv"]
 
 
 def test_the_commit_checks_out_nothing_and_runs_nothing_it_receives():
@@ -132,7 +140,6 @@ def run_step(name: str, cwd: Path, env: dict[str, str]) -> subprocess.CompletedP
 
 BRANCH = f"{PREFIXES[0]}uv-minor-and-patch-1a2b3c"
 PULL_REQUEST = ["dependabot[bot]", REPO, BRANCH, SHA, "main"]
-BUMPED = "backend/pyproject.toml\\nbackend/uv.lock\\n"
 
 
 def check_pull_request(
@@ -140,7 +147,6 @@ def check_pull_request(
     fields: list[str],
     run: dict[str, str] | None = None,
     numbers: str = "606",
-    files: str = BUMPED,
 ) -> subprocess.CompletedProcess:
     """Run the check by hand for 606, or for the triggering run of a branch and commit."""
     listing = "\t".join(fields)
@@ -148,7 +154,6 @@ def check_pull_request(
     gh = (
         f'echo "$*" >>{calls}\n'
         f'case "$*" in *--method*) printf "{numbers}" ;; '
-        f'*/files*) printf "{files}" ;; '
         f"*) printf '%s\\n' '{listing}' ;; esac"
     )
     env = fake_bin(tmp_path, gh)
@@ -180,24 +185,7 @@ def test_the_check_finds_the_pull_request_of_the_triggering_run(tmp_path):
         f"-f head=tnek213:{BRANCH} --jq .[].number",
         f"api repos/{REPO}/pulls/606 --jq "
         '[.user.login, .head.repo.full_name // "", .head.ref, .head.sha, .base.ref, .state] | @tsv',
-        f"api --paginate repos/{REPO}/pulls/606/files --jq .[].filename",
     ]
-
-
-def test_the_check_passes_a_pull_request_the_refresh_has_committed_to(tmp_path):
-    files = BUMPED + f"{LOCK}\\n{LIST}\\n"
-    answer = check_pull_request(tmp_path, [*PULL_REQUEST, "open"], files=files)
-    assert answer.returncode == 0, answer.stderr
-
-
-@pytest.mark.parametrize(
-    "file", ["scripts/third-party", ".github/workflows/ci.yml", "backend/src/bwtidy/main.py"]
-)
-def test_the_check_refuses_a_pull_request_that_changes_more_than_locks(tmp_path, file):
-    answer = check_pull_request(tmp_path, [*PULL_REQUEST, "open"], files=BUMPED + file)
-    assert answer.returncode == 1
-    assert f"changes {file}, which is not a lock or manifest file" in answer.stderr
-    assert (tmp_path / "output").read_text() == ""
 
 
 @pytest.mark.parametrize(
@@ -280,6 +268,75 @@ def checkout(tmp_path):
     return work
 
 
+def commit_all(work: Path) -> None:
+    git(work, "add", "-A")
+    git(work, "-c", "user.name=t", "-c", "user.email=t@bwtidy.example", "commit", "-qm", "y")
+
+
+@pytest.fixture
+def branched(checkout):
+    """The checkout with main as origin/main and the pull request's branch checked out."""
+    (checkout / "backend").mkdir()
+    (checkout / "backend" / "uv.lock").write_text("backend 1\n")
+    (checkout / "scripts").mkdir()
+    (checkout / "scripts" / "third-party").write_text("main's\n")
+    commit_all(checkout)
+    git(checkout, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(checkout, "checkout", "-q", "-b", "pr")
+    return checkout
+
+
+def check_files(tmp_path: Path, work: Path) -> subprocess.CompletedProcess:
+    return run_step("Check the changed files", work, fake_bin(tmp_path, "exit 9"))
+
+
+def test_the_files_check_passes_a_bump_and_the_refresh_commit(tmp_path, branched):
+    (branched / "backend" / "uv.lock").write_text("backend 2\n")
+    commit_all(branched)
+    (branched / LIST).write_text("[2]\n")
+    commit_all(branched)
+    answer = check_files(tmp_path, branched)
+    assert answer.returncode == 0, answer.stderr
+
+
+def test_the_files_check_looks_only_at_the_branch_since_main(tmp_path, branched):
+    (branched / "backend" / "uv.lock").write_text("backend 2\n")
+    commit_all(branched)
+    git(branched, "checkout", "-q", "-B", "main", "origin/main")
+    (branched / "scripts" / "third-party").write_text("main's newer\n")
+    commit_all(branched)
+    git(branched, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(branched, "checkout", "-q", "pr")
+    answer = check_files(tmp_path, branched)
+    assert answer.returncode == 0, answer.stderr
+
+
+@pytest.mark.parametrize("path", ["scripts/third-party", ".github/workflows/ci.yml"])
+def test_the_files_check_refuses_any_other_file(tmp_path, branched, path):
+    (branched / path).parent.mkdir(parents=True, exist_ok=True)
+    (branched / path).write_text("changed\n")
+    commit_all(branched)
+    answer = check_files(tmp_path, branched)
+    assert answer.returncode == 1
+    assert f"changes {path}, which is not a lock or manifest file" in answer.stderr
+
+
+def test_the_files_check_counts_both_paths_of_a_rename(tmp_path, branched):
+    git(branched, "mv", "scripts/third-party", "backend/uv.lock.new")
+    git(branched, "rm", "-q", "backend/uv.lock")
+    git(branched, "mv", "backend/uv.lock.new", "backend/uv.lock")
+    commit_all(branched)
+    answer = check_files(tmp_path, branched)
+    assert answer.returncode == 1
+    assert "changes scripts/third-party" in answer.stderr
+
+
+def test_the_files_check_refuses_a_commit_that_changes_nothing(tmp_path, branched):
+    answer = check_files(tmp_path, branched)
+    assert answer.returncode == 1
+    assert "changes no file" in answer.stderr
+
+
 def collect(tmp_path: Path, work: Path) -> subprocess.CompletedProcess:
     env = fake_bin(tmp_path, "exit 9")
     env["RUNNER_TEMP"] = str(tmp_path / "temp")
@@ -354,6 +411,16 @@ def test_the_commit_sends_the_handed_over_files_to_the_api(tmp_path, files, head
             ]
         },
     }
+
+
+def test_the_commit_sends_a_lock_longer_than_one_argument_may_be(tmp_path):
+    ## the real demo lock in base64 is over the 128 KiB of one argument on Linux
+    big = "x" * 300_000 + "\n"
+    answer, request = commit_step(tmp_path, {LOCK: big})
+    assert answer.returncode == 0, answer.stderr
+    sent = json.loads(request.read_text())
+    [addition] = sent["variables"]["input"]["fileChanges"]["additions"]
+    assert addition == {"path": LOCK, "contents": encoded(big)}
 
 
 @pytest.mark.parametrize("path", ["backend/uv.lock", "scripts/third-party", "demo/../x"])
