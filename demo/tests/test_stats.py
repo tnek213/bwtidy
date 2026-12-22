@@ -176,6 +176,7 @@ def test_events_carry_the_vault_id_and_samples_the_demos_numbers(env: Env):
     assert accounts == {VAULT_ID}
     [extra] = samples(env)
     assert extra["sessions"] == 1
+    assert extra["got_in_after_waiting"] == 0
     assert extra["turned_away_no_vault"] == extra["turned_away_full"] == 0
     assert extra["wait_ms_total"] == extra["wait_ms_max"] > 0
     assert {name: extra[name] for name in ("ready", "building", "max")} == {
@@ -191,8 +192,10 @@ def test_events_carry_the_vault_id_and_samples_the_demos_numbers(env: Env):
 
 def test_a_visitor_turned_away_without_a_ready_vault_counts_in_the_sample(tmp_path: Path):
     with stats_env(tmp_path, StatusController(ready=[])) as env:
-        answer = env.request("POST", "/demo/start")
+        answer = env.request("POST", "/demo/start", data={"start_id": "s" * 32})
         assert answer.headers["location"] == "/demo?note=free"
+        retry = env.request("POST", "/demo/start", data={"start_id": "r" * 32, "retry": "1"})
+        assert retry.headers["location"] == "/demo?note=free"
         flush(env)
         [extra] = samples(env)
     assert extra["turned_away_no_vault"] == 1
@@ -202,12 +205,28 @@ def test_a_visitor_turned_away_without_a_ready_vault_counts_in_the_sample(tmp_pa
 
 def test_a_visitor_turned_away_with_every_vault_handed_out_counts_as_full(tmp_path: Path):
     with stats_env(tmp_path, StatusController(ready=[], full=True)) as env:
-        answer = env.request("POST", "/demo/start")
+        answer = env.request("POST", "/demo/start", data={"start_id": "s" * 32})
         assert answer.headers["location"] == "/demo?note=full"
+        retry = env.request("POST", "/demo/start", data={"start_id": "r" * 32, "retry": "1"})
+        assert retry.headers["location"] == "/demo?note=full"
         flush(env)
         [extra] = samples(env)
     assert extra["turned_away_no_vault"] == 0
     assert extra["turned_away_full"] == 1
+
+
+def test_a_retry_that_gets_a_vault_counts_once_in_the_next_sample(env: Env):
+    start_id = "r" * 32
+    retry = env.request("POST", "/demo/start", data={"start_id": start_id, "retry": "1"})
+    assert retry.headers["location"] == "/"
+    joined = env.request("POST", "/demo/start", data={"start_id": start_id})
+    assert joined.cookies == retry.cookies
+    flush(env)
+    [extra] = samples(env)
+    assert extra["sessions"] == extra["got_in_after_waiting"] == 1
+    assert extra["turned_away_no_vault"] == extra["turned_away_full"] == 0
+    flush(env)
+    assert samples(env)[-1]["got_in_after_waiting"] == 0
 
 
 KEY = "operator-key-0123456789abcdef"
@@ -275,6 +294,21 @@ def test_an_uncounted_start_turned_away_counts_no_refusal(tmp_path: Path, full: 
         flush(env)
         [extra] = samples(env)
     assert (extra["turned_away_no_vault"], extra["turned_away_full"]) == (0, 0)
+
+
+def test_an_uncounted_retry_counts_nothing_even_when_it_gets_a_vault(tmp_path: Path):
+    controller = StatusController(ready=[], full=True)
+    with stats_env(tmp_path, controller, uncounted_key=KEY) as env:
+        refused = env.request("POST", "/demo/start", UNCOUNTED, data={"retry": "1"})
+        assert refused.headers["location"] == "/demo?note=full"
+        controller.ready.append(email("amber"))
+        form = {"start_id": "r" * 32, "retry": "1"}
+        retry = env.request("POST", "/demo/start", UNCOUNTED, data=form)
+        assert retry.headers["location"] == "/"
+        flush(env)
+        [extra] = samples(env)
+    assert extra["sessions"] == extra["got_in_after_waiting"] == 0
+    assert extra["turned_away_no_vault"] == extra["turned_away_full"] == 0
 
 
 def test_the_counters_keep_the_two_reasons_apart():
@@ -607,6 +641,28 @@ def test_the_start_page_renders_the_numbers_and_tables_without_javascript(env: E
     assert '<div id="usage-chart"' in usage and " hidden>" in usage
     assert '<link rel="stylesheet" href="/demo/static/uplot/uPlot.min.css" />' in page
     assert '<script src="/demo/static/uplot/uPlot.iife.min.js" defer></script>' in page
+
+
+def test_got_in_after_waiting_sums_the_window_and_today_from_midnight_utc(env: Env):
+    env.demo.usage._now = lambda: MIDNIGHT + timedelta(hours=12)
+    conn = db.open_stats(env.root / "stats.db")
+    try:
+        db.write(
+            conn,
+            [],
+            [],
+            [
+                db.Sample("2026-01-01T00:00:00Z", 1, 6, 0, '{"got_in_after_waiting": 8}'),
+                db.Sample("2026-11-27T23:59:59Z", 1, 6, 0, '{"got_in_after_waiting": 4}'),
+                db.Sample("2026-11-28T00:00:00Z", 1, 6, 0, '{"got_in_after_waiting": 2}'),
+                db.Sample("2026-11-28T00:01:00Z", 1, 6, 0, '{"got_in_after_waiting": 1}'),
+            ],
+        )
+    finally:
+        conn.close()
+    demo = env.request("GET", "/demo/stats.json").json()["demo"]
+    assert demo["got_in_after_waiting"] == 7
+    assert demo["today"]["got_in_after_waiting"] == 3
 
 
 def test_the_chart_days_start_at_the_utc_midnight_thirteen_days_back(tmp_path: Path):

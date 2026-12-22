@@ -17,6 +17,8 @@ Changes on main that are not yet in a versioned Docker image.
   them ([#618](https://github.com/tnek213/bwtidy/pull/618))
 - Let the demo's operator leave their own visits out of the usage stats
   ([#619](https://github.com/tnek213/bwtidy/pull/619))
+- Count a visitor who waits in a full demo once in its usage numbers
+  ([#621](https://github.com/tnek213/bwtidy/pull/621))
 
 ## 1.0.0-beta.17
 
