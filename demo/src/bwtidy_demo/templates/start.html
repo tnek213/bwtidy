@@ -97,8 +97,34 @@
           transform: rotate(360deg);
         }
       }
+      .start-button {
+        padding: 0.9rem 2.2rem;
+        font-size: 1.15rem;
+        animation: start-pulse 8s ease-out -3.2s infinite;
+      }
+      .start-button:hover,
+      .start-button:focus-visible,
+      .start-button:disabled {
+        animation: none;
+      }
+      /* The pulse is the last 15% of the cycle (6.8 s to 8 s), so the delay of -3.2s puts the first one at about 4 s after load. */
+      @keyframes start-pulse {
+        0%,
+        85% {
+          box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+          transform: scale(1);
+        }
+        90% {
+          transform: scale(1.04);
+        }
+        100% {
+          box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent) 0%, transparent);
+          transform: scale(1);
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
-        button:disabled::after {
+        button:disabled::after,
+        .start-button {
           animation: none;
         }
       }
