@@ -8,7 +8,8 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- See the demo charts' legends stay on the same lines while you hover over
+  them ([#612](https://github.com/tnek213/bwtidy/pull/612))
 
 ## 1.0.0-beta.17
 

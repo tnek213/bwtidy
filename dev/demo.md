@@ -1184,12 +1184,11 @@ HTML itself, so it works without JavaScript:
   most demo sessions active at once that day. A sample's warm sessions are
   workers but no visitors, so they are left out (never below 0). The capacity
   (`DEMO_MAX`) runs across the bars as a dashed line with a marker on each
-  day a visitor was turned away. The legend splits that day's count into no
-  vault ready and full, and the table has a column for each. A day without a
-  sample has no bar. uPlot draws it from
+  day a visitor was turned away. The legend shows that day's total as "Had to
+  wait". The table splits it into a column for no vault ready and one for
+  full. A day without a sample has no bar. uPlot draws it from
   `/demo/stats.json`, and a table of the same days follows it for screen
-  readers, collapsed by default. The legend wraps to fit the chart and shows
-  the selected day in UTC.
+  readers, collapsed by default.
 - A table of the operations by channel (Web UI, MCP) with their succeeded and
   refused counts, and the errors: per operation the exception's type and how
   often, never its frames. Both tables show plain Web UI operation names
@@ -1202,6 +1201,11 @@ HTML itself, so it works without JavaScript:
   by UTC week from Monday to Sunday. Weeks without traffic show zero. Views
   count from when tracking begins. Starts count as far back as the stored
   capacity samples.
+- Both charts reach into the card's side padding. Their legends show the
+  selected day or week in UTC. Each legend value keeps the width of the
+  longest text it can show (at least four digits for a count). So hovering
+  never changes a legend's lines. A legend stays on one line when that fits
+  the chart's width, and otherwise wraps at a point set by the width alone.
 
 `GET /demo/stats.json` answers what the panel shows. It adds a `demo` key to
 `summary(conn, 200)` with the demo totals, `today` and `active_time` (`demos`,

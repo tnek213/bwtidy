@@ -126,9 +126,10 @@
         margin-inline-start: 0.5rem;
       }
       .card {
+        --card-pad: 2rem;
         max-width: 36rem;
         margin: 1.25rem auto 3rem;
-        padding: 2rem;
+        padding: var(--card-pad);
         background: var(--card);
         border-radius: 0.75rem;
       }
@@ -175,6 +176,7 @@
       }
       .chart {
         min-height: 16rem;
+        margin-inline: calc(-1 * var(--card-pad));
       }
       .chart .uplot {
         width: 100%;
@@ -183,25 +185,34 @@
       }
       .chart .u-legend {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         justify-content: center;
         gap: 0 0.5rem;
         width: 100%;
+        font-size: 0.8125rem;
       }
       .chart .u-legend tbody {
         display: contents;
       }
       .chart .u-legend .u-series {
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
-        justify-content: center;
-        max-width: 100%;
         margin: 0;
         white-space: nowrap;
       }
       .chart .u-legend .u-series > * {
         padding-inline: 2px;
+      }
+      .chart .u-legend .u-series:first-child .u-marker {
+        display: none;
+      }
+      .chart .u-legend .u-value {
+        box-sizing: border-box;
+        font-variant-numeric: tabular-nums;
+        text-align: left;
+      }
+      .chart .u-legend.wrap {
+        flex-wrap: wrap;
       }
       .usage .stats-table {
         width: 100%;
@@ -248,6 +259,9 @@
         .card {
           margin: 1rem;
           padding: 1.25rem;
+        }
+        .card {
+          --card-pad: 1.25rem;
         }
         .usage .stats-table {
           font-size: 0.8rem;
