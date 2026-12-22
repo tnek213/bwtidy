@@ -8,6 +8,13 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.17
+
+2026-12-22 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.17)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.16...v1.0.0-beta.17)
+
 - Start one demo when you click Start demo twice or reload while it starts
   ([#595](https://github.com/tnek213/bwtidy/pull/595))
 - See on the demo's start page how long the last demos were actively used in
