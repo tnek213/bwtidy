@@ -7,6 +7,7 @@ BWTIDY_STATS on in a file of the test's own.
 
 import contextlib
 import hashlib
+import html
 import json
 import re
 import sqlite3
@@ -555,14 +556,17 @@ def test_the_start_page_renders_the_numbers_and_tables_without_javascript(env: E
         "Operation",
         "Succeeded",
         "Refused",
+        "Failed",
     ]
-    assert "Failed" not in usage
+    ## the crash of POST /api/mcp is Failed, not Refused, and has no note
     assert cells(usage, "Operations by channel") == [
-        ["MCP", "list_items", "2", "0"],
-        ["MCP", "tools/list", "1", "0"],
-        ["Web UI", "Load the vault grid", "1", "0"],
-        ["Web UI", "Turn MCP on or off", "0", "1"],
+        ["MCP", "list_items", "2", "0", "0"],
+        ["MCP", "tools/list", "1", "0", "0"],
+        ["Web UI", "Load the vault grid", "1", "0", "0"],
+        ["Web UI", "Turn MCP on or off", "0", "0", "1"],
     ]
+    assert stats.OPERATIONS_NOTE in usage
+    assert "ops-note-" not in usage
     assert cells(usage, "Errors by operation") == [
         ["Web UI", "Turn MCP on or off", "KeyError", "1"]
     ]
@@ -911,7 +915,128 @@ def test_the_operations_keep_their_200_days(tmp_path: Path):
     events = [versioned(NOW - timedelta(days=100), "A"), versioned(NOW, "B")]
     usage, page, _ = usage_of(tmp_path, events, [])
     assert usage["totals"]["ok"] == 2
-    assert cells(page, "Operations by channel") == [["Web UI", "Load the vault grid", "2", "0"]]
+    assert cells(page, "Operations by channel") == [
+        ["Web UI", "Load the vault grid", "2", "0", "0"]
+    ]
+
+
+def event(channel: str, operation: str, status: int, ok: bool | None = None) -> db.Event:
+    ok = 200 <= status < 400 if ok is None else ok
+    return db.Event(db.stamp(NOW), VAULT_ID, channel, operation, ok, status, 10, "B")
+
+
+def notes(page: str) -> list[tuple[str, str]]:
+    """The notes under the operations table, each with its number."""
+    return re.findall(r'<li id="ops-note-(\d+)">(.*?)</li>', page)
+
+
+def test_a_crash_is_failed_and_the_rest_refused(tmp_path: Path):
+    events = [
+        event("ui", "POST /api/queue/commit", 409),
+        event("ui", "POST /api/queue/commit", 500),
+        event("ui", "GET /api/grid", 200),
+        event("ui", "GET /api/grid", 304),
+        ## an MCP call with a JSON-RPC error is refused, its HTTP status is 200
+        event("mcp", "list_items", 200, ok=False),
+    ]
+    usage, page, _ = usage_of(tmp_path, events, [])
+    assert cells(page, "Operations by channel") == [
+        ["MCP", "list_items", "0", "1", "0"],
+        ["Web UI", "Load the vault grid", "2", "0", "0"],
+        ["Web UI", "Apply approved changes", "0", "1", "1"],
+    ]
+    assert usage["demo"]["not_ok"] == [
+        {"channel": "mcp", "operation": "list_items", "status": 200, "count": 1},
+        {"channel": "ui", "operation": "POST /api/queue/commit", "status": 409, "count": 1},
+        {"channel": "ui", "operation": "POST /api/queue/commit", "status": 500, "count": 1},
+    ]
+    ## the 409 of another operation has no reason
+    assert "<sup>" not in page
+    assert notes(page) == []
+    assert stats.OPERATIONS_NOTE in page
+
+
+def test_a_refused_mcp_toggle_explains_itself_under_the_table(tmp_path: Path):
+    events = [
+        event("ui", "POST /api/mcp", 409),
+        event("ui", "POST /api/mcp", 409),
+        event("ui", "POST /api/mcp", 200),
+    ]
+    _, page, _ = usage_of(tmp_path, events, [])
+    reason = stats.REASONS["ui", "POST /api/mcp", 409]
+    assert reason.startswith("Turning MCP on needs an MCP token that has not expired.")
+    assert cells(page, "Operations by channel") == [
+        ["Web UI", "Turn MCP on or off", "1", "21", "0"]
+    ]
+    assert (
+        f'<td class="num"><span title="{reason}">2</span>'
+        '<sup><a href="#ops-note-1">1</a></sup></td>'
+    ) in page
+    assert notes(page) == [("1", reason)]
+    ## the general note comes first, the list after it
+    assert page.index(stats.OPERATIONS_NOTE) < page.index('<ol class="ops-notes">')
+
+
+def test_unrecognized_operations_are_named_by_channel_with_notes_in_table_order(
+    tmp_path: Path,
+):
+    events = [
+        event("ui", "other", 404),
+        event("ui", "other", 404),
+        event("ui", "other", 405),
+        event("ui", "other", 200),
+        event("ui", "POST /api/mcp", 409),
+        event("mcp", "other", 200, ok=False),
+    ]
+    _, page, _ = usage_of(tmp_path, events, [])
+    assert cells(page, "Operations by channel") == [
+        ["MCP", "Unrecognized MCP call1", "0", "1", "0"],
+        ["Web UI", "Unrecognized API request2", "1", "3", "0"],
+        ["Web UI", "Turn MCP on or off", "0", "13", "0"],
+    ]
+    assert notes(page) == [
+        ("1", "An MCP request whose tool or method this version of bwtidy does not know."),
+        (
+            "2",
+            "A request to the web UI&#x27;s API that this version of bwtidy has no route for."
+            " 2 to a path that does not exist (404),"
+            " 1 with a method the path does not take (405), 1 answered.",
+        ),
+        ("3", html.escape(stats.REASONS["ui", "POST /api/mcp", 409])),
+    ]
+    assert 'Unrecognized API request</span><sup><a href="#ops-note-2">2</a></sup>' in page
+    assert "<code>other</code>" not in page
+
+
+def test_an_unrecognized_request_names_only_the_statuses_it_had(tmp_path: Path):
+    _, page, _ = usage_of(tmp_path, [event("ui", "other", 404)], [])
+    assert notes(page) == [
+        (
+            "1",
+            "A request to the web UI&#x27;s API that this version of bwtidy has no route for."
+            " 1 to a path that does not exist (404).",
+        )
+    ]
+
+
+def test_the_not_ok_counts_hold_no_vault_id(env: Env):
+    env.gateway.recorder._now = env.demo.usage._now = lambda: MIDNIGHT
+    cookies = env.start()
+    env.request("GET", "/api/no-such-route", cookies)
+    flush(env)
+    conn = db.open_stats(env.root / "stats.db")
+    try:
+        db.write(conn, [event("ui", "POST /api/mcp", 409)], [], [])
+    finally:
+        conn.close()
+    answer = env.request("GET", "/demo/stats.json")
+    not_ok = answer.json()["demo"]["not_ok"]
+    assert not_ok
+    assert all(set(row) == {"channel", "operation", "status", "count"} for row in not_ok)
+    page = env.request("GET", "/demo").text
+    for value in (VAULT_ID, "amber", email("amber")):
+        assert value not in answer.text
+        assert value not in page
 
 
 ## --- the static files and the vendored uPlot
