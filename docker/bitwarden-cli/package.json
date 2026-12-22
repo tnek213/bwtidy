@@ -3,7 +3,7 @@
   "private": true,
   "description": "The Bitwarden CLI of the image, installed with npm ci from this lock file",
   "dependencies": {
-    "@bitwarden/cli": "2026.11.1"
+    "@bitwarden/cli": "2026.11.2"
   },
   "overrides": {
     "multer": "2.5.0",
