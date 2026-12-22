@@ -130,6 +130,53 @@ scripts/update-deps --cli-pin --root DIR  # another checkout, DIR
 
 Check a change to the workflow with actionlint, as for the docs workflow below.
 
+### The refresh of Dependabot's pull requests
+
+Dependabot's pull requests for the backend (`dependabot/uv/backend/`) and the
+frontend (`dependabot/npm_and_yarn/frontend/`) change only the lock and
+manifest files. Two generated files go stale with them, and `ci` fails on
+both:
+
+- `demo/uv.lock`, which records the ranges of `backend/pyproject.toml` (the
+  demo installs the backend from its path)
+- `frontend/src/about/thirdParty.json`, the About page's list of packages
+  (`scripts/third-party`)
+
+The workflow "Dependabot refresh" (`.github/workflows/dependabot-refresh.yml`)
+writes them by itself. "Dependabot CLI pin trigger" starts it, as it starts
+the CLI pin above, and the commit it makes needs the same approval in the
+merge box. It commits as `github-actions[bot]` with a subject that names what
+it wrote, such as "List the new versions on the About page".
+
+It differs from the CLI pin in what it runs. `scripts/third-party` reads the
+licenses from the installed packages, so the refresh installs the pull
+request's locked packages and runs the pull request's scripts. Three jobs keep
+that apart from the token that can write:
+
+- `check` reads the pull request with only `pull-requests: read`, as the CLI
+  pin does. It also stops unless every file the pull request changes is one of
+  the lock and manifest files or the two generated files. So the scripts that
+  run are main's.
+- `refresh` checks out the pull request's commit without credentials and with
+  only `contents: read`. It runs `uv lock` in `demo/` and
+  `scripts/third-party` without a cache, as a run of `workflow_run` has main's
+  cache scope. It stops when anything else changed and hands the changed files
+  to the next job as an artifact.
+- `commit` checks out nothing and runs nothing it receives. It sends the two
+  files to the API (GraphQL `createCommitOnBranch`) with only
+  `contents: write`, one run per pull request at a time, and refuses any other
+  path or a symbolic link.
+  `tests/repo/test_dependabot_refresh_workflow.py` checks these rules.
+
+A pull request whose files are fresh already gets no commit. Run it by hand
+from the workflow's page ("Run workflow" with the pull request's number), or
+write the files in a checkout of the branch:
+
+```sh
+uv lock --project demo
+scripts/third-party
+```
+
 ## The version
 
 bwtidy follows Semantic Versioning 2.0.0 as MAJOR.MINOR.PATCH with the
