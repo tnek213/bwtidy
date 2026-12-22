@@ -655,16 +655,27 @@ def test_an_empty_database_shows_zeros_and_says_so(env: Env):
     assert "No days sampled yet." in usage
 
 
-def test_the_chart_legend_wraps_without_the_stats_table_rules(env: Env):
+def test_the_chart_legends_keep_their_lines_while_hovering(env: Env):
     page = env.request("GET", "/demo").text
-    assert ".chart .u-legend {" in page
-    assert "flex-wrap: wrap;" in page
-    assert ".chart .u-legend .u-series {" in page
+    assert "--card-pad: 2rem;" in page
+    assert "margin-inline: calc(-1 * var(--card-pad));" in page
+    legend = page.split(".chart .u-legend {", 1)[1].split("}", 1)[0]
+    assert "flex-wrap: nowrap;" in legend
+    assert ".chart .u-legend.wrap {" in page
+    value = page.split(".chart .u-legend .u-value {", 1)[1].split("}", 1)[0]
+    assert "font-variant-numeric: tabular-nums;" in value
     assert ".usage .stats-table th," in page
     assert "\n      table {" not in page
     assert "\n      th," not in page
     script = (STATIC / "usage.js").read_text()
     assert "new Date(v * 1000).toISOString().slice(0, 10)" in script
+    assert 'label: "Had to wait"' in script
+    assert "Turned away" not in script
+    assert "no vault ready" not in script
+    assert "function fitLegend(plot, widest, width)" in script
+    assert "cells[i].style.minWidth = Math.ceil(" in script
+    assert 'legend.classList.add("wrap")' in script
+    assert "9999" in script
 
 
 ## --- the time demos were actively used

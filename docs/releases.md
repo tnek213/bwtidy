@@ -13,6 +13,8 @@ Changes on main that are not yet in a versioned Docker image.
 - See on the demo's start page why operations were refused or failed, and which
   requests it did not recognize
   ([#617](https://github.com/tnek213/bwtidy/pull/617))
+- See the demo charts' legends stay on the same lines while you hover over
+  them ([#618](https://github.com/tnek213/bwtidy/pull/618))
 - Let the demo's operator leave their own visits out of the usage stats
   ([#619](https://github.com/tnek213/bwtidy/pull/619))
 
