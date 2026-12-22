@@ -8,6 +8,8 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+- Make the demo's Start demo button stand out
+  ([#616](https://github.com/tnek213/bwtidy/pull/616))
 - Let the demo's operator leave their own visits out of the usage stats
   ([#619](https://github.com/tnek213/bwtidy/pull/619))
 

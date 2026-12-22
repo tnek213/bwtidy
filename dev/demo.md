@@ -204,6 +204,11 @@ tab. The page then asks you to try again in a few minutes. The `failed`
 note never retries. Without a click in this tab or with storage blocked,
 the note leaves it to you to try again.
 
+The Start demo button is larger than the other buttons and pulses briefly to
+draw the eye. The first pulse comes about 4 seconds after the page loads and
+then one every 8 seconds. It never pulses with reduced motion or while a start
+runs.
+
 Below the button the start page shows the demo's usage (see Usage stats).
 
 `GET /` and `GET /index.html` without a routing cookie of a live demo

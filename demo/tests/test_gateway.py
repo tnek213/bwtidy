@@ -529,6 +529,33 @@ def test_the_start_page_loads_the_start_script_with_and_without_stats(tmp_path: 
         assert "/demo/static/usage.js" in page
 
 
+def css_rule(page: str, selector: str) -> str:
+    """The body of the first style rule whose selector list is exactly selector."""
+    match = re.search(r"\n\s*" + re.escape(selector) + r" \{([^{}]*)\}", page)
+    assert match, selector
+    return match.group(1)
+
+
+def test_only_the_start_button_is_larger_and_pulses_now_and_then(env: Env):
+    page = env.request("GET", "/demo").text
+    rule = css_rule(page, ".start-button")
+    assert "font-size: 1.15rem" in rule
+    assert "padding: 0.9rem 2.2rem" in rule
+    assert "animation: start-pulse 8s ease-out -3.2s infinite" in rule
+    assert page.count("start-pulse") == 2
+    states = [".start-button:hover", ".start-button:focus-visible", ".start-button:disabled"]
+    off = css_rule(page, ",\n      ".join(states))
+    assert "animation: none" in off
+    keyframes = page.split("@keyframes start-pulse {", 1)[1].split("\n      }\n", 1)[0]
+    assert "0%,\n        85% {" in keyframes
+    assert "color-mix(in srgb, var(--accent) 55%, transparent)" in keyframes
+    assert "90% {\n          transform: scale(1.04);" in keyframes
+    assert "0 0 0 14px color-mix(in srgb, var(--accent) 0%, transparent)" in keyframes
+    reduced = page.split("@media (prefers-reduced-motion: reduce) {", 1)[1]
+    assert "button:disabled::after,\n        .start-button {\n          animation: none;" in reduced
+    assert "<script" not in page.split("<style>", 1)[1].split("</style>", 1)[0]
+
+
 def test_the_start_script_shows_progress_and_retries_only_busy_starts_in_this_tab(env: Env):
     response = env.request("GET", "/demo/static/start.js")
     assert response.status_code == 200
@@ -567,6 +594,7 @@ def test_the_start_page_has_one_button_and_one_hidden_start_id(env: Env):
     [start_id] = START_ID_FIELD.findall(page)
     assert page.count("<input") == 1
     assert page.count("<button") == 1
+    assert '<button type="submit" class="start-button">Start demo</button>' in page
     [other] = START_ID_FIELD.findall(env.request("GET", "/demo").text)
     assert other != start_id
     assert "deleted when the session ends" in page
