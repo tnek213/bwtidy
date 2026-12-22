@@ -35,7 +35,7 @@ from contextlib import ExitStack
 WRITTEN_FOR = "Written for bwtidy COMMIT."
 MIN_PYTHON = (3, 8)
 # the version of the Bitwarden CLI that bwtidy uses (scripts/update-deps writes it)
-CLI_VERSION = "2026.11.1"
+CLI_VERSION = "2026.11.2"
 DEFAULT_SERVER = "https://vault.bitwarden.com"
 # the restore keeps bw's state in the restore directory, apart from any other CLI state
 CLI_STATE = "bw-state"
