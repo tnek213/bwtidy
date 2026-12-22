@@ -26,7 +26,7 @@ from typing import Any
 from bwtidy.gateway.accounts import AccountKey
 from bwtidy.stats.db import read_stats, stamp
 from bwtidy.stats.labels import UI_OPERATION_LABELS
-from bwtidy.stats.parse import MCP, UI
+from bwtidy.stats.parse import MCP, OTHER, UI
 from bwtidy.stats.summary import summary
 
 log = logging.getLogger(__name__)
@@ -38,6 +38,24 @@ ERRORS_DAYS = 7
 ## what the chart shows, a bar per UTC day
 CHART_DAYS = 14
 CACHE_SECONDS = 60.0
+## why bwtidy refuses an operation with a status, for the notes under the operations table
+REASONS = {
+    (UI, "POST /api/mcp", 409): (
+        "Turning MCP on needs an MCP token that has not expired."
+        " A visitor who turns it on before making a token is refused."
+    ),
+}
+## the names of bwtidy's OTHER operation by channel, and their notes
+UNRECOGNIZED = {UI: "Unrecognized API request", MCP: "Unrecognized MCP call"}
+UNRECOGNIZED_NOTES = {
+    UI: "A request to the web UI's API that this version of bwtidy has no route for.",
+    MCP: "An MCP request whose tool or method this version of bwtidy does not know.",
+}
+OPERATIONS_NOTE = (
+    "Refused means bwtidy answered that it could not do what was asked,"
+    " for example because a step was missing."
+    " Failed means bwtidy ran into an error it did not expect, listed under Errors below."
+)
 ## how often the controller's counts are asked for, so a sample is never far behind them
 STATUS_EVERY = 20.0
 CHANNELS = {UI: "Web UI", MCP: "MCP"}
@@ -175,6 +193,19 @@ def extras(conn: sqlite3.Connection, start: str) -> dict[str, Any]:
         "wait_seconds_average": round(waited / vaults / 1000, 1) if vaults else None,
         "wait_seconds_longest": round(longest / 1000, 1) if longest else None,
     }
+
+
+def not_ok(conn: sqlite3.Connection, start: str) -> list[dict[str, Any]]:
+    """The events since start that were not ok, counted by channel, operation and status."""
+    rows = conn.execute(
+        "SELECT channel, operation, status, count(*) FROM events WHERE at >= ? AND NOT ok"
+        " GROUP BY channel, operation, status ORDER BY channel, operation, status",
+        (start,),
+    ).fetchall()
+    return [
+        {"channel": channel, "operation": operation, "status": status, "count": count}
+        for channel, operation, status, count in rows
+    ]
 
 
 def today(conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
@@ -343,6 +374,7 @@ def read_usage(path: Path, now: datetime, demos: int = DEMOS) -> dict[str, Any]:
             "demo": {
                 "errors_window": window,
                 **extras(conn, found["since"]),
+                "not_ok": not_ok(conn, found["since"]),
                 "active_time": active_time(conn, found["since"], demos),
                 "today": today(conn, now),
                 "chart_days": CHART_DAYS,
@@ -473,9 +505,91 @@ def table(caption: str, head: list[str], rows: list[list[str]], numeric: set[int
 
 
 def operation_label(channel: str, operation: str) -> str:
+    if operation == OTHER and channel in UNRECOGNIZED:
+        title = html.escape(UNRECOGNIZED_NOTES[channel])
+        return f'<span title="{title}">{html.escape(UNRECOGNIZED[channel])}</span>'
     if channel == UI and (label := UI_OPERATION_LABELS.get(operation)):
         return f'<span title="{html.escape(operation)}">{html.escape(label)}</span>'
     return f"<code>{html.escape(operation)}</code>"
+
+
+def mark(number: int) -> str:
+    return f'<sup><a href="#ops-note-{number}">{number}</a></sup>'
+
+
+def unrecognized_note(channel: str, ok: int, statuses: dict[int, int]) -> str:
+    """The note of an OTHER row, for the web UI with its counts by status."""
+    note = UNRECOGNIZED_NOTES[channel]
+    if channel != UI:
+        return note
+    parts = [
+        f"{count(number)} {words}"
+        for number, words in (
+            (statuses.get(404, 0), "to a path that does not exist (404)"),
+            (statuses.get(405, 0), "with a method the path does not take (405)"),
+            (ok, "answered"),
+        )
+        if number
+    ]
+    return f"{note} {', '.join(parts)}." if parts else note
+
+
+def operations_part(usage: dict[str, Any]) -> str:
+    """The operations table with its Refused and Failed counts, and the notes under it."""
+    statuses: dict[tuple[str, str], dict[int, int]] = {}
+    for row in usage["demo"]["not_ok"]:
+        found = statuses.setdefault((row["channel"], row["operation"]), {})
+        found[row["status"]] = found.get(row["status"], 0) + row["count"]
+    notes: list[str] = []
+
+    def noted(text: str, note: str) -> str:
+        notes.append(note)
+        return f'<span title="{html.escape(note)}">{text}</span>{mark(len(notes))}'
+
+    rows = []
+    for op in usage["operations"]:
+        channel, operation = op["channel"], op["operation"]
+        found = statuses.get((channel, operation), {})
+        failed = sum(number for status, number in found.items() if status >= 500)
+        refused = max(op["failed"] - failed, 0)
+        label = operation_label(channel, operation)
+        if operation == OTHER and channel in UNRECOGNIZED:
+            note = unrecognized_note(channel, op["ok"], found)
+            label = noted(html.escape(UNRECOGNIZED[channel]), note)
+        reasons = [
+            REASONS[channel, operation, status]
+            for status in sorted(found)
+            if status < 500 and (channel, operation, status) in REASONS
+        ]
+        refused_text = count(refused)
+        if refused and reasons:
+            refused_text = noted(refused_text, " ".join(reasons))
+        rows.append(
+            [
+                html.escape(CHANNELS.get(channel, channel)),
+                label,
+                count(op["ok"]),
+                refused_text,
+                count(failed),
+            ]
+        )
+    explained = f'<p class="ops-note">{OPERATIONS_NOTE}</p>'
+    if not rows:
+        return f"<p>No operations yet.</p>{explained}"
+    listed = "".join(
+        f'<li id="ops-note-{number}">{html.escape(note)}</li>'
+        for number, note in enumerate(notes, 1)
+    )
+    return (
+        table(
+            "Operations by channel",
+            ["Channel", "Operation", "Succeeded", "Refused", "Failed"],
+            rows,
+            {2, 3, 4},
+        )
+        + explained
+        + (f'<ol class="ops-notes">{listed}</ol>' if notes else "")
+    )
 
 
 WEEKLY_TITLE = "Start page views and demos started per week"
@@ -579,25 +693,6 @@ def render(usage: dict[str, Any] | None) -> str:
         if chart_rows
         else "<p>No days sampled yet.</p>"
     )
-    operations = [
-        [
-            html.escape(CHANNELS.get(op["channel"], op["channel"])),
-            operation_label(op["channel"], op["operation"]),
-            count(op["ok"]),
-            count(op["failed"]),
-        ]
-        for op in usage["operations"]
-    ]
-    operations_table = (
-        table(
-            "Operations by channel",
-            ["Channel", "Operation", "Succeeded", "Refused"],
-            operations,
-            {2, 3},
-        )
-        if operations
-        else "<p>No operations yet.</p>"
-    )
     errors = [
         [
             html.escape(CHANNELS.get(error["channel"], error["channel"])),
@@ -631,7 +726,7 @@ def render(usage: dict[str, Any] | None) -> str:
     {chart_table}
   </details>
   <h3>Operations</h3>
-  {operations_table}
+  {operations_part(usage)}
   <h3>Errors</h3>
   <p>Per operation, the type of an error bwtidy did not expect and how often it happened,
     {covers}.</p>

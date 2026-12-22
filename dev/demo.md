@@ -1195,13 +1195,27 @@ HTML itself, so it works without JavaScript:
   `/demo/stats.json`, and a table of the same days follows it for screen
   readers, collapsed by default. The legend wraps to fit the chart and shows
   the selected day in UTC.
-- A table of the operations by channel (Web UI, MCP) with their succeeded and
-  refused counts, and the errors: per operation the exception's type and how
-  often, never its frames. Both tables show plain Web UI operation names
-  with the route in the tooltip. MCP rows use tool or method names. Refused
-  counts every answer that was not OK. So a tool call refused because MCP is
-  off counts there. An unexpected error counts there too and also shows under
-  Errors.
+- A table of the operations by channel (Web UI, MCP) with their succeeded,
+  refused and failed counts, and the errors: per operation the exception's
+  type and how often, never its frames. Both tables show plain Web UI
+  operation names with the route in the tooltip. MCP rows use tool or method
+  names. bwtidy's `other` (a Web UI request no worker route takes, or an MCP
+  call whose tool or method the worker does not know) shows as "Unrecognized
+  API request" or "Unrecognized MCP call".
+- Failed counts the operation's events with a status of 500 or above, the
+  unexpected errors that also show under Errors. Refused counts every other
+  answer that was not OK (summary's failed count minus Failed, never below
+  0). So a tool call refused because MCP is off counts there. A paragraph
+  under the table always says what the two columns mean.
+- Notes under the table explain a row in words, so they work on a phone and
+  with a keyboard. A note's row has a footnote mark (a link to the note in a
+  `sup` element) with the note as its tooltip. The marks count from 1 in table
+  order. `REASONS` in `bwtidy_demo/stats.py` holds the reasons bwtidy refuses
+  an operation, keyed by channel, operation and status. A Refused count whose
+  statuses include one gets its note. Today it names only the 409 of `POST
+  /api/mcp`, which turning MCP on before making a token gets. Each
+  unrecognized row gets a note too. The Web UI's adds its counts of 404, 405
+  and answered (200 to 399) events.
 - The closed **Extra** section shows today's counts and totals for start
   page views and demos started. The chart and its table group those counts
   by UTC week from Monday to Sunday. Weeks without traffic show zero. Views
@@ -1212,7 +1226,10 @@ HTML itself, so it works without JavaScript:
 `summary(conn, 200)` with the demo totals, `today` and `active_time` (`demos`,
 `min`, `median`, `average` and `max` in whole seconds, all `null` before a
 demo that loaded has ended) alongside the `days` and `traffic` for the charts.
-`active_time` adds `never_loaded`, the count of the demos that never loaded. Its
+`active_time` adds `never_loaded`, the count of the demos that never loaded.
+`not_ok` counts the events of the 200 days that were not OK by `channel`,
+`operation` and `status`, which the Refused and Failed columns and the notes
+read from the events table. Its
 `errors` cover the errors' window instead of the 200 days. The `demo` key names
 that window in `errors_window` (`since` and `version`, which is `null` when the
 7 days win). `today` adds `errors_last_seen`, the newest error of the day or
