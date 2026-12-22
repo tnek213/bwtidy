@@ -8,13 +8,20 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.17
+
+2026-12-22 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.17)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.16...v1.0.0-beta.17)
+
 - Start one demo when you click Start demo twice or reload while it starts
   ([#595](https://github.com/tnek213/bwtidy/pull/595))
 - See on the demo's start page how long the last demos were actively used in
   the browser, and how many started demos never loaded
   ([#596](https://github.com/tnek213/bwtidy/pull/596))
 - See that the demo is starting after you click Start demo. If the demo is
-  full, it tries again while you keep the tab open
+  full, it tries again for up to 15 minutes while you keep the tab visible
   ([#599](https://github.com/tnek213/bwtidy/pull/599))
 - Start the demo in about a second, as a session is kept ready
   ([#600](https://github.com/tnek213/bwtidy/pull/600))
