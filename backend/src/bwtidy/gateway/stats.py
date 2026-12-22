@@ -28,7 +28,8 @@ log = logging.getLogger(__name__)
 ## how long the names of a worker may take, the requests do not wait for them
 NAMES_TIMEOUT = 5.0
 
-type AccountLabel = Callable[[AccountKey], str]
+## a label that answers None leaves the account's requests out of the stats
+type AccountLabel = Callable[[AccountKey], str | None]
 
 
 class Copy:
@@ -97,11 +98,12 @@ class StatsMiddleware:
             await self.app(scope, receive_copied, send_noted)
         finally:
             worker = scope.get(REACHED)
-            if isinstance(worker, Worker):
+            account = self.account_id(worker.key) if isinstance(worker, Worker) else None
+            if account is not None:
                 self.note(
                     Seen(
                         at=at,
-                        account=self.account_id(worker.key),
+                        account=account,
                         channel=MCP if mcp else UI,
                         method=scope["method"],
                         path=path,
@@ -114,11 +116,12 @@ class StatsMiddleware:
                     )
                 )
 
-    def account_id(self, key: AccountKey) -> str:
+    def account_id(self, key: AccountKey) -> str | None:
         if self.account is None:
             return self.recorder.account_id(f"{key.server} {key.email}")
         try:
-            return str(self.account(key))[:64]
+            label = self.account(key)
+            return None if label is None else str(label)[:64]
         except Exception as error:
             log.warning("The usage stats' account label failed: %s", type(error).__name__)
             return self.recorder.account_id(f"{key.server} {key.email}")

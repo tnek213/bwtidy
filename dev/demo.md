@@ -120,7 +120,8 @@ anything but what it is meant to call.
    ready vault (`POST /take` with the controller token): its server
    (`https://vaultwarden`), its email and its master password. The password
    never leaves the `demo` process: no page, no log, no cookie. A server
-   other than `DEMO_SERVER` fails the start.
+   other than `DEMO_SERVER` fails the start. A start from an uncounted
+   browser counts nothing (see Usage stats, Leaving the operator out).
 3. Then, in the gateway's process (`app.state.gateway`):
    1. `key = await account_key(server, email, settings.allowed_servers)`.
       `BWTIDY_ALLOWED_SERVERS` is `https://vaultwarden`, the only server.
@@ -355,6 +356,7 @@ unusable one stops it at the start with a message naming it:
 | `DEMO_SESSION_MAX`    | `2700`                | the hard maximum of a demo, in seconds                                         |
 | `DEMO_STATS_DEMOS`    | `30`                  | the ended demos the Usage section's active time covers, a whole number to 1000 |
 | `DEMO_WARM`           | `1`                   | the sessions kept logged in ahead of time inside `DEMO_MAX`, 0 to 6            |
+| `DEMO_UNCOUNTED_KEY`  | empty                 | the key that leaves a browser out of the usage stats, empty for none           |
 
 `BWTIDY_STATIC_DIR` is required too: the banner is inserted into its
 `index.html`. The secrets volume's variable is `DEMO_SECRETS`, the name
@@ -1258,6 +1260,32 @@ where the demo runs:
 docker compose -f compose.demo.yaml exec demo bwtidy stats --days 30
 docker compose -f compose.demo.yaml exec demo bwtidy stats --json
 ```
+
+### Leaving the operator out
+
+The operator's own checks of the demo would count like any visitor's.
+`DEMO_UNCOUNTED_KEY` holds a secret key that leaves a browser out. Opening
+`/demo?uncounted=KEY` in that browser sets the cookie `bwtidy_demo_uncounted`
+with the key as its value. The cookie is HttpOnly and SameSite=Strict with
+`Path=/demo`. It is Secure per `BWTIDY_SECURE_COOKIES` and lasts one year.
+
+The answer is a 303 to `/demo` that takes the key out of the address bar. It
+renders no page and counts no view. A wrong key gets the same 303 without the
+cookie, so the answer tells no guess apart.
+
+Nothing that browser does on the demo is recorded:
+
+- its start page views
+- its starts and the starts turned away
+- the activity reports and the end of its demo
+- the requests of its demo as events or errors
+
+The stats drop these rather than flag them. An empty or unset key turns the
+feature off and the parameter is ignored. The wrapper refuses a key shorter
+than 16 characters or with a character outside `A-Za-z0-9_-`. Its message
+names the setting and never the key. `openssl rand -hex 24` makes a good one.
+
+Anyone who has the key can leave themselves out. That only lowers the numbers.
 
 ## Memory
 
