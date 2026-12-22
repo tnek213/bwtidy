@@ -21,7 +21,7 @@ Nothing yet.
   the browser, and how many started demos never loaded
   ([#596](https://github.com/tnek213/bwtidy/pull/596))
 - See that the demo is starting after you click Start demo. If the demo is
-  full, it tries again while you keep the tab open
+  full, it tries again for up to 15 minutes while you keep the tab visible
   ([#599](https://github.com/tnek213/bwtidy/pull/599))
 - Start the demo in about a second, as a session is kept ready
   ([#600](https://github.com/tnek213/bwtidy/pull/600))
