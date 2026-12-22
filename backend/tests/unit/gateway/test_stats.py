@@ -181,6 +181,26 @@ def test_a_wrapper_labels_the_accounts_and_adds_its_numbers(tmp_path: Path):
         ]
 
 
+def test_a_label_that_answers_none_leaves_that_accounts_requests_out(tmp_path: Path):
+    other = "other@example.test"
+
+    def label(key) -> str | None:
+        return None if key.email == EMAIL else "visitor-2"
+
+    for env in make_stats_env(tmp_path, stats_account=label):
+        hidden = env.started()
+        counted = env.started(email=other)
+        assert env.request("GET", "/api/fail", {COOKIE: hidden}).status_code == 500
+        assert env.request("GET", "/api/grid", {COOKIE: hidden}).status_code == 200
+        assert env.request("GET", "/api/grid", {COOKIE: counted}).status_code == 200
+        env.flush()
+        assert env.rows("SELECT account, operation FROM events ORDER BY rowid") == [
+            ("visitor-2", "POST /api/bw-login"),
+            ("visitor-2", "GET /api/grid"),
+        ]
+        assert env.rows("SELECT count(*) FROM errors") == [(0,)]
+
+
 def test_a_capacity_sample_counts_the_starts_turned_away(tmp_path: Path):
     for env in make_stats_env(tmp_path, max_workers=1):
         env.started()

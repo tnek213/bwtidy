@@ -1034,6 +1034,53 @@ def ended_sample(env: Env) -> dict[str, Any]:
     return {name: found[name] for name in ("ended_active", "ended_unloaded")}
 
 
+UNCOUNTED_KEY = "operator-key-0123456789abcdef"
+
+
+def views(env: Env) -> int:
+    env.call(env.gateway.recorder.flush)
+    conn = sqlite3.connect(env.root / "stats.db")
+    try:
+        (count,) = conn.execute("SELECT coalesce(sum(count), 0) FROM demo_views").fetchone()
+    finally:
+        conn.close()
+    return count
+
+
+@pytest.mark.parametrize("secure", [False, True])
+def test_the_uncounted_key_sets_its_cookie_without_a_view(tmp_path: Path, secure: bool):
+    demo = {"uncounted_key": UNCOUNTED_KEY}
+    with open_env(
+        tmp_path, demo=demo, stats=True, stats_db=tmp_path / "stats.db", secure_cookies=secure
+    ) as env:
+        answer = env.request("GET", f"/demo?uncounted={UNCOUNTED_KEY}")
+        assert answer.status_code == 303
+        assert answer.headers["location"] == "/demo"
+        assert answer.cookies[demo_gateway.UNCOUNTED_COOKIE] == UNCOUNTED_KEY
+        header = set_cookies(answer)[demo_gateway.UNCOUNTED_COOKIE]
+        assert "max-age=31536000" in header
+        assert "httponly" in header
+        assert "samesite=strict" in header
+        assert "path=/demo;" in header or header.endswith("path=/demo")
+        assert ("; secure" in header) is secure
+        assert UNCOUNTED_KEY not in answer.text
+        for wrong in ("guess", "", UNCOUNTED_KEY + "x", UNCOUNTED_KEY[:-1]):
+            refused = env.request("GET", "/demo", params={"uncounted": wrong})
+            assert refused.status_code == 303
+            assert refused.headers["location"] == "/demo"
+            assert set_cookies(refused) == {}
+        assert views(env) == 0
+
+
+def test_with_no_uncounted_key_the_parameter_is_ignored(tmp_path: Path):
+    with stats_on(tmp_path) as env:
+        page = env.request("GET", f"/demo?uncounted={UNCOUNTED_KEY}")
+        assert page.status_code == 200
+        assert "Start demo" in page.text
+        assert set_cookies(page) == {}
+        assert views(env) == 1
+
+
 def test_an_activity_report_without_a_live_demo_records_nothing(tmp_path: Path):
     with stats_on(tmp_path) as env:
         cookies = env.start()
@@ -1185,6 +1232,25 @@ def test_the_demo_settings_from_the_environment(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setenv("DEMO_SESSION_MAX", "nope")
     with pytest.raises(SettingsError, match="DEMO_SESSION_MAX"):
         DemoSettings.from_env()
+
+
+def test_the_uncounted_key_must_be_long_and_plain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("DEMO_CONTROLLER_URL", "http://controller:8100")
+    monkeypatch.setenv("DEMO_SECRETS", str(tmp_path))
+    (tmp_path / "controller-token").write_text(TOKEN + "\n")
+    monkeypatch.delenv("DEMO_UNCOUNTED_KEY", raising=False)
+    assert DemoSettings.from_env().uncounted_key == ""
+    monkeypatch.setenv("DEMO_UNCOUNTED_KEY", "")
+    assert DemoSettings.from_env().uncounted_key == ""
+    monkeypatch.setenv("DEMO_UNCOUNTED_KEY", UNCOUNTED_KEY)
+    settings = DemoSettings.from_env()
+    assert settings.uncounted_key == UNCOUNTED_KEY
+    assert UNCOUNTED_KEY not in repr(settings)
+    for value in ("short-key-15chr", "a-key-with-a space", "a-key-with-an-é", "a.key.with.dots"):
+        monkeypatch.setenv("DEMO_UNCOUNTED_KEY", value)
+        with pytest.raises(SettingsError, match="DEMO_UNCOUNTED_KEY") as raised:
+            DemoSettings.from_env()
+        assert value not in str(raised.value)
 
 
 @pytest.mark.parametrize("value", ["0", "1001", "abc"])

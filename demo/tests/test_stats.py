@@ -209,6 +209,73 @@ def test_a_visitor_turned_away_with_every_vault_handed_out_counts_as_full(tmp_pa
     assert extra["turned_away_full"] == 1
 
 
+KEY = "operator-key-0123456789abcdef"
+UNCOUNTED = {gateway.UNCOUNTED_COOKIE: KEY}
+
+
+def uncounted_demo(env: Env, cookies: dict[str, str]) -> None:
+    """A whole demo of a browser with these cookies: the start page, a start, a request, its
+    activity and its end."""
+    assert env.request("GET", "/demo", cookies).status_code == 200
+    started = env.request("POST", "/demo/start", cookies)
+    assert started.headers["location"] == "/"
+    demo = {**cookies, **dict(started.cookies)}
+    assert env.request("GET", "/api/grid", demo).status_code == 200
+    assert env.request("POST", "/demo/activity?kind=load", demo).status_code == 204
+    env.request("POST", "/demo/end", demo)
+
+
+def test_an_uncounted_browser_leaves_nothing_in_the_stats(tmp_path: Path):
+    with stats_env(tmp_path, uncounted_key=KEY) as env:
+        uncounted_demo(env, UNCOUNTED)
+        assert env.controller.taken == [email("amber")]
+        assert env.demo.uncounted == set()
+        flush(env)
+        [extra] = samples(env)
+        assert rows(env, "SELECT * FROM demo_views") == []
+        assert rows(env, "SELECT * FROM events") == []
+        assert rows(env, "SELECT * FROM errors") == []
+    assert extra["sessions"] == 0
+    assert (extra["wait_ms_total"], extra["wait_ms_max"]) == (0, 0)
+    assert (extra["ended_active"], extra["ended_unloaded"]) == ([], 0)
+
+
+@pytest.mark.parametrize("cookies", [{}, {gateway.UNCOUNTED_COOKIE: KEY + "x"}])
+def test_without_the_right_cookie_everything_counts(tmp_path: Path, cookies: dict[str, str]):
+    with stats_env(tmp_path, uncounted_key=KEY) as env:
+        uncounted_demo(env, cookies)
+        flush(env)
+        [extra] = samples(env)
+        assert rows(env, "SELECT sum(count) FROM demo_views") == [(1,)]
+        assert {account for (account,) in rows(env, "SELECT account FROM events")} == {VAULT_ID}
+        assert rows(env, "SELECT channel, status FROM events") == [("ui", 200)]
+    assert extra["sessions"] == 1
+    assert (extra["ended_active"], extra["ended_unloaded"]) == ([0], 0)
+
+
+def test_an_uncounted_browser_counts_as_any_other_with_the_key_off(tmp_path: Path):
+    with stats_env(tmp_path) as env:
+        uncounted_demo(env, UNCOUNTED)
+        flush(env)
+        [extra] = samples(env)
+        assert rows(env, "SELECT sum(count) FROM demo_views") == [(1,)]
+        assert {account for (account,) in rows(env, "SELECT account FROM events")} == {VAULT_ID}
+    assert extra["sessions"] == 1
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_an_uncounted_start_turned_away_counts_no_refusal(tmp_path: Path, full: bool):
+    controller = StatusController(ready=[], full=full)
+    with stats_env(tmp_path, controller, uncounted_key=KEY) as env:
+        answer = env.request("POST", "/demo/start", UNCOUNTED, data={"start_id": "s" * 32})
+        assert answer.headers["location"] == f"/demo?note={'full' if full else 'free'}"
+        answer = env.request("POST", "/demo/start", UNCOUNTED)
+        assert answer.headers["location"] == f"/demo?note={'full' if full else 'free'}"
+        flush(env)
+        [extra] = samples(env)
+    assert (extra["turned_away_no_vault"], extra["turned_away_full"]) == (0, 0)
+
+
 def test_the_counters_keep_the_two_reasons_apart():
     counters = stats.Counters()
     counters.refused(full=False)
