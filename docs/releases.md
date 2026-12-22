@@ -8,7 +8,9 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- See on the demo's start page why operations were refused or failed, and which
+  requests it did not recognize
+  ([#617](https://github.com/tnek213/bwtidy/pull/617))
 
 ## 1.0.0-beta.17
 
