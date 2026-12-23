@@ -120,7 +120,8 @@ anything but what it is meant to call.
    ready vault (`POST /take` with the controller token): its server
    (`https://vaultwarden`), its email and its master password. The password
    never leaves the `demo` process: no page, no log, no cookie. A server
-   other than `DEMO_SERVER` fails the start.
+   other than `DEMO_SERVER` fails the start. A start from an uncounted
+   browser counts nothing (see Usage stats, Leaving the operator out).
 3. Then, in the gateway's process (`app.state.gateway`):
    1. `key = await account_key(server, email, settings.allowed_servers)`.
       `BWTIDY_ALLOWED_SERVERS` is `https://vaultwarden`, the only server.
@@ -198,10 +199,20 @@ minute per tab, below the edge's default of six starts a minute per address.
 A hidden tab pauses the countdown. Stop trying cancels it and clears the
 stored time.
 
+The script adds the hidden field `retry=1` for an automatic retry or a click
+during the countdown. The wrapper counts no refusal on a retry. The first
+click and a click after Stop trying send no retry field. When posts share a
+start id, only the first post decides whether the start counts as a retry.
+
 Retries stop 15 minutes after the first click, including time in a hidden
 tab. The page then asks you to try again in a few minutes. The `failed`
 note never retries. Without a click in this tab or with storage blocked,
 the note leaves it to you to try again.
+
+The Start demo button is larger than the other buttons and pulses briefly to
+draw the eye. The first pulse comes about 4 seconds after the page loads and
+then one every 8 seconds. It never pulses with reduced motion or while a start
+runs.
 
 Below the button the start page shows the demo's usage (see Usage stats).
 
@@ -350,6 +361,7 @@ unusable one stops it at the start with a message naming it:
 | `DEMO_SESSION_MAX`    | `2700`                | the hard maximum of a demo, in seconds                                         |
 | `DEMO_STATS_DEMOS`    | `30`                  | the ended demos the Usage section's active time covers, a whole number to 1000 |
 | `DEMO_WARM`           | `1`                   | the sessions kept logged in ahead of time inside `DEMO_MAX`, 0 to 6            |
+| `DEMO_UNCOUNTED_KEY`  | empty                 | the key that leaves a browser out of the usage stats, empty for none           |
 
 `BWTIDY_STATIC_DIR` is required too: the banner is inserted into its
 `index.html`. The secrets volume's variable is `DEMO_SECRETS`, the name
@@ -1129,17 +1141,21 @@ What the demo adds to bwtidy's stats (`bwtidy_demo/stats.py`):
 - The account of an event is the vault's four-word id
   (`create_gateway_app(stats_account=...)`), not bwtidy's opaque id. The id
   names a vault that is gone once its demo ended.
-- Each capacity sample's `extra` (`stats_extra`) holds what the demo saw since
-  the last sample: `sessions` (the demo vaults started, one per start: the
-  posts that join a start count nothing, see Start flow),
-  `turned_away_no_vault` and `turned_away_full` (starts that got the "free" or
-  the "full" note from the wrapper, a start the edge limits never reaches it),
-  `wait_ms_total` and `wait_ms_max` (how long the start page made a visitor
-  wait for their vault, from the click until the logged in vault was handed
-  out), `warm` (the warm sessions ready or being warmed at the sample, see
-  Warm sessions) and the controller's `ready`, `building` and `max`
-  (`DEMO_MAX`). The wrapper asks the controller's `GET /status` every 20
-  seconds and leaves the three out while it does not answer.
+- Each capacity sample's `extra` (`stats_extra`) holds the number of demo
+  vaults started since the last sample in `sessions`. Of these,
+  `got_in_after_waiting` counts the ones that started on a retry and
+  `warm_starts` the ones that got a warm session (see Warm sessions). Posts
+  that join a start count nothing (see Start flow).
+- `turned_away_no_vault` and `turned_away_full` count only a visitor's first
+  refusal. The wrapper gives the "free" note when no vault is ready and the
+  "full" note when the demo is full. A start the edge limits never reaches
+  the wrapper.
+- `wait_ms_total` and `wait_ms_max` measure how long a start takes, from the
+  click until the wrapper hands out the logged in vault.
+- `warm` counts sessions ready or being warmed at the sample (see Warm
+  sessions). The wrapper asks the controller's `GET /status` every 20 seconds
+  for `ready`, `building` and `max` (`DEMO_MAX`). It leaves the three out
+  while the controller does not answer.
 - The same `extra` holds `ended_active` and `ended_unloaded`. The list
   `ended_active` has the active seconds of every demo that loaded and ended
   since the last sample. The count `ended_unloaded` is of those that ended
@@ -1164,50 +1180,85 @@ The public panel is the Usage section under the start button, made in the
 HTML itself, so it works without JavaScript:
 
 - The plain numbers of the last 200 days and of today (from midnight UTC):
-  the demo vaults used, the UI operations and the MCP calls. Below them the
-  visitors turned away because no vault was ready, those turned away because
-  the demo was full and how long a start took.
+  the demo vaults used, the UI operations and the MCP calls.
 - The unexpected errors (the ones under Errors) beside them, with the time of
   the last one today or "none today". They cover the last 7 days or the time
   since the running version first showed up, whichever is longer. So a fix
   clears them 7 days after its release at the latest. The Errors table covers
   the same window. The stats keep one row per error with its count across all
   time. An error last seen in the window counts with its whole count.
-- How long the last `DEMO_STATS_DEMOS` (30) demos that loaded and ended were
-  actively used in the browser: the shortest, the median, the average and
-  the longest time. They show as M:SS or H:MM:SS with the count of demos
-  found (fewer early on). They are the newest entries of `ended_active` across the
-  samples of the 200 days. The line then says how many started demos never
-  loaded (the sum of `ended_unloaded`) when there are any. Before the first
-  demo ends it says "No demo has ended yet."
+- Under the tiles a line says what the totals cover. A short list follows
+  with one row. **Time in use** is the median time the last
+  `DEMO_STATS_DEMOS` (30) demos that loaded and ended were actively used in
+  the browser. It shows as M:SS or H:MM:SS with the count of demos found
+  (fewer early on). They are the newest entries of `ended_active` across the
+  samples of the 200 days. Before the first of them ends the row says "no demo
+  has ended yet".
+- The closed section **How this demo server is doing** holds the numbers
+  about the machine and setup that run the demo rather than about bwtidy. Its
+  list has these rows:
+    - **Had to wait** sums `turned_away_no_vault` and `turned_away_full`. In
+      parentheses follow how many visitors got in on a retry
+      (`got_in_after_waiting`) and how many found the demo full. The start
+      page retries by itself, so neither reason turns a visitor away for good.
+    - **Left during start** counts the demos that never loaded (the sum of
+      `ended_unloaded`).
+    - **Start time** is the average and longest wait from the click until the
+      hand out. It depends on the hardware and shows from the first start on.
+    - **Instant starts** counts the starts a warm session served (`warm_starts`)
+      out of all starts. It shows whether keeping a session ready works and
+      shows from the first start on.
+- The list is a grid of two columns, the terms as wide as the longest. On a
+  narrow screen a value wraps under itself and never under its term.
 - A bar per UTC day of the last 14 days with today included. Each bar is the
   most demo sessions active at once that day. A sample's warm sessions are
   workers but no visitors, so they are left out (never below 0). The capacity
   (`DEMO_MAX`) runs across the bars as a dashed line with a marker on each
-  day a visitor was turned away. The legend splits that day's count into no
-  vault ready and full, and the table has a column for each. A day without a
-  sample has no bar. uPlot draws it from
+  day a visitor was turned away. The legend shows that day's total as "Had to
+  wait". The table splits it into a column for no vault ready and one for
+  full. A day without a sample has no bar. uPlot draws it from
   `/demo/stats.json`, and a table of the same days follows it for screen
-  readers, collapsed by default. The legend wraps to fit the chart and shows
-  the selected day in UTC.
-- A table of the operations by channel (Web UI, MCP) with their succeeded and
-  refused counts, and the errors: per operation the exception's type and how
-  often, never its frames. Both tables show plain Web UI operation names
-  with the route in the tooltip. MCP rows use tool or method names. Refused
-  counts every answer that was not OK. So a tool call refused because MCP is
-  off counts there. An unexpected error counts there too and also shows under
-  Errors.
+  readers, collapsed by default.
+- A table of the operations by channel (Web UI, MCP) with their succeeded,
+  refused and failed counts, and the errors: per operation the exception's
+  type and how often, never its frames. Both tables show plain Web UI
+  operation names with the route in the tooltip. MCP rows use tool or method
+  names. bwtidy's `other` (a Web UI request no worker route takes, or an MCP
+  call whose tool or method the worker does not know) shows as "Unrecognized
+  API request" or "Unrecognized MCP call".
+- Failed counts the operation's events with a status of 500 or above, the
+  unexpected errors that also show under Errors. Refused counts every other
+  answer that was not OK (summary's failed count minus Failed, never below
+  0). So a tool call refused because MCP is off counts there. A paragraph
+  under the table always says what the two columns mean.
+- Notes under the table explain a row in words, so they work on a phone and
+  with a keyboard. A note's row has a footnote mark (a link to the note in a
+  `sup` element) with the note as its tooltip. The marks count from 1 in table
+  order. `REASONS` in `bwtidy_demo/stats.py` holds the reasons bwtidy refuses
+  an operation, keyed by channel, operation and status. A Refused count whose
+  statuses include one gets its note. Today it names only the 409 of `POST
+  /api/mcp`, which turning MCP on before making a token gets. Each
+  unrecognized row gets a note too. The Web UI's adds its counts of 404, 405
+  and answered (200 to 399) events.
 - The closed **Extra** section shows today's counts and totals for start
   page views and demos started. The chart and its table group those counts
   by UTC week from Monday to Sunday. Weeks without traffic show zero. Views
   count from when tracking begins. Starts count as far back as the stored
   capacity samples.
+- Both charts reach into the card's side padding. Their legends show the
+  selected day or week in UTC. Each legend value keeps the width of the
+  longest text it can show (at least four digits for a count). So hovering
+  never changes a legend's lines. A legend stays on one line when that fits
+  the chart's width, and otherwise wraps at a point set by the width alone.
 
 `GET /demo/stats.json` answers what the panel shows. It adds a `demo` key to
 `summary(conn, 200)` with the demo totals, `today` and `active_time` (`demos`,
 `min`, `median`, `average` and `max` in whole seconds, all `null` before a
 demo that loaded has ended) alongside the `days` and `traffic` for the charts.
-`active_time` adds `never_loaded`, the count of the demos that never loaded. Its
+`active_time` adds `never_loaded`, the count of the demos that never loaded.
+`not_ok` counts the events of the 200 days that were not OK by `channel`,
+`operation` and `status`, which the Refused and Failed columns and the notes
+read from the events table. Its
 `errors` cover the errors' window instead of the 200 days. The `demo` key names
 that window in `errors_window` (`since` and `version`, which is `null` when the
 7 days win). `today` adds `errors_last_seen`, the newest error of the day or
@@ -1232,6 +1283,32 @@ where the demo runs:
 docker compose -f compose.demo.yaml exec demo bwtidy stats --days 30
 docker compose -f compose.demo.yaml exec demo bwtidy stats --json
 ```
+
+### Leaving the operator out
+
+The operator's own checks of the demo would count like any visitor's.
+`DEMO_UNCOUNTED_KEY` holds a secret key that leaves a browser out. Opening
+`/demo?uncounted=KEY` in that browser sets the cookie `bwtidy_demo_uncounted`
+with the key as its value. The cookie is HttpOnly and SameSite=Strict with
+`Path=/demo`. It is Secure per `BWTIDY_SECURE_COOKIES` and lasts one year.
+
+The answer is a 303 to `/demo` that takes the key out of the address bar. It
+renders no page and counts no view. A wrong key gets the same 303 without the
+cookie, so the answer tells no guess apart.
+
+Nothing that browser does on the demo is recorded:
+
+- its start page views
+- its starts and the starts turned away
+- the activity reports and the end of its demo
+- the requests of its demo as events or errors
+
+The stats drop these rather than flag them. An empty or unset key turns the
+feature off and the parameter is ignored. The wrapper refuses a key shorter
+than 16 characters or with a character outside `A-Za-z0-9_-`. Its message
+names the setting and never the key. `openssl rand -hex 24` makes a good one.
+
+Anyone who has the key can leave themselves out. That only lowers the numbers.
 
 ## Memory
 

@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
@@ -68,7 +68,7 @@ requires-dist = [
     { name = "httpx2", specifier = ">=2.16,<3" },
     { name = "mcp", specifier = ">=2.3.0,<3" },
     { name = "pyrage", specifier = ">=1.4.0,<2" },
-    { name = "uvicorn", specifier = ">=0.55,<0.57" },
+    { name = "uvicorn", specifier = ">=0.55,<0.58" },
 ]
 
 [package.metadata.requires-dev]
@@ -120,7 +120,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "(python_full_version < '3.14' and implementation_name != 'PyPy') or (implementation_name != 'PyPy' and platform_python_implementation != 'PyPy')" },
+    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [

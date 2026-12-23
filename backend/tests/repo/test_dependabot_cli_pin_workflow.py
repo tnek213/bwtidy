@@ -59,7 +59,7 @@ def test_it_runs_only_for_dependabots_cli_pull_requests_or_by_hand_on_main():
     )
     assert CHECK["steps"] == [NAMED["Check the pull request"]]
     assert JOB["needs"] == "check"
-    assert "if" not in JOB
+    assert JOB["if"] == "${{ needs.check.outputs.sha != '' }}"
 
 
 def test_one_run_per_pull_request_at_a_time():
@@ -81,11 +81,10 @@ def test_the_trigger_runs_nothing_and_can_do_nothing():
     assert "${{" not in job["steps"][0]["run"]
 
 
-def test_its_token_can_only_commit_and_read_pull_requests():
+def test_its_github_token_can_only_read():
     assert WORKFLOW["permissions"] == {}
     assert CHECK["permissions"] == {"pull-requests": "read"}
-    assert JOB["permissions"] == {"contents": "write"}
-    assert "secrets." not in TEXT
+    assert JOB["permissions"] == {"contents": "read"}
 
 
 def test_it_takes_only_the_branch_and_commit_from_the_triggering_run():
@@ -115,6 +114,32 @@ def test_no_step_runs_anything_from_the_pull_request():
             script = re.sub(use, "", script)
         ## .head.ref and the like are fields of the pull request in the API's answer
         assert not re.search(r"(?<![.\w])head\b", script), step.get("name")
+
+
+def app_token_steps(steps: list[dict]) -> list[dict]:
+    return [s for s in steps if s.get("uses", "").startswith("actions/create-github-app-token@")]
+
+
+def test_only_the_app_token_writes_and_only_the_commit_sees_its_secrets():
+    [app] = app_token_steps(JOB["steps"])
+    assert app["id"] == "app"
+    assert app["with"] == {
+        "client-id": "${{ secrets.DEPENDABOT_APP_CLIENT_ID }}",
+        "private-key": "${{ secrets.DEPENDABOT_APP_PRIVATE_KEY }}",
+        "repositories": "${{ github.event.repository.name }}",
+        "permission-contents": "write",
+    }
+    commit = NAMED["Commit the CLI pin"]
+    assert commit["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
+    ## the token comes right before the commit, after everything else ran
+    names = [step.get("name") or step.get("id") for step in JOB["steps"]]
+    assert names[-3:] == ["Check the app's secrets", "app", "Commit the CLI pin"]
+    secrets = set(re.findall(r"secrets\.\w+", TEXT))
+    assert secrets == {"secrets.DEPENDABOT_APP_CLIENT_ID", "secrets.DEPENDABOT_APP_PRIVATE_KEY"}
+    every_step = [step for job in WORKFLOW["jobs"].values() for step in job["steps"]]
+    for step in every_step:
+        if step not in JOB["steps"][-3:]:
+            assert "secrets." not in json.dumps(step)
 
 
 def fake_bin(tmp_path: Path, gh: str) -> dict[str, str]:
@@ -149,7 +174,11 @@ PULL_REQUEST = ["dependabot[bot]", REPO, BRANCH, SHA, "main"]
 
 
 def check_pull_request(
-    tmp_path: Path, fields: list[str], run: dict[str, str] | None = None, numbers: str = "108"
+    tmp_path: Path,
+    fields: list[str],
+    run: dict[str, str] | None = None,
+    numbers: str = "108",
+    author: str = "dependabot[bot]",
 ) -> subprocess.CompletedProcess:
     """Run the check by hand for 108, or for the triggering run of a branch and commit."""
     listing = "\t".join(fields)
@@ -157,6 +186,7 @@ def check_pull_request(
     gh = (
         f'echo "$*" >>{calls}\n'
         f'case "$*" in *--method*) printf "{numbers}" ;; '
+        f"*/commits/*) printf '%s' '{author}' ;; "
         f"*) printf '%s\\n' '{listing}' ;; esac"
     )
     env = fake_bin(tmp_path, gh)
@@ -186,7 +216,33 @@ def test_the_check_finds_the_pull_request_of_the_triggering_run(tmp_path):
         f"-f head=tnek213:{BRANCH} --jq .[].number",
         f"api repos/{REPO}/pulls/108 --jq "
         '[.user.login, .head.repo.full_name // "", .head.ref, .head.sha, .base.ref, .state] | @tsv',
+        f'api repos/{REPO}/commits/{SHA} --jq .author.login // ""',
     ]
+
+
+@pytest.mark.parametrize("author", ["bwtidy-dependabot-tnek213[bot]", "github-actions[bot]", ""])
+def test_the_check_stops_quietly_on_a_commit_that_is_not_dependabots(tmp_path, author):
+    run = {"RUN_BRANCH": BRANCH, "RUN_SHA": SHA}
+    answer = check_pull_request(
+        tmp_path, [*PULL_REQUEST, "open"], run, numbers="108\\n", author=author
+    )
+    assert answer.returncode == 0, answer.stderr
+    assert "not Dependabot, so nothing runs" in answer.stdout
+    assert (tmp_path / "output").read_text() == ""
+    assert JOB["if"] == "${{ needs.check.outputs.sha != '' }}"
+
+
+def test_a_run_by_hand_goes_on_after_a_commit_that_is_not_dependabots(tmp_path):
+    answer = check_pull_request(tmp_path, [*PULL_REQUEST, "open"], author="someone")
+    assert answer.returncode == 0, answer.stderr
+    assert (tmp_path / "output").read_text().startswith("number=108")
+
+
+def test_no_secret_reaches_the_workflow_or_a_job_as_a_whole():
+    assert "env" not in WORKFLOW
+    for job in WORKFLOW["jobs"].values():
+        assert "env" not in job
+        assert "secrets" not in job
 
 
 @pytest.mark.parametrize(
