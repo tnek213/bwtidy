@@ -541,6 +541,17 @@ def cells(html: str, caption: str) -> list[list[str]]:
     ]
 
 
+def facts(html: str) -> list[tuple[str, str]]:
+    """The rows of every facts-list in this HTML, in order."""
+    return re.findall(r"<dt>(.*?)</dt><dd>(.*?)</dd>", html)
+
+
+def server(usage: str) -> str:
+    """The collapsed section about the demo server, closed by default."""
+    start = usage.index('<details class="demo-server">')
+    return usage[start : usage.index("</details>", start)]
+
+
 def heads(html: str, caption: str) -> list[str]:
     """The header cells of the table with this caption, each cell's text without tags."""
     start = html.index(f'<caption class="sr-only">{caption}</caption>')
@@ -582,9 +593,16 @@ def test_the_start_page_renders_the_numbers_and_tables_without_javascript(env: E
     extra = '<details id="usage-extra">\n    <summary>Extra</summary>'
     assert usage.index(extra) > usage.index("Errors by operation")
     assert cells(usage, stats.WEEKLY_TITLE) == [["2026-11-23", "0", "4"]]
-    assert "Turned away because no demo vault was ready: 2 (0 today)." in usage
-    assert "Turned away because the demo was full: 1 (0 today)." in usage
-    assert "14 s on average and 18 s at most" in usage
+    assert "Totals for the last 200 days. Today starts at midnight UTC." in usage
+    assert facts(usage) == [
+        ("Time in use", "no demo has ended yet"),
+        ("Had to wait", "3 (0 got in, 1 because the demo was full)"),
+        ("Left during start", "0"),
+        ("Start time", "14 s on average, 18 s at most"),
+        ("Instant starts", "0 of 4 (a demo was kept ready)"),
+    ]
+    for old in ("Turned away because", "Starting a demo took", "time actively used"):
+        assert old not in usage
     assert heads(usage, "Operations by channel") == [
         "Channel",
         "Operation",
@@ -709,6 +727,69 @@ def test_an_empty_database_shows_zeros_and_says_so(env: Env):
     assert "No operations yet." in usage
     assert "No errors so far." in usage
     assert "No days sampled yet." in usage
+    assert facts(usage) == [
+        ("Time in use", "no demo has ended yet"),
+        ("Had to wait", "0 (0 got in, 0 because the demo was full)"),
+        ("Left during start", "0"),
+    ]
+    assert "Start time" not in usage
+    assert "Instant starts" not in usage
+
+
+def write_extras(env: Env, extras: list[dict[str, Any]]) -> None:
+    """A capacity sample a minute apart for each extra, the last a minute before NOW."""
+    sampled = [
+        db.Sample(db.stamp(NOW - timedelta(minutes=len(extras) - i)), 1, 6, 0, json.dumps(extra))
+        for i, extra in enumerate(extras)
+    ]
+    conn = db.open_stats(env.root / "stats.db")
+    try:
+        db.write(conn, [], [], sampled)
+    finally:
+        conn.close()
+
+
+def test_the_secondary_numbers_are_a_short_list_with_the_server_ones_collapsed(env: Env):
+    env.demo.usage._now = lambda: NOW
+    write_extras(
+        env,
+        [
+            {
+                "sessions": 2,
+                "turned_away_full": 2,
+                "got_in_after_waiting": 1,
+                "warm_starts": 1,
+                "wait_ms_total": 52600,
+                "wait_ms_max": 57700,
+                "ended_active": [30, 250, 100],
+                "ended_unloaded": 1,
+            },
+            {"sessions": 1, "wait_ms_total": 26300, "wait_ms_max": 26300, "warm_starts": 2},
+        ],
+    )
+    usage = section(env.request("GET", "/demo").text)
+    assert "Totals for the last 200 days. Today starts at midnight UTC." in usage
+    part = server(usage)
+    assert usage.index("Time in use") < usage.index(part)
+    assert facts(usage[: usage.index(part)]) == [("Time in use", "1:40 median, last 3 demos")]
+    assert part.startswith(
+        '<details class="demo-server">\n    <summary>How this demo server is doing</summary>'
+    )
+    assert "Numbers about the machine and setup that run this demo, not about bwtidy." in part
+    assert facts(part) == [
+        ("Had to wait", "2 (1 got in, 2 because the demo was full)"),
+        ("Left during start", "1"),
+        ("Start time", "26.3 s on average, 57.7 s at most"),
+        ("Instant starts", "3 of 3 (a demo was kept ready)"),
+    ]
+    demo = env.request("GET", "/demo/stats.json").json()["demo"]
+    assert demo["warm_starts"] == 3
+    assert demo["got_in_after_waiting"] == 1
+    ## a refusal for want of a ready vault waits too, but is not the full part
+    write_extras(env, [{"turned_away_no_vault": 1}])
+    env.demo.usage._at = None
+    part = server(section(env.request("GET", "/demo").text))
+    assert ("Had to wait", "3 (1 got in, 2 because the demo was full)") in facts(part)
 
 
 def test_the_chart_legends_keep_their_lines_while_hovering(env: Env):
@@ -785,11 +866,8 @@ def test_the_time_actively_used_comes_from_the_samples(env: Env):
         "never_loaded": 3,
     }
     usage = section(env.request("GET", "/demo").text)
-    assert (
-        "Last 3 demos, time actively used: 0:12 at least, 4:10 median,"
-        " 11:49 on average and 31:05 at most. 3 demos started but never loaded." in usage
-    )
-    assert "In the last 200 days" in usage
+    assert ("Time in use", "4:10 median, last 3 demos") in facts(usage)
+    assert ("Left during start", "3") in facts(usage)
     ## a long demo shows its hours
     assert stats.clock(1865) == "31:05"
     assert stats.clock(3600 + 61) == "1:01:01"
@@ -807,11 +885,8 @@ def test_without_a_demo_that_never_loaded_the_line_says_nothing_of_it(env: Env):
         "never_loaded": 0,
     }
     usage = section(env.request("GET", "/demo").text)
-    assert (
-        "Last 2 demos, time actively used: 0:00 at least, 0:30 median,"
-        " 0:30 on average and 1:00 at most." in usage
-    )
-    assert "never loaded" not in usage
+    assert ("Time in use", "0:30 median, last 2 demos") in facts(usage)
+    assert ("Left during start", "0") in facts(usage)
 
 
 def test_only_the_demos_that_ended_last_count_newest_first(tmp_path: Path):
@@ -843,7 +918,7 @@ def test_only_the_demos_that_ended_last_count_newest_first(tmp_path: Path):
         env.demo.usage._at = None
         assert active_time(env)["max"] == 2000
         usage = section(env.request("GET", "/demo").text)
-    assert "Last 5 demos, time actively used: 0:30 at least, 1:30 median," in usage
+    assert ("Time in use", "1:30 median, last 5 demos") in facts(usage)
 
 
 def test_samples_older_than_the_200_days_do_not_count(env: Env):
@@ -864,8 +939,8 @@ def test_samples_older_than_the_200_days_do_not_count(env: Env):
         "never_loaded": 1,
     }
     usage = section(env.request("GET", "/demo").text)
-    assert "Last 1 demo, time actively used: 0:45 at least," in usage
-    assert "1 demo started but never loaded." in usage
+    assert ("Time in use", "0:45 median, last 1 demo") in facts(usage)
+    assert ("Left during start", "1") in facts(usage)
 
 
 def test_demos_that_never_loaded_show_without_one_that_did(env: Env):
@@ -873,13 +948,15 @@ def test_demos_that_never_loaded_show_without_one_that_did(env: Env):
     write_ended(env, [(NOW - timedelta(hours=1), [], 2)])
     assert active_time(env) == {**NO_DATA, "never_loaded": 2}
     usage = section(env.request("GET", "/demo").text)
-    assert "No demo that loaded has ended yet. 2 demos started but never loaded." in usage
+    assert ("Time in use", "no demo has ended yet") in facts(usage)
+    assert ("Left during start", "2") in facts(usage)
 
 
 def test_no_ended_demo_says_so(env: Env):
     env.demo.usage._now = lambda: NOW
     assert active_time(env) == {**NO_DATA, "never_loaded": 0}
-    assert "No demo has ended yet." in section(env.request("GET", "/demo").text)
+    usage = section(env.request("GET", "/demo").text)
+    assert ("Time in use", "no demo has ended yet") in facts(usage)
 
 
 def test_the_start_page_keeps_its_notes_with_the_usage(env: Env):

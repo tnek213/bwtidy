@@ -1143,8 +1143,9 @@ What the demo adds to bwtidy's stats (`bwtidy_demo/stats.py`):
   names a vault that is gone once its demo ended.
 - Each capacity sample's `extra` (`stats_extra`) holds the number of demo
   vaults started since the last sample in `sessions`. Of these,
-  `got_in_after_waiting` counts the ones that started on a retry. Posts that
-  join a start count nothing (see Start flow).
+  `got_in_after_waiting` counts the ones that started on a retry and
+  `warm_starts` the ones that got a warm session (see Warm sessions). Posts
+  that join a start count nothing (see Start flow).
 - `turned_away_no_vault` and `turned_away_full` count only a visitor's first
   refusal. The wrapper gives the "free" note when no vault is ready and the
   "full" note when the demo is full. A start the edge limits never reaches
@@ -1179,22 +1180,36 @@ The public panel is the Usage section under the start button, made in the
 HTML itself, so it works without JavaScript:
 
 - The plain numbers of the last 200 days and of today (from midnight UTC):
-  the demo vaults used, the UI operations and the MCP calls. Below them the
-  visitors turned away because no vault was ready, those turned away because
-  the demo was full and how long a start took.
+  the demo vaults used, the UI operations and the MCP calls.
 - The unexpected errors (the ones under Errors) beside them, with the time of
   the last one today or "none today". They cover the last 7 days or the time
   since the running version first showed up, whichever is longer. So a fix
   clears them 7 days after its release at the latest. The Errors table covers
   the same window. The stats keep one row per error with its count across all
   time. An error last seen in the window counts with its whole count.
-- How long the last `DEMO_STATS_DEMOS` (30) demos that loaded and ended were
-  actively used in the browser: the shortest, the median, the average and
-  the longest time. They show as M:SS or H:MM:SS with the count of demos
-  found (fewer early on). They are the newest entries of `ended_active` across the
-  samples of the 200 days. The line then says how many started demos never
-  loaded (the sum of `ended_unloaded`) when there are any. Before the first
-  demo ends it says "No demo has ended yet."
+- Under the tiles a line says what the totals cover. A short list follows
+  with one row. **Time in use** is the median time the last
+  `DEMO_STATS_DEMOS` (30) demos that loaded and ended were actively used in
+  the browser. It shows as M:SS or H:MM:SS with the count of demos found
+  (fewer early on). They are the newest entries of `ended_active` across the
+  samples of the 200 days. Before the first of them ends the row says "no demo
+  has ended yet".
+- The closed section **How this demo server is doing** holds the numbers
+  about the machine and setup that run the demo rather than about bwtidy. Its
+  list has these rows:
+    - **Had to wait** sums `turned_away_no_vault` and `turned_away_full`. In
+      parentheses follow how many visitors got in on a retry
+      (`got_in_after_waiting`) and how many found the demo full. The start
+      page retries by itself, so neither reason turns a visitor away for good.
+    - **Left during start** counts the demos that never loaded (the sum of
+      `ended_unloaded`).
+    - **Start time** is the average and longest wait from the click until the
+      hand out. It depends on the hardware and shows from the first start on.
+    - **Instant starts** counts the starts a warm session served (`warm_starts`)
+      out of all starts. It shows whether keeping a session ready works and
+      shows from the first start on.
+- The list is a grid of two columns, the terms as wide as the longest. On a
+  narrow screen a value wraps under itself and never under its term.
 - A bar per UTC day of the last 14 days with today included. Each bar is the
   most demo sessions active at once that day. A sample's warm sessions are
   workers but no visitors, so they are left out (never below 0). The capacity

@@ -106,6 +106,7 @@ class Counters:
         self.no_vault = 0
         self.full = 0
         self.got_in = 0
+        self.warm_starts = 0
         self.wait_ms_total = 0
         self.wait_ms_max = 0
         ## the active seconds of the demos that loaded and ended, and the count of those that
@@ -133,6 +134,10 @@ class Counters:
         """A visitor got a vault on a retry."""
         self.got_in += 1
 
+    def warm_started(self) -> None:
+        """A visitor got a session that was kept ready."""
+        self.warm_starts += 1
+
     def ended(self, activity: Activity) -> None:
         """A handed-out demo ended, with what its browser reported."""
         if activity.loaded:
@@ -147,6 +152,7 @@ class Counters:
             "turned_away_no_vault": self.no_vault,
             "turned_away_full": self.full,
             "got_in_after_waiting": self.got_in,
+            "warm_starts": self.warm_starts,
             "wait_ms_total": self.wait_ms_total,
             "wait_ms_max": self.wait_ms_max,
             "ended_active": self.ended_active,
@@ -154,7 +160,7 @@ class Counters:
             "warm": self.warm(),
             **(self.status or {}),
         }
-        self.sessions = self.no_vault = self.full = self.got_in = 0
+        self.sessions = self.no_vault = self.full = self.got_in = self.warm_starts = 0
         self.wait_ms_total = self.wait_ms_max = 0
         self.ended_active = []
         self.ended_unloaded = 0
@@ -186,9 +192,10 @@ def summed(name: str) -> str:
 
 def extras(conn: sqlite3.Connection, start: str) -> dict[str, Any]:
     """The demo's own totals of the samples since start."""
-    vaults, no_vault, full, got_in, waited, longest = conn.execute(
+    vaults, no_vault, full, got_in, warm, waited, longest = conn.execute(
         f"SELECT coalesce(sum({number('sessions')}), 0), {summed('turned_away_no_vault')},"
         f" {summed('turned_away_full')}, {summed('got_in_after_waiting')},"
+        f" {summed('warm_starts')},"
         f" coalesce(sum({number('wait_ms_total')}), 0), max({number('wait_ms_max')})"
         " FROM capacity WHERE at >= ?",
         (start,),
@@ -198,6 +205,7 @@ def extras(conn: sqlite3.Connection, start: str) -> dict[str, Any]:
         "turned_away_no_vault": no_vault,
         "turned_away_full": full,
         "got_in_after_waiting": got_in,
+        "warm_starts": warm,
         "wait_seconds_average": round(waited / vaults / 1000, 1) if vaults else None,
         "wait_seconds_longest": round(longest / 1000, 1) if longest else None,
     }
@@ -471,22 +479,51 @@ def clock(value: int) -> str:
     return f"{hours}:{minutes:02}:{secs:02}" if hours else f"{minutes}:{secs:02}"
 
 
-def active_line(active: dict[str, Any]) -> str:
+def time_in_use(active: dict[str, Any]) -> str:
     demos = active["demos"]
-    unloaded = active["never_loaded"]
-    if not demos and not unloaded:
-        return "No demo has ended yet."
-    line = (
-        f"Last {demos} demo{'' if demos == 1 else 's'}, time actively used:"
-        f" {clock(active['min'])} at least,"
-        f" {clock(active['median'])} median, {clock(active['average'])} on average"
-        f" and {clock(active['max'])} at most."
-        if demos
-        else "No demo that loaded has ended yet."
-    )
-    if unloaded:
-        line += f" {count(unloaded)} demo{'' if unloaded == 1 else 's'} started but never loaded."
-    return line
+    if not demos:
+        return "no demo has ended yet"
+    return f"{clock(active['median'])} median, last {count(demos)} demo{'' if demos == 1 else 's'}"
+
+
+def facts_list(rows: list[tuple[str, str]]) -> str:
+    items = "".join(f"<dt>{term}</dt><dd>{value}</dd>" for term, value in rows)
+    return f'<dl class="facts-list">{items}</dl>'
+
+
+def server_part(demo: dict[str, Any]) -> str:
+    """The collapsed section of the numbers about the machine and setup that run the demo."""
+    full = demo["turned_away_full"]
+    waited = demo["turned_away_no_vault"] + full
+    rows = [
+        (
+            "Had to wait",
+            f"{count(waited)} ({count(demo['got_in_after_waiting'])} got in,"
+            f" {count(full)} because the demo was full)",
+        ),
+        ("Left during start", count(demo["active_time"]["never_loaded"])),
+    ]
+    if demo["wait_seconds_average"] is not None:
+        rows.append(
+            (
+                "Start time",
+                f"{seconds(demo['wait_seconds_average'])} on average,"
+                f" {seconds(demo['wait_seconds_longest'])} at most",
+            )
+        )
+    if demo["vaults_started"]:
+        rows.append(
+            (
+                "Instant starts",
+                f"{count(demo['warm_starts'])} of {count(demo['vaults_started'])}"
+                " (a demo was kept ready)",
+            )
+        )
+    return f"""<details class="demo-server">
+    <summary>How this demo server is doing</summary>
+    <p class="facts">Numbers about the machine and setup that run this demo, not about bwtidy.</p>
+    {facts_list(rows)}
+  </details>"""
 
 
 def tile(value: str, label: str, today_text: str) -> str:
@@ -669,19 +706,6 @@ def render(usage: dict[str, Any] | None) -> str:
             errors_tile(usage["errors"], demo["errors_window"], day),
         ]
     )
-    facts = [
-        f"In the last {usage['days']} days, today counted from midnight UTC.",
-        f"Turned away because no demo vault was ready: {count(demo['turned_away_no_vault'])}"
-        f" ({count(day['turned_away_no_vault'])} today).",
-        f"Turned away because the demo was full: {count(demo['turned_away_full'])}"
-        f" ({count(day['turned_away_full'])} today).",
-    ]
-    if demo["wait_seconds_average"] is not None:
-        facts.append(
-            f"Starting a demo took {seconds(demo['wait_seconds_average'])} on average"
-            f" and {seconds(demo['wait_seconds_longest'])} at most."
-        )
-    facts.append(active_line(demo["active_time"]))
     chart_rows = [
         [
             html.escape(row["day"]),
@@ -727,7 +751,9 @@ def render(usage: dict[str, Any] | None) -> str:
   <h2 id="usage-title">Usage</h2>
   <p>{LINE}</p>
   <div class="tiles">{tiles}</div>
-  <p class="facts">{" ".join(facts)}</p>
+  <p class="facts">Totals for the last {usage["days"]} days. Today starts at midnight UTC.</p>
+  {facts_list([("Time in use", time_in_use(demo["active_time"]))])}
+  {server_part(demo)}
   <h3>Most sessions at once per day, last {chart_days} days</h3>
   <div id="usage-chart" class="chart" data-src="/demo/stats.json" aria-hidden="true" hidden></div>
   <details>

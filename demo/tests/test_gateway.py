@@ -643,6 +643,8 @@ def test_a_post_with_the_same_id_after_the_start_gets_the_same_answer(env: Env):
     extra = env.demo.counters.extra()
     assert extra["sessions"] == 1
     assert extra["got_in_after_waiting"] == 0
+    ## a start that logs a vault in was kept ready for no one
+    assert extra["warm_starts"] == 0
 
 
 def test_a_start_id_is_forgotten_120_seconds_after_the_start(
@@ -1398,7 +1400,9 @@ def test_one_session_is_warmed_after_the_start_and_a_click_takes_it(tmp_path: Pa
         ## the next one is warmed at once
         wait_for(lambda: len(env.controller.taken) == 2 and len(env.demo.ready) == 1, "the next")
         assert env.demo.ready[0].key.email == env.controller.taken[1]
-        assert env.demo.counters.extra()["sessions"] == 1
+        extra = env.demo.counters.extra()
+        assert extra["sessions"] == extra["warm_starts"] == 1
+        assert env.demo.counters.extra()["warm_starts"] == 0
         assert len(env.gateway._routes) == 1
     ## the warm worker ends like every worker when the wrapper stops
     assert sorted(env.controller.released) == sorted(env.controller.taken)
@@ -1412,6 +1416,17 @@ def test_a_retry_can_get_a_warm_session(tmp_path: Path):
         assert routed(env, response) == warm
         extra = env.demo.counters.extra()
         assert extra["sessions"] == extra["got_in_after_waiting"] == 1
+
+
+def test_an_uncounted_warm_start_counts_nothing(tmp_path: Path):
+    with open_env(tmp_path, demo={"warm": 1, "uncounted_key": UNCOUNTED_KEY}) as env:
+        wait_warm(env)
+        warm = env.demo.ready[0].key.email
+        cookies = {demo_gateway.UNCOUNTED_COOKIE: UNCOUNTED_KEY}
+        response = env.request("POST", "/demo/start", cookies=cookies)
+        assert routed(env, response) == warm
+        extra = env.demo.counters.extra()
+        assert extra["sessions"] == extra["warm_starts"] == 0
 
 
 def test_a_click_while_a_session_is_warmed_waits_for_it(
@@ -1438,6 +1453,7 @@ def test_a_click_while_a_session_is_warmed_waits_for_it(
             assert response.status_code == 303
             assert response.headers["location"] == "/"
             assert routed(env, response) == env.controller.taken[0]
+            assert env.demo.counters.extra()["warm_starts"] == 1
             wait_warm(env)
             assert env.demo.ready[0].key.email == env.controller.taken[1]
     finally:
