@@ -200,6 +200,25 @@
       .facts {
         font-size: 0.9rem;
       }
+      .facts-list {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        column-gap: 1.5rem;
+        row-gap: 0.25rem;
+        margin: 0;
+        font-size: 0.9rem;
+        color: var(--muted);
+      }
+      .facts-list dt {
+        color: var(--text);
+      }
+      .facts-list dd {
+        min-width: 0;
+        margin: 0;
+      }
+      details.demo-server {
+        margin-top: 1rem;
+      }
       .chart {
         min-height: 16rem;
         margin-inline: calc(-1 * var(--card-pad));

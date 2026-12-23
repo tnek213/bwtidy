@@ -755,9 +755,11 @@ class Demo:
             raise
         return Session(key, worker, cookie)
 
-    def hand_out(self, session: Session, began: float, counted: bool, retry: bool) -> Outcome:
+    def hand_out(
+        self, session: Session, began: float, counted: bool, retry: bool, warm: bool = False
+    ) -> Outcome:
         """The session's routing cookie: from here on a browser reaches its worker. An uncounted
-        session leaves nothing in the usage stats."""
+        session leaves nothing in the usage stats. warm is a session that was kept ready."""
         token = self.gateway.issue(session.key, None)
         self.started[session.key] = time.monotonic()
         if not counted:
@@ -769,6 +771,8 @@ class Demo:
             self.counters.started(time.monotonic() - began)
             if retry:
                 self.counters.got_in_after_waiting()
+            if warm:
+                self.counters.warm_started()
         self._wake.set()
         return token, session.cookie
 
@@ -804,7 +808,7 @@ class Demo:
         began = time.monotonic()
         session = self.take_ready() or await self.claim_warming()
         if session is not None:
-            return self.hand_out(session, began, counted, retry)
+            return self.hand_out(session, began, counted, retry, warm=True)
         count_refusal = counted and not retry
         try:
             session = await self.prepare("The demo start")
