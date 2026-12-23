@@ -53,11 +53,11 @@ Dependabot's pull request for a new Bitwarden CLI changes only
 by itself. It runs `scripts/update-deps --cli-pin`, which writes the tag and
 the commit in `docker/bitwarden-cli/source.json` and the version in
 `docs/restore.py` (the line `CLI_VERSION`). It commits them as the repo's
-GitHub App
-([The GitHub App of Dependabot's pull requests](#the-github-app-of-dependabots-pull-requests))
-with the subject "Pin the Bitwarden CLI source to cli-vVERSION". `ci` runs on
-that commit by itself, and once it passes you merge with a merge commit as
-usual.
+GitHub App ([The GitHub App][app]) with the subject "Pin the Bitwarden CLI
+source to cli-vVERSION". `ci` runs on that commit by itself, and once it
+passes you merge with a merge commit as usual.
+
+[app]: #the-github-app-of-dependabots-pull-requests
 
 With `--pr N`, the number of the pull request that the workflow passes, the
 script also writes the pull request's release note under `## Unreleased` in
@@ -144,7 +144,8 @@ and `ci` fails on a stale one:
 The workflow "Dependabot refresh" (`.github/workflows/dependabot-refresh.yml`)
 writes them by itself. "Dependabot CLI pin trigger" starts it, as it starts
 the CLI pin above, and it commits as the same GitHub App, so `ci` runs on the
-commit by itself. Its subject names what it wrote, such as "List the new versions on the About page".
+commit by itself. Its subject names what it wrote, such as "List the new
+versions on the About page".
 
 It differs from the CLI pin in what it runs. `scripts/third-party` reads the
 licenses from the installed packages, so the refresh installs the pull
