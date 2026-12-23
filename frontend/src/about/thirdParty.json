@@ -316,7 +316,7 @@
   },
   {
     "name": "@types/react",
-    "version": "19.3.3",
+    "version": "19.3.4",
     "ecosystem": "npm",
     "license": "MIT",
     "direct": false
