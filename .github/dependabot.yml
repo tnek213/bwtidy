@@ -7,9 +7,10 @@
 #
 # A version update waits after a release, as a compromised release is usually pulled within days:
 # 7 days for uv, npm and GitHub Actions packages (14 for a new major version of an npm or uv
-# package). The base images of the root Dockerfile wait 1 day, as their bumps carry Debian's
-# security fixes. The demo's images and the Compose files wait 3 days. The cooldown never delays a
-# security update.
+# package). The Bitwarden CLI waits 60 days, so self-hosted Vaultwarden servers can catch up with
+# what a new CLI needs. The base images of the root Dockerfile wait 1 day, as their bumps carry
+# Debian's security fixes. The demo's images and the Compose files wait 3 days. The cooldown never
+# delays a security update.
 version: 2
 updates:
   - package-ecosystem: uv
@@ -53,12 +54,14 @@ updates:
 
   # the Bitwarden CLI of the image, pinned to one version in its package.json. Its pull requests get
   # the pin commit, with their release note, from dependabot-cli-pin.yml by themselves and merge
-  # once ci passes on it. The 7 days of its cooldown are the only wait before they merge.
+  # once ci passes on it. The 60 days of its cooldown, so self-hosted Vaultwarden servers can catch
+  # up with what a new CLI needs, are the only wait before they merge. A security update does not
+  # wait.
   - package-ecosystem: npm
     directory: /docker/bitwarden-cli
     cooldown:
-      default-days: 7
-      semver-major-days: 14
+      default-days: 60
+      semver-major-days: 60
     schedule:
       interval: weekly
     groups:
