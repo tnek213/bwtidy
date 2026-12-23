@@ -336,6 +336,13 @@
     "direct": false
   },
   {
+    "name": "ag-charts-types",
+    "version": "15.0.0",
+    "ecosystem": "npm",
+    "license": "MIT",
+    "direct": false
+  },
+  {
     "name": "ag-grid-community",
     "version": "36.3.0",
     "ecosystem": "npm",
@@ -343,8 +350,15 @@
     "direct": true
   },
   {
+    "name": "ag-grid-community",
+    "version": "37.0.0",
+    "ecosystem": "npm",
+    "license": "MIT",
+    "direct": true
+  },
+  {
     "name": "ag-grid-react",
-    "version": "36.3.0",
+    "version": "37.0.0",
     "ecosystem": "npm",
     "license": "MIT",
     "direct": true
@@ -352,6 +366,13 @@
   {
     "name": "ag-stack",
     "version": "36.3.0",
+    "ecosystem": "npm",
+    "license": "MIT",
+    "direct": false
+  },
+  {
+    "name": "ag-stack",
+    "version": "37.0.0",
     "ecosystem": "npm",
     "license": "MIT",
     "direct": false
