@@ -22,7 +22,7 @@ from bwtidy.backups import (
     personal_export_items,
     reencrypt_all,
 )
-from bwtidy.bw import BwClient, BwError, BwUnavailable
+from bwtidy.bw import BwClient, BwError, BwUnavailable, ServerVersion, read_server_version
 from bwtidy.config import HEARTBEAT_TIMEOUT, IDLE_TIMEOUT
 from bwtidy.vault import (
     Formats,
@@ -127,8 +127,10 @@ class SessionManager:
         heartbeat_timeout: float = HEARTBEAT_TIMEOUT,
         idle_timeout: float = IDLE_TIMEOUT,
         bw_bin: str = "bw",
+        read_server: Callable[[str | None], Awaitable[ServerVersion | None]] = read_server_version,
     ) -> None:
         self.client = client
+        self._read_server = read_server
         self.bw_bin = bw_bin
         self.cache = cache
         self.tool_note_id = tool_note_id
@@ -157,6 +159,8 @@ class SessionManager:
         self.mcp_enabled = False
         ## what the one-time migration of the note's plain passwords did to the backups, else None
         self.backup_reencryption: ReencryptResult | None = None
+        ## the Vaultwarden release the server told at this session's unlock (bw/server_version.py)
+        self.server: ServerVersion | None = None
         ## a worker: its first session that ends for good is its last, and it takes no new one
         ## from the moment that end starts
         self.one_session = False
@@ -292,12 +296,15 @@ class SessionManager:
         salt = secrets.token_bytes(16)
         ## the hash runs in its thread while the steps below wait for bw serve
         hashing = asyncio.ensure_future(asyncio.to_thread(passphrase.hash_password, password, salt))
+        reading: asyncio.Future[ServerVersion | None] | None = None
         try:
             await self.client.sync()
             log.info("Login: synced")
             await self.cache.load()
             log.info("Login: cache loaded")
-            await self._check_unlocked()
+            server_url = await self._check_unlocked()
+            ## asked beside the steps below, it waits for the server alone
+            reading = asyncio.ensure_future(self._read_server(server_url))
             note = await ensure_tool_note(
                 self.client,
                 self.cache,
@@ -310,9 +317,12 @@ class SessionManager:
                 log.info("Turned on master password re-prompt for the bwtidy note")
             reencryption = await self._check_backups(note, password)
             log.info("Login: backups checked")
+            server = await self._server_version(reading)
             digest = await hashing
         except BaseException:
             hashing.cancel()
+            if reading is not None:
+                reading.cancel()
             await self._lock_bw_serve()
             self.cache.clear()
             if self.formats is not None:
@@ -333,6 +343,7 @@ class SessionManager:
         self._last_activity = now
         self.mcp_enabled = False
         self.backup_reencryption = reencryption
+        self.server = server
         log.info("Vault unlocked, session started")
         ## the hooks are side effects of an unlock that already happened
         try:
@@ -375,8 +386,20 @@ class SessionManager:
             raise BwUnavailable("bw serve has not finished locking the vault, try again")
         log.info("Login: the lock of bw serve ended, waited %.1f s more", loop.time() - started)
 
-    async def _check_unlocked(self) -> None:
+    @staticmethod
+    async def _server_version(
+        reading: asyncio.Future[ServerVersion | None],
+    ) -> ServerVersion | None:
+        """The server's release, None when asking it failed: that never fails the login."""
+        try:
+            return await reading
+        except Exception as error:
+            log.warning("Login: the server check failed (%s)", type(error).__name__)
+            return None
+
+    async def _check_unlocked(self) -> str | None:
         """Fail the login unless bw serve reports the vault unlocked once the cache is loaded.
+        Answers the URL of the server bw is logged in to.
 
         A lock that lands during the login leaves bw serve locked behind an unlock that
         answered: the cache load then reads nothing it can decrypt.
@@ -386,6 +409,8 @@ class SessionManager:
             log.warning("Login: unlock check failed, bw serve does not report the vault unlocked")
             raise BwError("bw serve locked the vault again during the login, try again")
         log.info("Login: unlock checked")
+        url = status.get("serverUrl")
+        return url if isinstance(url, str) else None
 
     async def _check_backups(self, note: dict[str, Any], password: str) -> ReencryptResult | None:
         """Tell whether the master password changed since the last login, and what that makes
@@ -528,6 +553,7 @@ class SessionManager:
         self._verifier = None
         self.mcp_enabled = False
         self.backup_reencryption = None
+        self.server = None
         if self.generations is not None:
             self.generations.end()
         self.cache.clear()

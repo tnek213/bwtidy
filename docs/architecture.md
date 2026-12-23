@@ -15,8 +15,9 @@ bwtidy talks to three things outside its container. Your browser loads the web
 page and calls the HTTP API. An MCP client such as an AI agent calls the MCP
 server with its token. Both reach bwtidy over HTTP.
 
-The vault server is the third. Only the Bitwarden CLI (`bw`) that each
-worker runs opens a connection to it.
+The vault server is the third. The Bitwarden CLI (`bw`) that each worker
+runs makes every read and write of the vault. At each unlock the worker also
+asks the server which Vaultwarden version it runs (`bw/server_version.py`).
 
 ## The container and its processes
 

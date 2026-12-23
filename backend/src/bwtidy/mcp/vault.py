@@ -8,6 +8,7 @@ from typing import Any
 
 from mcp.server.mcpserver.exceptions import ToolError
 
+from bwtidy.bw import warning
 from bwtidy.items.coordinates import (
     HIDDEN_FIELD,
     ITEM_TYPES,
@@ -138,6 +139,10 @@ class AgentVault:
 
     def enabled(self) -> bool:
         return self._session.unlocked and self._session.mcp_enabled and self._cache.loaded
+
+    def server_warning(self) -> str | None:
+        """The warning about the server's Vaultwarden release, None when there is none."""
+        return warning(self._session.server)
 
     def _raw_items(self) -> list[dict[str, Any]]:
         note = find_tool_note(self._cache, self._session.tool_note_id)

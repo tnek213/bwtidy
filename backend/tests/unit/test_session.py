@@ -27,6 +27,7 @@ from bwtidy import session as session_module
 from bwtidy.backups.collect import create_backup
 from bwtidy.backups.crypto import decrypt_backup
 from bwtidy.backups.files import BackupError
+from bwtidy.bw.server_version import NOT_VAULTWARDEN, TESTED, ServerVersion
 from bwtidy.config import HEARTBEAT_TIMEOUT, Policy
 from bwtidy.db import BACKUP_GENERATION, HIDDEN_IDENTITY, TOOL_NOTE_ID, Database
 from bwtidy.protocol import DB_FILE, REQUEST_HEADER
@@ -1398,3 +1399,67 @@ def test_a_login_without_premium_stops_when_the_export_fails(
         assert bw.put == []
         assert env.state() == "locked"
         assert not bw.unlocked
+
+
+def test_a_login_reads_the_server_version_once_from_the_server_bw_is_logged_in_to(env: AppEnv):
+    env.login()
+    assert env.server_urls == ["https://vaultwarden"]
+    assert env.session.server == ServerVersion(vaultwarden=True, release=TESTED)
+    env.client.get("/api/session")
+    env.client.get("/api/dummy")
+    assert env.server_urls == ["https://vaultwarden"]
+    env.client.delete("/api/session")
+    assert env.session.server is None
+    env.login()
+    assert env.server_urls == ["https://vaultwarden", "https://vaultwarden"]
+
+
+@pytest.mark.parametrize(
+    "server",
+    [
+        ServerVersion(vaultwarden=True, release=TESTED),
+        ServerVersion(vaultwarden=True, release=(1, 38, 0)),
+        NOT_VAULTWARDEN,
+        None,
+    ],
+)
+def test_no_server_warning_at_the_tested_version_or_later_or_on_another_server(
+    env: AppEnv, server: ServerVersion | None
+):
+    env.server_version = server
+    assert "serverWarning" not in env.login().json()
+    assert "serverWarning" not in env.client.get("/api/session").json()
+
+
+def test_the_session_warns_about_a_vaultwarden_older_than_the_tested_one(env: AppEnv):
+    env.server_version = ServerVersion(vaultwarden=True, release=(1, 37, 4))
+    expected = (
+        "Your Vaultwarden server runs 1.37.4, older than 1.37.5, the version bwtidy is tested"
+        " with. Changes may fail. Update the server to be safe."
+    )
+    assert env.login().json()["serverWarning"] == expected
+    assert env.client.get("/api/session").json()["serverWarning"] == expected
+    env.client.delete("/api/session")
+    assert "serverWarning" not in env.client.get("/api/session").json()
+
+
+def test_the_session_warns_about_a_vaultwarden_whose_version_cannot_be_read(env: AppEnv):
+    env.server_version = ServerVersion(vaultwarden=True)
+    text = env.login().json()["serverWarning"]
+    assert text.startswith("bwtidy could not read the version of your Vaultwarden server.")
+
+
+def test_a_failing_server_check_never_fails_the_login(
+    env: AppEnv, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    async def fail(url: str | None) -> ServerVersion | None:
+        raise RuntimeError("https://secret.example")
+
+    monkeypatch.setattr(env.session, "_read_server", fail)
+    with caplog.at_level(logging.WARNING, logger="bwtidy"):
+        response = env.login()
+    assert response.status_code == 200
+    assert "serverWarning" not in response.json()
+    assert env.session.server is None
+    assert "Login: the server check failed (RuntimeError)" in caplog.text
+    assert_absent("secret.example", caplog.text, "the log")

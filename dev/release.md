@@ -130,6 +130,10 @@ scripts/update-deps --cli-pin --root DIR  # another checkout, DIR
 
 Check a change to the workflow with actionlint, as for the docs workflow below.
 
+A CLI update that needs a newer Vaultwarden sets `MINIMUM` in
+`backend/src/bwtidy/bw/server_version.py`. A bump of the Vaultwarden pin in
+`compose.dev.yaml` and `compose.demo.yaml` may raise `TESTED` there.
+
 ### The refresh of Dependabot's pull requests
 
 Dependabot's pull requests for the backend (`dependabot/uv/backend/`) and the

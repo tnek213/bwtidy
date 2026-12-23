@@ -16,10 +16,12 @@ import httpx2 as httpx
 import pytest
 
 import bwtidy.backups.reader as reader
+import bwtidy.bw.server_version as server_version
 import bwtidy.queue.autocommit as autocommit
 import bwtidy.queue.commit as commit
 from bwtidy.backups.crypto import write_encrypted
 from bwtidy.backups.files import BackupError
+from bwtidy.bw.server_version import ServerVersion
 from bwtidy.operations import Operation, parse_operations, refreshed, touched
 from bwtidy.protocol import DB_FILE
 from bwtidy.queue.state import dump_operation
@@ -1288,3 +1290,36 @@ def test_restore_into_an_organization_with_every_collection_deleted_says_so(renv
     assert outcome["failed"] == outcome["ids"]
     assert ("POST", "/move/note-1/o1") not in env.bw.requests
     assert env.item("note-1").get("organizationId") is None
+
+
+REFUSED = (
+    "Your Vaultwarden server runs 1.37.5. bwtidy needs Vaultwarden 1.38.0 or later to change "
+    "your vault. Update the server, then try again."
+)
+
+
+def test_a_server_older_than_the_minimum_fails_edits_and_restores_and_writes_nothing(
+    renv: AppEnv, monkeypatch: pytest.MonkeyPatch
+):
+    env = renv
+    applied = enqueue_dict(env, env.set_leaf("login-1", "name", "Mail"), "rename mail")
+    assert approve(env, applied).json()["applied"] == [applied]
+    [row] = env.change_log()
+    monkeypatch.setattr(server_version, "MINIMUM", (1, 38, 0))
+    env.session.server = ServerVersion(vaultwarden=True, release=(1, 37, 5))
+    ## queuing keeps working, only the commit is refused
+    edit = enqueue_dict(env, env.set_leaf("card-1", "name", "Card"), "rename card")
+    restore = {**env.plan(row["id"]).json()["operation"], "backup": env.login_backup}
+    response = enqueue_ui(env, restore)
+    assert response.status_code == 201, response.text
+    [restored] = response.json()["ids"]
+    put = list(env.bw.put)
+    backups = list(env.backups)
+    response = approve(env, edit, restored)
+    assert response.status_code == 200
+    assert response.json()["failed"] == [edit, restored]
+    for entry_id in (edit, restored):
+        assert entry(env, entry_id)["result"] == {"error": "invalid", "detail": REFUSED}
+    assert env.bw.put == put
+    assert env.backups == backups
+    assert len(env.change_log()) == 1

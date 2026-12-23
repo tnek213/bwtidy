@@ -22,6 +22,9 @@ Changes on main that are not yet in a versioned Docker image.
 - See the demo's time in use as a short list under its usage tiles, with the
   numbers about its server in a closed section
   ([#623](https://github.com/tnek213/bwtidy/pull/623))
+- See a warning when your Vaultwarden server is older than the version bwtidy
+  is tested with
+  ([#625](https://github.com/tnek213/bwtidy/pull/625))
 
 ## 1.0.0-beta.17
 

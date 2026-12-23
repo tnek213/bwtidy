@@ -26,8 +26,10 @@ from typing import Any, get_args
 import httpx2 as httpx
 import pytest
 
+import bwtidy.bw.server_version as server_version
 from bwtidy.backups.crypto import decrypt_backup
 from bwtidy.backups.files import BackupError, BackupInfo
+from bwtidy.bw.server_version import ServerVersion
 from bwtidy.items.ssh_keys import derive
 from bwtidy.operations import Operation, SetLeaf
 from bwtidy.writes.path import APPLY, SYNC_MAX_AGE
@@ -968,3 +970,42 @@ def test_every_entry_of_apply_takes_the_operation_class_it_is_paired_with():
     for cls, fn in APPLY.items():
         [_path, _write, op] = inspect.signature(fn).parameters.values()
         assert op.annotation in (cls, cls.__name__), f"the entry of {cls.__name__}"
+
+
+def too_old(env: AppEnv, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Set a minimum above the server's release, answer the refusal's text."""
+    monkeypatch.setattr(server_version, "MINIMUM", (1, 38, 0))
+    env.session.server = ServerVersion(vaultwarden=True, release=(1, 37, 5))
+    return (
+        "Your Vaultwarden server runs 1.37.5. bwtidy needs Vaultwarden 1.38.0 or later to "
+        "change your vault. Update the server, then try again."
+    )
+
+
+def test_a_server_older_than_the_minimum_refuses_every_write_before_anything(
+    env: AppEnv, monkeypatch: pytest.MonkeyPatch
+):
+    refused = too_old(env, monkeypatch)
+    syncs = env.bw.calls(*SYNC)
+    response = env.post(
+        env.set_leaf("login-1", "login.username", "x"), env.set_leaf("card-1", "name", "Card")
+    )
+    assert response.status_code == 422
+    assert response.json() == {"detail": refused}
+    assert env.bw.calls(*SYNC) == syncs
+    assert env.bw.put == []
+    assert env.backups == [env.login_backup]
+    assert env.change_log() == []
+
+
+def test_the_minimum_leaves_browsing_alone(env: AppEnv, monkeypatch: pytest.MonkeyPatch):
+    too_old(env, monkeypatch)
+    assert env.client.get("/api/grid").status_code == 200
+    assert env.client.get("/api/backups").status_code == 200
+
+
+def test_a_server_at_the_minimum_writes(env: AppEnv, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(server_version, "MINIMUM", (1, 37, 5))
+    env.session.server = ServerVersion(vaultwarden=True, release=(1, 37, 5))
+    assert env.post(env.set_leaf("login-1", "login.username", "x")).status_code == 200
+    assert len(env.bw.put) == 1

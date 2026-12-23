@@ -6,6 +6,7 @@ import pytest
 from support.app import App, Elsewhere, tool_notes, without_premium
 from support.cli import EMAIL, SERVER, BwCli
 
+from bwtidy.bw.server_version import ServerVersion
 from bwtidy.vault.tool_note import (
     TOOL_NOTE_NAME,
     find_tool_note,
@@ -325,3 +326,11 @@ def test_a_save_without_premium_takes_the_archived_tool_note_out_of_the_archive(
         bw_cli.run("sync", session=key)
         if bw_cli.json("get", "item", note_id, session=key).get("archivedDate"):
             bw_cli.run("restore", "item", note_id, session=key)
+
+
+def test_the_login_reads_the_dev_stack_s_vaultwarden_as_1_37_5_and_shows_no_warning(app: App):
+    response = app.login()
+    assert response.status_code == 200
+    assert app.session.server == ServerVersion(vaultwarden=True, release=(1, 37, 5))
+    assert "serverWarning" not in response.json()
+    assert "serverWarning" not in app.client.get("/api/session").json()

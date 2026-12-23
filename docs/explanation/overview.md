@@ -3,9 +3,9 @@
 bwtidy is one Docker container. Inside it run a small web server called the
 gateway, one worker for each vault account in use and the official
 Bitwarden CLI. Your browser and your AI agent only ever talk to the gateway.
-Only the Bitwarden CLI talks to your server. bwtidy works with a vault on a
-Bitwarden or Vaultwarden server, which these docs call your vault and your
-server.
+Only the Bitwarden CLI reads and writes your vault on your server. bwtidy
+works with a vault on a Bitwarden or Vaultwarden server, which these docs call
+your vault and your server.
 
 bwtidy is made for a personal vault of a few hundred items whose custom field
 names have grown inconsistent. Some items may be shared through an
@@ -65,9 +65,9 @@ flowchart LR
 - In the vault itself bwtidy keeps one secure note of its own. See
   [The bwtidy note](tool-note.md).
 - bwtidy has no telemetry. It sends nothing to its author or anyone else.
-  The only connection out of the container is the one from the Bitwarden CLI
-  to your server. The usage stats you can turn on stay in a file on
-  your machine.
+  The only connections out of the container go to your server. Besides the
+  Bitwarden CLI's, each unlock asks it which Vaultwarden version it runs. The
+  usage stats you can turn on stay in a file on your machine.
 
 ## What happens when you use it
 
