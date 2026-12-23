@@ -8,6 +8,20 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+- Make the demo's Start demo button stand out
+  ([#616](https://github.com/tnek213/bwtidy/pull/616))
+- See on the demo's start page why operations were refused or failed, and which
+  requests it did not recognize
+  ([#617](https://github.com/tnek213/bwtidy/pull/617))
+- See the demo charts' legends stay on the same lines while you hover over
+  them ([#618](https://github.com/tnek213/bwtidy/pull/618))
+- Let the demo's operator leave their own visits out of the usage stats
+  ([#619](https://github.com/tnek213/bwtidy/pull/619))
+- Count a visitor who waits in a full demo once in its usage numbers
+  ([#621](https://github.com/tnek213/bwtidy/pull/621))
+- See the demo's time in use as a short list under its usage tiles, with the
+  numbers about its server in a closed section
+  ([#623](https://github.com/tnek213/bwtidy/pull/623))
 - Run the Bitwarden CLI 2026.11.2 in the image
   ([#604](https://github.com/tnek213/bwtidy/pull/604))
 

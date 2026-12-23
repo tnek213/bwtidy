@@ -11,6 +11,18 @@
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   }
 
+  function count(v) {
+    return v == null ? "" : String(v);
+  }
+
+  // the longest text a legend value can show, at least 4 digits for a count
+  function widestCount(values) {
+    var most = values.reduce(function (top, v) {
+      return v != null && v > top ? v : top;
+    }, 9999);
+    return count(most);
+  }
+
   function dayLabel(t) {
     var date = new Date(t * 1000);
     return date.getUTCMonth() + 1 + "/" + date.getUTCDate();
@@ -28,7 +40,7 @@
     var active = [];
     var capacity = [];
     var away = [];
-    var days = [];
+    var waited = [];
     var sampled = [];
     var known = null;
     for (var t = start; t <= end; t += DAY) {
@@ -42,7 +54,7 @@
       // a marker on the capacity line on each day with a visitor turned away
       var turned = day ? day.turned_away_no_vault + day.turned_away_full : 0;
       away.push(turned > 0 ? day.capacity : null);
-      days.push(day || null);
+      waited.push(day ? turned : null);
       sampled.push(Boolean(day));
     }
     // the days before the first sample take its capacity, so the line runs across the chart
@@ -54,7 +66,8 @@
     }
     return {
       data: [x, active, capacity, away],
-      days: days,
+      widest: ["2026-12-31", widestCount(active), widestCount(capacity), widestCount(waited)],
+      waited: waited,
       sampled: sampled,
       start: start,
       end: end,
@@ -85,6 +98,19 @@
       axes: [
         axis,
         Object.assign({}, axis, {
+          // as wide as its longest label, as the chart reaches the card's edge
+          size: function (u, values, axisIndex, cycle) {
+            var own = u.axes[axisIndex];
+            if (cycle > 1) {
+              return own._size;
+            }
+            var longest = (values || []).reduce(function (top, value) {
+              return value.length > top.length ? value : top;
+            }, "");
+            u.ctx.font = own.font[0];
+            var text = u.ctx.measureText(longest).width / (window.devicePixelRatio || 1);
+            return Math.ceil(own.ticks.size + own.gap + text) + 4;
+          },
           incrs: [1, 2, 5, 10, 20, 50, 100],
           values: function (u, ticks) {
             return ticks.map(function (tick) {
@@ -111,7 +137,7 @@
       },
     });
     function sampledValue(u, v, seriesIndex, index) {
-      return index == null || !found.sampled[index] || v == null ? "" : String(v);
+      return index == null || !found.sampled[index] ? "" : count(v);
     }
     opts.series = [
       {
@@ -138,7 +164,7 @@
         value: sampledValue,
       },
       {
-        label: "Turned away",
+        label: "Had to wait",
         stroke: awayColor,
         width: 0,
         paths: function () {
@@ -146,16 +172,7 @@
         },
         points: { show: true, size: 9, fill: awayColor, stroke: awayColor },
         value: function (u, v, seriesIndex, index) {
-          var day = index == null ? null : found.days[index];
-          if (!day) {
-            return "";
-          }
-          var total = day.turned_away_no_vault + day.turned_away_full;
-          if (!total) {
-            return "0";
-          }
-          var split = day.turned_away_no_vault + " no vault ready, " + day.turned_away_full + " full";
-          return total + " (" + split + ")";
+          return index == null ? "" : count(found.waited[index]);
         },
       },
     ];
@@ -173,6 +190,9 @@
         width: 0,
         paths: uPlot.paths.bars({ align: align, size: [0.35, 24] }),
         points: { show: false },
+        value: function (u, v) {
+          return count(v);
+        },
       };
     }
     opts.scales.x = { time: false, range: [-0.5, weeks.length - 0.5] };
@@ -199,7 +219,31 @@
     return opts;
   }
 
-  function draw(target, data, chartOptions, details) {
+  // Each value keeps the width of its longest text, so the hovered point never changes the
+  // legend's size and its lines depend on the chart's width alone.
+  function fitLegend(plot, widest, width) {
+    var legend = plot.root.querySelector(".u-legend");
+    if (!legend) {
+      return;
+    }
+    var cells = legend.querySelectorAll(".u-value");
+    for (var i = 0; i < cells.length && i < widest.length; i++) {
+      var shown = cells[i].textContent;
+      cells[i].style.minWidth = "";
+      cells[i].textContent = widest[i];
+      cells[i].style.minWidth = Math.ceil(cells[i].getBoundingClientRect().width) + "px";
+      cells[i].textContent = shown;
+    }
+    legend.classList.remove("wrap");
+    legend.style.width = "max-content";
+    var needed = legend.getBoundingClientRect().width;
+    legend.style.width = "";
+    if (needed > width) {
+      legend.classList.add("wrap");
+    }
+  }
+
+  function draw(target, data, chartOptions, widest, details) {
     var plot = null;
     var width = 0;
     function render() {
@@ -211,6 +255,7 @@
         plot.destroy();
       }
       plot = new uPlot(chartOptions(width), data, target);
+      fitLegend(plot, widest, width);
     }
     function fit() {
       if (target.clientWidth !== width) {
@@ -240,7 +285,7 @@
         var found = series(usage.demo);
         draw(box, found.data, function (width) {
           return options(width, found);
-        });
+        }, found.widest);
         var weeks = usage.demo.traffic.weeks;
         var traffic = document.getElementById("traffic-chart");
         if (traffic && weeks.length) {
@@ -249,9 +294,13 @@
             weeks.map(function (week) { return week.views; }),
             weeks.map(function (week) { return week.starts; }),
           ];
+          var longestWeek = weeks.reduce(function (top, week) {
+            return week.week.length > top.length ? week.week : top;
+          }, "");
+          var widest = ["Week of " + longestWeek, widestCount(data[1]), widestCount(data[2])];
           draw(traffic, data, function (width) {
             return trafficOptions(width, weeks);
-          }, document.getElementById("usage-extra"));
+          }, widest, document.getElementById("usage-extra"));
         }
       }
     })
