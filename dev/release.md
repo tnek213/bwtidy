@@ -114,7 +114,8 @@ be the trigger's `name:`, as a mismatch starts nothing and reports nothing.
   app's secrets.
 - It sends the files that the script changed to the API (GraphQL
   `createCommitOnBranch`), and GitHub signs the commit it makes there. The
-  trigger then runs again and the pin finds nothing to do.
+  trigger then runs again and the check stops at that commit, as Dependabot
+  did not write it.
 
 A pull request that pins the source already gets no commit. When Dependabot
 rebases its pull request (`@dependabot rebase`) the commit goes away and the
@@ -190,11 +191,17 @@ like any other push.
 
 The app is the maintainer's own, installed on this repo only, without a
 webhook. Its one permission is Contents read and write. Its client ID and a
-private key are the secrets `DEPENDABOT_APP_CLIENT_ID` and
-`DEPENDABOT_APP_PRIVATE_KEY`, in both the Actions and the Dependabot secrets of
-the repo, as a run that Dependabot starts may get only the latter. A run
-without them stops at the step "Check the app's secrets" and names them. A new
-private key replaces the old one in both places.
+private key are the Actions secrets `DEPENDABOT_APP_CLIENT_ID` and
+`DEPENDABOT_APP_PRIVATE_KEY`. They stay out of the Dependabot secrets, as runs
+of `workflow_run` and `workflow_dispatch` get the Actions secrets and no other
+workflow needs the key. A run without them stops at the step "Check the app's
+secrets" and names them.
+
+The app's commit starts the trigger again, as any push does. The check of
+both workflows then stops without a failure when the newest commit's author
+is not `dependabot[bot]`, so a refresh whose output never settles cannot
+commit forever. A run by hand skips that check. When Dependabot rebases its
+pull request, its own commit is the newest again and the workflows run.
 
 ## The version
 

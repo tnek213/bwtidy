@@ -180,6 +180,7 @@ def check_pull_request(
     fields: list[str],
     run: dict[str, str] | None = None,
     numbers: str = "606",
+    author: str = "dependabot[bot]",
 ) -> subprocess.CompletedProcess:
     """Run the check by hand for 606, or for the triggering run of a branch and commit."""
     listing = "\t".join(fields)
@@ -187,6 +188,7 @@ def check_pull_request(
     gh = (
         f'echo "$*" >>{calls}\n'
         f'case "$*" in *--method*) printf "{numbers}" ;; '
+        f"*/commits/*) printf '%s' '{author}' ;; "
         f"*) printf '%s\\n' '{listing}' ;; esac"
     )
     env = fake_bin(tmp_path, gh)
@@ -218,7 +220,33 @@ def test_the_check_finds_the_pull_request_of_the_triggering_run(tmp_path):
         f"-f head=tnek213:{BRANCH} --jq .[].number",
         f"api repos/{REPO}/pulls/606 --jq "
         '[.user.login, .head.repo.full_name // "", .head.ref, .head.sha, .base.ref, .state] | @tsv',
+        f'api repos/{REPO}/commits/{SHA} --jq .author.login // ""',
     ]
+
+
+@pytest.mark.parametrize("author", ["bwtidy-dependabot-tnek213[bot]", "github-actions[bot]", ""])
+def test_the_check_stops_quietly_on_a_commit_that_is_not_dependabots(tmp_path, author):
+    run = {"RUN_BRANCH": BRANCH, "RUN_SHA": SHA}
+    answer = check_pull_request(
+        tmp_path, [*PULL_REQUEST, "open"], run, numbers="606\\n", author=author
+    )
+    assert answer.returncode == 0, answer.stderr
+    assert "not Dependabot, so nothing runs" in answer.stdout
+    assert (tmp_path / "output").read_text() == ""
+    assert REFRESH["if"] == "${{ needs.check.outputs.sha != '' }}"
+
+
+def test_a_run_by_hand_goes_on_after_a_commit_that_is_not_dependabots(tmp_path):
+    answer = check_pull_request(tmp_path, [*PULL_REQUEST, "open"], author="someone")
+    assert answer.returncode == 0, answer.stderr
+    assert (tmp_path / "output").read_text().startswith("number=606")
+
+
+def test_no_secret_reaches_the_workflow_or_a_job_as_a_whole():
+    assert "env" not in WORKFLOW
+    for job in WORKFLOW["jobs"].values():
+        assert "env" not in job
+        assert "secrets" not in job
 
 
 @pytest.mark.parametrize(

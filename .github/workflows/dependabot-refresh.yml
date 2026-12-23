@@ -85,10 +85,21 @@ jobs:
             echo "pull request $NUMBER has moved on from the triggering run, whose own run follows" >&2
             exit 1
           fi
+          # a commit of this workflow (or anyone but Dependabot) starts it again: it stops there, so
+          # a refresh that never settles cannot commit forever. A run by hand still goes on
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
+            author=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '.author.login // ""')
+            if [ "$author" != 'dependabot[bot]' ]; then
+              echo "the newest commit of pull request $NUMBER is by '$author', not Dependabot, so nothing runs"
+              exit 0
+            fi
+          fi
           printf 'number=%s\nref=%s\nsha=%s\n' "$NUMBER" "$ref" "$sha" >>"$GITHUB_OUTPUT"
 
   refresh:
     needs: check
+    # no outputs: the check found the head commit is not Dependabot's
+    if: ${{ needs.check.outputs.sha != '' }}
     runs-on: ubuntu-latest
     # contents to check out the pull request's commit, nothing more
     permissions:
