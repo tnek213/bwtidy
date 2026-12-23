@@ -595,6 +595,26 @@ def test_find_edit_and_reveal_with_the_keyboard(unlocked_page: Page, api: Api) -
     assert not focus_in_grid, "Tab stayed in the grid"
 
 
+def test_space_ticks_the_row_from_any_cell(unlocked_page: Page, api: Api) -> None:
+    page = unlocked_page
+    item = rows_by_name(api)[KEYBOARD_ITEM]
+    tab_to(page, page.get_by_role("searchbox", name="Search"))
+    page.keyboard.type(KEYBOARD_ITEM)
+    settle(page)
+    into_grid(page)
+    arrow_to_column(page, "login.username")
+    checkbox = row(page, item["id"]).get_by_role("checkbox")
+    bar = page.get_by_role("toolbar", name="Selected items")
+
+    press(page, "Space")
+    expect(checkbox).to_be_checked()
+    expect(bar).to_be_visible()
+    expect(item_cell(page, item["id"], "login.username")).to_be_focused()
+    press(page, "Space")
+    expect(checkbox).not_to_be_checked()
+    expect(bar).to_be_hidden()
+
+
 def test_the_header_menu_with_the_keyboard(unlocked_page: Page) -> None:
     page = unlocked_page
     folder = page.locator(".ag-header-cell[col-id='folder']")
