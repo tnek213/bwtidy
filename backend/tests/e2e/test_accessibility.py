@@ -56,6 +56,9 @@ KEPT = [
     ## body, outside the landmarks, and belong to the control that opened them
     ("region", ".MuiPopover-root *, .MuiPopper-root, .MuiPopper-root *"),
 ]
+## AG Grid 37's hidden header cell above its selection column, which no option can fill: the
+## grid makes that column itself and gives it no column group, so the cell stays empty
+SELECTION_HEADER = ("empty-table-header", '.ag-header-aria-cell[aria-colindex="1"]')
 ## runs axe and answers its violations as lines, without the ones KEPT allows
 AXE_RUN = """async ([options, kept]) => {
     const results = await axe.run(document, options)
@@ -108,6 +111,7 @@ class Axes:
         self.page = page
         self.axe = Axe()
         self.found: list[str] = []
+        self.kept = KEPT
 
     def scan(self, view: str) -> None:
         """Run axe on the page as it is now, in the light and in the dark color mode."""
@@ -122,7 +126,7 @@ class Axes:
             )
             page.wait_for_function(SETTLED)
             page.evaluate(self.axe.axe_script)
-            lines = page.evaluate(AXE_RUN, [AXE_OPTIONS, KEPT])
+            lines = page.evaluate(AXE_RUN, [AXE_OPTIONS, self.kept])
             self.found += [f"{view} ({scheme}): {line}" for line in lines]
         page.emulate_media(color_scheme="light")
 
@@ -199,6 +203,7 @@ def test_the_login_pages_pass_axe(page: Page, axes: Axes) -> None:
 
 def test_the_vault_page_passes_axe(unlocked_page: Page, axes: Axes, api: Api) -> None:
     page = unlocked_page
+    axes.kept = [*KEPT, SELECTION_HEADER]
     axes.scan("vault")
 
     page.get_by_role("button", name="Columns", exact=True).click()

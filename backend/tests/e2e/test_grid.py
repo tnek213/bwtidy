@@ -58,11 +58,13 @@ def test_group_headers_carry_the_coordinate_prefix(unlocked_page: Page):
     expect(groups).to_have_text(
         [
             "Item",
+            "Item",
             "Login (login)",
             "Card (card)",
             "Identity (identity)",
             "SSH key (sshKey)",
             "Custom fields (fields)",
+            "Rare",
         ]
     )
 

@@ -29,7 +29,8 @@ Changes on main that are not yet in a versioned Docker image.
   fix flaws that do not affect bwtidy, as bwtidy never runs `bw import`
   ([#632](https://github.com/tnek213/bwtidy/pull/632))
 - See the vault grid on AG Grid 37. Its row borders run straight past the
-  pinned columns and a cell's tooltip opens above the cell
+  pinned columns and a cell's tooltip opens above the cell. The name and
+  template columns now have the group header Item and Rare fields has Rare
   ([#629](https://github.com/tnek213/bwtidy/pull/629))
 
 ## 1.0.0-beta.17

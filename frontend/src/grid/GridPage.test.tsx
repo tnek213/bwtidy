@@ -104,7 +104,7 @@ test('renders the pinned name column and the group headers', async () => {
   expect(cell('item-1', 'name').closest('.ag-grid-pinned-left-cells')).not.toBeNull()
   expect(rowNames()).toEqual(['Code forge', 'Laptop', 'Visa'])
 
-  expect(groupHeaders()).toEqual(['Item', 'Login (login)', 'Card (card)', 'Custom fields (fields)'])
+  expect(groupHeaders()).toEqual(['Item', 'Item', 'Login (login)', 'Card (card)', 'Custom fields (fields)', 'Rare'])
   expect(header('login.username')).toHaveTextContent(/^username$/)
   await waitFor(() => expect(header('fields.BIOS Password')).toHaveTextContent(/^BIOS Password/))
   expect(cell('item-2', 'type')).toHaveTextContent('Secure note')
