@@ -25,6 +25,9 @@ Changes on main that are not yet in a versioned Docker image.
 - See a warning when your Vaultwarden server is older than the version bwtidy
   is tested with
   ([#625](https://github.com/tnek213/bwtidy/pull/625))
+- Run the image's Bitwarden CLI with papaparse 5.7.1 and parse5 8.1.1, which
+  fix flaws that do not affect bwtidy, as bwtidy never runs `bw import`
+  ([#632](https://github.com/tnek213/bwtidy/pull/632))
 
 ## 1.0.0-beta.17
 
