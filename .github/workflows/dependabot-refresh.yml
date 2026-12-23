@@ -168,9 +168,9 @@ jobs:
     needs: [check, refresh]
     if: ${{ needs.refresh.outputs.changed == 'true' }}
     runs-on: ubuntu-latest
-    # contents to make the commit
+    # contents to read, as the app's token makes the commit
     permissions:
-      contents: write
+      contents: read
     # one run per pull request at a time, keyed on the number the check found
     concurrency:
       group: dependabot-refresh-${{ needs.check.outputs.number }}
@@ -181,11 +181,30 @@ jobs:
         with:
           name: refresh
           path: ${{ runner.temp }}/refresh
+      # the token of the repo's GitHub App, as a commit pushed with GITHUB_TOKEN starts no ci until
+      # someone approves it. Only contents: write, on this repo only
+      - name: Check the app's secrets
+        env:
+          CLIENT_ID: ${{ secrets.DEPENDABOT_APP_CLIENT_ID }}
+          PRIVATE_KEY: ${{ secrets.DEPENDABOT_APP_PRIVATE_KEY }}
+        run: |
+          if [ -z "$CLIENT_ID" ] || [ -z "$PRIVATE_KEY" ]; then
+            echo "set the secrets DEPENDABOT_APP_CLIENT_ID and DEPENDABOT_APP_PRIVATE_KEY of the repo's GitHub App (dev/release.md, The GitHub App of Dependabot's pull requests)" >&2
+            exit 1
+          fi
+      # v3.5.0
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        id: app
+        with:
+          client-id: ${{ secrets.DEPENDABOT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPENDABOT_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
       # through the API, as GitHub signs a commit it makes there (Protect main requires signed
       # commits) and git push would sign nothing
       - name: Commit the refresh
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           REF: ${{ needs.check.outputs.ref }}
           SHA: ${{ needs.check.outputs.sha }}
         run: |
@@ -230,6 +249,4 @@ jobs:
             }' >"$RUNNER_TEMP/commit.json"
           url=$(gh api graphql --input "$RUNNER_TEMP/commit.json" --jq '.data.createCommitOnBranch.commit.url')
           echo "committed $url"
-          # GitHub holds the pull_request runs of a push made with GITHUB_TOKEN until someone with
-          # write access approves them, and a run started any other way does not count as ci
-          echo "::notice::Committed the refresh. Approve the workflows to run in the pull request's merge box, ci then runs on the new commit."
+          echo "::notice::Committed the refresh. ci runs on the new commit."

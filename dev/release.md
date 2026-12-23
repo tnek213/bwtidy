@@ -52,14 +52,12 @@ Dependabot's pull request for a new Bitwarden CLI changes only
 "Dependabot CLI pin" (`.github/workflows/dependabot-cli-pin.yml`) adds the rest
 by itself. It runs `scripts/update-deps --cli-pin`, which writes the tag and
 the commit in `docker/bitwarden-cli/source.json` and the version in
-`docs/restore.py` (the line `CLI_VERSION`). It commits them as
-`github-actions[bot]` with the subject "Pin the Bitwarden CLI source to
-cli-vVERSION".
-
-The workflow makes the commit with its `GITHUB_TOKEN`, so GitHub holds the
-`pull_request` runs of that commit until someone with write access approves
-them. Click "Approve workflows to run" in the merge box. Once `ci` passes on
-the new commit you merge with a merge commit as usual.
+`docs/restore.py` (the line `CLI_VERSION`). It commits them as the repo's
+GitHub App
+([The GitHub App of Dependabot's pull requests](#the-github-app-of-dependabots-pull-requests))
+with the subject "Pin the Bitwarden CLI source to cli-vVERSION". `ci` runs on
+that commit by itself, and once it passes you merge with a merge commit as
+usual.
 
 With `--pr N`, the number of the pull request that the workflow passes, the
 script also writes the pull request's release note under `## Unreleased` in
@@ -78,7 +76,7 @@ keep that default alone.
 Dependabot's commits and the workflow's commit are signed, as Protect main
 requires. A run of `ci` started by hand (`workflow_dispatch`) would not count
 for the required check, which takes only the runs of a pull request or push
-event. Only a GitHub App or personal token could skip the approval.
+event.
 
 Two workflows do it, as GitHub blocks `pull_request_target` on public repos by
 default (such a run ends with `startup_failure`). "Dependabot CLI pin trigger"
@@ -109,13 +107,14 @@ be the trigger's `name:`, as a mismatch starts nothing and reports nothing.
   subject, and the number of the pull request plain digits before it reaches
   the release notes. The script asks only `https://github.com/bitwarden/clients`
   and refuses a file that is a symbolic link.
-- Its job `check` reads the pull request with only `pull-requests: read`. Its
-  job `pin` makes the commit with only `contents: write`, one run per pull
-  request at a time. The workflow uses no secret.
+- Its job `check` reads the pull request with only `pull-requests: read`. The
+  `GITHUB_TOKEN` of its job `pin` can only read, one run per pull request at a
+  time. The app's token, with only `contents: write` on this repo, is made
+  right before the commit, after the script ran. Only those two steps see the
+  app's secrets.
 - It sends the files that the script changed to the API (GraphQL
-  `createCommitOnBranch`), and GitHub signs the commit it makes there. Once
-  you approve the runs of that commit, the trigger runs again and the pin
-  finds nothing to do.
+  `createCommitOnBranch`), and GitHub signs the commit it makes there. The
+  trigger then runs again and the pin finds nothing to do.
 
 A pull request that pins the source already gets no commit. When Dependabot
 rebases its pull request (`@dependabot rebase`) the commit goes away and the
@@ -144,9 +143,8 @@ and `ci` fails on a stale one:
 
 The workflow "Dependabot refresh" (`.github/workflows/dependabot-refresh.yml`)
 writes them by itself. "Dependabot CLI pin trigger" starts it, as it starts
-the CLI pin above, and the commit it makes needs the same approval in the
-merge box. It commits as `github-actions[bot]` with a subject that names what
-it wrote, such as "List the new versions on the About page".
+the CLI pin above, and it commits as the same GitHub App, so `ci` runs on the
+commit by itself. Its subject names what it wrote, such as "List the new versions on the About page".
 
 It differs from the CLI pin in what it runs. `scripts/third-party` reads the
 licenses from the installed packages, so the refresh installs the pull
@@ -164,9 +162,10 @@ that apart from the token that can write:
   main's cache scope. It stops when anything else changed and hands the
   changed files to the next job as an artifact.
 - `commit` checks out nothing and runs nothing it receives. It sends the two
-  files to the API (GraphQL `createCommitOnBranch`) with only
-  `contents: write`, one run per pull request at a time, and refuses any other
-  path or a symbolic link.
+  files to the API (GraphQL `createCommitOnBranch`) with the app's token, which
+  can only write contents on this repo, one run per pull request at a time. It
+  refuses any other path or a symbolic link. Only this job sees the app's
+  secrets.
   `tests/repo/test_dependabot_refresh_workflow.py` checks these rules.
 
 actionlint 1.7.12 does not know the job key `cache-mode` yet and reports it
@@ -180,6 +179,21 @@ write the files in a checkout of the branch:
 uv lock --project demo
 scripts/third-party
 ```
+
+### The GitHub App of Dependabot's pull requests
+
+The CLI pin and the refresh commit with the token of a GitHub App of the repo.
+A commit pushed with a workflow's `GITHUB_TOKEN` starts no `pull_request` run
+until someone with write access approves it, while an app's commit starts `ci`
+like any other push.
+
+The app is the maintainer's own, installed on this repo only, without a
+webhook. Its one permission is Contents read and write. Its client ID and a
+private key are the secrets `DEPENDABOT_APP_CLIENT_ID` and
+`DEPENDABOT_APP_PRIVATE_KEY`, in both the Actions and the Dependabot secrets of
+the repo, as a run that Dependabot starts may get only the latter. A run
+without them stops at the step "Check the app's secrets" and names them. A new
+private key replaces the old one in both places.
 
 ## The version
 

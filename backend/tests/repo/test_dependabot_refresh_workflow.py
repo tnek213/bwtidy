@@ -70,12 +70,11 @@ def test_one_commit_per_pull_request_at_a_time():
     }
 
 
-def test_only_the_job_that_runs_nothing_can_write():
+def test_no_github_token_can_write():
     assert WORKFLOW["permissions"] == {}
     assert CHECK["permissions"] == {"pull-requests": "read"}
     assert REFRESH["permissions"] == {"contents": "read"}
-    assert COMMIT["permissions"] == {"contents": "write"}
-    assert "secrets." not in TEXT
+    assert COMMIT["permissions"] == {"contents": "read"}
 
 
 def test_it_takes_only_the_branch_and_commit_from_the_triggering_run():
@@ -111,10 +110,38 @@ def test_the_refresh_checks_the_files_before_it_runs_anything():
 
 def test_the_commit_checks_out_nothing_and_runs_nothing_it_receives():
     uses = [step.get("uses", "") for step in COMMIT["steps"]]
-    assert [use.split("@")[0] for use in uses if use] == ["actions/download-artifact"]
+    assert [use.split("@")[0] for use in uses if use] == [
+        "actions/download-artifact",
+        "actions/create-github-app-token",
+    ]
     script = NAMED["Commit the refresh"]["run"]
     assert "bash " not in script
     assert "source " not in script
+
+
+def app_token_steps(steps: list[dict]) -> list[dict]:
+    return [s for s in steps if s.get("uses", "").startswith("actions/create-github-app-token@")]
+
+
+def test_only_the_app_token_writes_and_only_the_commit_sees_its_secrets():
+    [app] = app_token_steps(COMMIT["steps"])
+    assert app["id"] == "app"
+    assert app["with"] == {
+        "client-id": "${{ secrets.DEPENDABOT_APP_CLIENT_ID }}",
+        "private-key": "${{ secrets.DEPENDABOT_APP_PRIVATE_KEY }}",
+        "repositories": "${{ github.event.repository.name }}",
+        "permission-contents": "write",
+    }
+    commit = NAMED["Commit the refresh"]
+    assert commit["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
+    ## the token comes right before the commit, after everything else ran
+    names = [step.get("name") or step.get("id") for step in COMMIT["steps"]]
+    assert names[-3:] == ["Check the app's secrets", "app", "Commit the refresh"]
+    secrets = set(re.findall(r"secrets\.\w+", TEXT))
+    assert secrets == {"secrets.DEPENDABOT_APP_CLIENT_ID", "secrets.DEPENDABOT_APP_PRIVATE_KEY"}
+    for step in STEPS:
+        if step not in COMMIT["steps"][-3:]:
+            assert "secrets." not in json.dumps(step)
 
 
 def fake_bin(tmp_path: Path, gh: str) -> dict[str, str]:

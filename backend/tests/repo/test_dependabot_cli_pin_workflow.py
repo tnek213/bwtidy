@@ -81,11 +81,10 @@ def test_the_trigger_runs_nothing_and_can_do_nothing():
     assert "${{" not in job["steps"][0]["run"]
 
 
-def test_its_token_can_only_commit_and_read_pull_requests():
+def test_its_github_token_can_only_read():
     assert WORKFLOW["permissions"] == {}
     assert CHECK["permissions"] == {"pull-requests": "read"}
-    assert JOB["permissions"] == {"contents": "write"}
-    assert "secrets." not in TEXT
+    assert JOB["permissions"] == {"contents": "read"}
 
 
 def test_it_takes_only_the_branch_and_commit_from_the_triggering_run():
@@ -115,6 +114,31 @@ def test_no_step_runs_anything_from_the_pull_request():
             script = re.sub(use, "", script)
         ## .head.ref and the like are fields of the pull request in the API's answer
         assert not re.search(r"(?<![.\w])head\b", script), step.get("name")
+
+
+def app_token_steps(steps: list[dict]) -> list[dict]:
+    return [s for s in steps if s.get("uses", "").startswith("actions/create-github-app-token@")]
+
+
+def test_only_the_app_token_writes_and_only_the_commit_sees_its_secrets():
+    [app] = app_token_steps(JOB["steps"])
+    assert app["id"] == "app"
+    assert app["with"] == {
+        "client-id": "${{ secrets.DEPENDABOT_APP_CLIENT_ID }}",
+        "private-key": "${{ secrets.DEPENDABOT_APP_PRIVATE_KEY }}",
+        "repositories": "${{ github.event.repository.name }}",
+        "permission-contents": "write",
+    }
+    commit = NAMED["Commit the CLI pin"]
+    assert commit["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
+    ## the token comes right before the commit, after everything else ran
+    names = [step.get("name") or step.get("id") for step in JOB["steps"]]
+    assert names[-3:] == ["Check the app's secrets", "app", "Commit the CLI pin"]
+    secrets = set(re.findall(r"secrets\.\w+", TEXT))
+    assert secrets == {"secrets.DEPENDABOT_APP_CLIENT_ID", "secrets.DEPENDABOT_APP_PRIVATE_KEY"}
+    for step in STEPS:
+        if step not in JOB["steps"][-3:]:
+            assert "secrets." not in json.dumps(step)
 
 
 def fake_bin(tmp_path: Path, gh: str) -> dict[str, str]:
