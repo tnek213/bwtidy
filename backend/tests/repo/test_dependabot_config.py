@@ -12,7 +12,7 @@ DAYS = {
     ("uv", "/backend"): (7, 14),
     ("uv", "/demo"): (7, 14),
     ("npm", "/frontend"): (7, 14),
-    ("npm", "/docker/bitwarden-cli"): (7, 14),
+    ("npm", "/docker/bitwarden-cli"): (60, 60),
     ("npm", "/tools/markdownlint"): (7, 14),
     ("github-actions", "/"): (7, None),
     ("docker", "/"): (1, None),
