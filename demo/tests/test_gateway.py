@@ -529,6 +529,33 @@ def test_the_start_page_loads_the_start_script_with_and_without_stats(tmp_path: 
         assert "/demo/static/usage.js" in page
 
 
+def css_rule(page: str, selector: str) -> str:
+    """The body of the first style rule whose selector list is exactly selector."""
+    match = re.search(r"\n\s*" + re.escape(selector) + r" \{([^{}]*)\}", page)
+    assert match, selector
+    return match.group(1)
+
+
+def test_only_the_start_button_is_larger_and_pulses_now_and_then(env: Env):
+    page = env.request("GET", "/demo").text
+    rule = css_rule(page, ".start-button")
+    assert "font-size: 1.15rem" in rule
+    assert "padding: 0.9rem 2.2rem" in rule
+    assert "animation: start-pulse 8s ease-out -3.2s infinite" in rule
+    assert page.count("start-pulse") == 2
+    states = [".start-button:hover", ".start-button:focus-visible", ".start-button:disabled"]
+    off = css_rule(page, ",\n      ".join(states))
+    assert "animation: none" in off
+    keyframes = page.split("@keyframes start-pulse {", 1)[1].split("\n      }\n", 1)[0]
+    assert "0%,\n        85% {" in keyframes
+    assert "color-mix(in srgb, var(--accent) 55%, transparent)" in keyframes
+    assert "90% {\n          transform: scale(1.04);" in keyframes
+    assert "0 0 0 14px color-mix(in srgb, var(--accent) 0%, transparent)" in keyframes
+    reduced = page.split("@media (prefers-reduced-motion: reduce) {", 1)[1]
+    assert "button:disabled::after,\n        .start-button {\n          animation: none;" in reduced
+    assert "<script" not in page.split("<style>", 1)[1].split("</style>", 1)[0]
+
+
 def test_the_start_script_shows_progress_and_retries_only_busy_starts_in_this_tab(env: Env):
     response = env.request("GET", "/demo/static/start.js")
     assert response.status_code == 200
@@ -567,6 +594,7 @@ def test_the_start_page_has_one_button_and_one_hidden_start_id(env: Env):
     [start_id] = START_ID_FIELD.findall(page)
     assert page.count("<input") == 1
     assert page.count("<button") == 1
+    assert '<button type="submit" class="start-button">Start demo</button>' in page
     [other] = START_ID_FIELD.findall(env.request("GET", "/demo").text)
     assert other != start_id
     assert "deleted when the session ends" in page
@@ -598,7 +626,7 @@ def test_a_post_with_the_same_id_after_the_start_gets_the_same_answer(env: Env):
     start_id = "finished-" + "y" * 24
     first = env.request("POST", "/demo/start", data={"start_id": start_id})
     assert first.status_code == 303
-    second = env.request("POST", "/demo/start", data={"start_id": start_id})
+    second = env.request("POST", "/demo/start", data={"start_id": start_id, "retry": "1"})
     assert second.status_code == 303
     assert second.headers["location"] == "/"
     assert second.cookies[ACCOUNT_COOKIE] == first.cookies[ACCOUNT_COOKIE]
@@ -612,7 +640,11 @@ def test_a_post_with_the_same_id_after_the_start_gets_the_same_answer(env: Env):
         SESSION_COOKIE: first.cookies[SESSION_COOKIE],
     }
     assert env.request("GET", "/", cookies).status_code == 200
-    assert env.demo.counters.extra()["sessions"] == 1
+    extra = env.demo.counters.extra()
+    assert extra["sessions"] == 1
+    assert extra["got_in_after_waiting"] == 0
+    ## a start that logs a vault in was kept ready for no one
+    assert extra["warm_starts"] == 0
 
 
 def test_a_start_id_is_forgotten_120_seconds_after_the_start(
@@ -656,6 +688,16 @@ def test_a_start_that_found_the_demo_full_answers_every_post_of_its_id(tmp_path:
             assert set(response.cookies) == set()
         assert env.controller.taken == []
         assert env.demo.counters.extra()["turned_away_full"] == 1
+
+
+def test_only_retry_1_skips_a_refusal_without_a_start_id(tmp_path: Path):
+    with open_env(tmp_path, FakeController(ready=[], full=True)) as env:
+        first = env.request("POST", "/demo/start", data={"retry": "01"})
+        assert first.headers["location"] == "/demo?note=full"
+        assert env.demo.counters.extra()["turned_away_full"] == 1
+        retry = env.request("POST", "/demo/start", data={"retry": "1"})
+        assert retry.headers["location"] == "/demo?note=full"
+        assert env.demo.counters.extra()["turned_away_full"] == 0
 
 
 def test_a_start_body_over_the_limit_answers_413_and_takes_no_vault(env: Env):
@@ -854,6 +896,10 @@ def test_a_start_over_the_worker_cap_shows_the_full_note_and_releases_its_vault(
         assert env.controller.released == [second]
         assert not env.directory(second).exists()
         assert len(env.running()) == 1
+        assert env.demo.counters.extra()["turned_away_full"] == 1
+        retry = env.request("POST", "/demo/start", data={"retry": "1"})
+        assert retry.headers["location"] == "/demo?note=full"
+        assert env.demo.counters.extra()["turned_away_full"] == 0
 
 
 def test_a_failed_login_leaves_nothing_behind(tmp_path: Path):
@@ -1034,6 +1080,53 @@ def ended_sample(env: Env) -> dict[str, Any]:
     return {name: found[name] for name in ("ended_active", "ended_unloaded")}
 
 
+UNCOUNTED_KEY = "operator-key-0123456789abcdef"
+
+
+def views(env: Env) -> int:
+    env.call(env.gateway.recorder.flush)
+    conn = sqlite3.connect(env.root / "stats.db")
+    try:
+        (count,) = conn.execute("SELECT coalesce(sum(count), 0) FROM demo_views").fetchone()
+    finally:
+        conn.close()
+    return count
+
+
+@pytest.mark.parametrize("secure", [False, True])
+def test_the_uncounted_key_sets_its_cookie_without_a_view(tmp_path: Path, secure: bool):
+    demo = {"uncounted_key": UNCOUNTED_KEY}
+    with open_env(
+        tmp_path, demo=demo, stats=True, stats_db=tmp_path / "stats.db", secure_cookies=secure
+    ) as env:
+        answer = env.request("GET", f"/demo?uncounted={UNCOUNTED_KEY}")
+        assert answer.status_code == 303
+        assert answer.headers["location"] == "/demo"
+        assert answer.cookies[demo_gateway.UNCOUNTED_COOKIE] == UNCOUNTED_KEY
+        header = set_cookies(answer)[demo_gateway.UNCOUNTED_COOKIE]
+        assert "max-age=31536000" in header
+        assert "httponly" in header
+        assert "samesite=strict" in header
+        assert "path=/demo;" in header or header.endswith("path=/demo")
+        assert ("; secure" in header) is secure
+        assert UNCOUNTED_KEY not in answer.text
+        for wrong in ("guess", "", UNCOUNTED_KEY + "x", UNCOUNTED_KEY[:-1]):
+            refused = env.request("GET", "/demo", params={"uncounted": wrong})
+            assert refused.status_code == 303
+            assert refused.headers["location"] == "/demo"
+            assert set_cookies(refused) == {}
+        assert views(env) == 0
+
+
+def test_with_no_uncounted_key_the_parameter_is_ignored(tmp_path: Path):
+    with stats_on(tmp_path) as env:
+        page = env.request("GET", f"/demo?uncounted={UNCOUNTED_KEY}")
+        assert page.status_code == 200
+        assert "Start demo" in page.text
+        assert set_cookies(page) == {}
+        assert views(env) == 1
+
+
 def test_an_activity_report_without_a_live_demo_records_nothing(tmp_path: Path):
     with stats_on(tmp_path) as env:
         cookies = env.start()
@@ -1187,6 +1280,25 @@ def test_the_demo_settings_from_the_environment(tmp_path: Path, monkeypatch: pyt
         DemoSettings.from_env()
 
 
+def test_the_uncounted_key_must_be_long_and_plain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("DEMO_CONTROLLER_URL", "http://controller:8100")
+    monkeypatch.setenv("DEMO_SECRETS", str(tmp_path))
+    (tmp_path / "controller-token").write_text(TOKEN + "\n")
+    monkeypatch.delenv("DEMO_UNCOUNTED_KEY", raising=False)
+    assert DemoSettings.from_env().uncounted_key == ""
+    monkeypatch.setenv("DEMO_UNCOUNTED_KEY", "")
+    assert DemoSettings.from_env().uncounted_key == ""
+    monkeypatch.setenv("DEMO_UNCOUNTED_KEY", UNCOUNTED_KEY)
+    settings = DemoSettings.from_env()
+    assert settings.uncounted_key == UNCOUNTED_KEY
+    assert UNCOUNTED_KEY not in repr(settings)
+    for value in ("short-key-15chr", "a-key-with-a space", "a-key-with-an-é", "a.key.with.dots"):
+        monkeypatch.setenv("DEMO_UNCOUNTED_KEY", value)
+        with pytest.raises(SettingsError, match="DEMO_UNCOUNTED_KEY") as raised:
+            DemoSettings.from_env()
+        assert value not in str(raised.value)
+
+
 @pytest.mark.parametrize("value", ["0", "1001", "abc"])
 def test_demo_stats_demos_must_be_from_1_to_1000(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
@@ -1288,10 +1400,33 @@ def test_one_session_is_warmed_after_the_start_and_a_click_takes_it(tmp_path: Pa
         ## the next one is warmed at once
         wait_for(lambda: len(env.controller.taken) == 2 and len(env.demo.ready) == 1, "the next")
         assert env.demo.ready[0].key.email == env.controller.taken[1]
-        assert env.demo.counters.extra()["sessions"] == 1
+        extra = env.demo.counters.extra()
+        assert extra["sessions"] == extra["warm_starts"] == 1
+        assert env.demo.counters.extra()["warm_starts"] == 0
         assert len(env.gateway._routes) == 1
     ## the warm worker ends like every worker when the wrapper stops
     assert sorted(env.controller.released) == sorted(env.controller.taken)
+
+
+def test_a_retry_can_get_a_warm_session(tmp_path: Path):
+    with open_env(tmp_path, demo={"warm": 1}) as env:
+        wait_warm(env)
+        warm = env.demo.ready[0].key.email
+        response = env.request("POST", "/demo/start", data={"retry": "1"})
+        assert routed(env, response) == warm
+        extra = env.demo.counters.extra()
+        assert extra["sessions"] == extra["got_in_after_waiting"] == 1
+
+
+def test_an_uncounted_warm_start_counts_nothing(tmp_path: Path):
+    with open_env(tmp_path, demo={"warm": 1, "uncounted_key": UNCOUNTED_KEY}) as env:
+        wait_warm(env)
+        warm = env.demo.ready[0].key.email
+        cookies = {demo_gateway.UNCOUNTED_COOKIE: UNCOUNTED_KEY}
+        response = env.request("POST", "/demo/start", cookies=cookies)
+        assert routed(env, response) == warm
+        extra = env.demo.counters.extra()
+        assert extra["sessions"] == extra["warm_starts"] == 0
 
 
 def test_a_click_while_a_session_is_warmed_waits_for_it(
@@ -1318,6 +1453,7 @@ def test_a_click_while_a_session_is_warmed_waits_for_it(
             assert response.status_code == 303
             assert response.headers["location"] == "/"
             assert routed(env, response) == env.controller.taken[0]
+            assert env.demo.counters.extra()["warm_starts"] == 1
             wait_warm(env)
             assert env.demo.ready[0].key.email == env.controller.taken[1]
     finally:

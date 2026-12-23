@@ -1,7 +1,8 @@
-# Starts "Dependabot CLI pin" (dependabot-cli-pin.yml) through its workflow_run event once it
-# completes on a pull request into main. It runs nothing of the pull request and its token can do
-# nothing: the pin workflow reads the pull request again itself and trusts nothing from this run
-# (dev/release.md, The CLI pin of Dependabot's pull requests).
+# Starts "Dependabot CLI pin" (dependabot-cli-pin.yml) and "Dependabot refresh"
+# (dependabot-refresh.yml) through their workflow_run event once it completes on a pull request into
+# main. It runs nothing of the pull request and its token can do nothing: each of them reads the
+# pull request again itself and trusts nothing from this run (dev/release.md, The CLI pin of
+# Dependabot's pull requests, and The refresh of Dependabot's pull requests).
 name: Dependabot CLI pin trigger
 
 on:

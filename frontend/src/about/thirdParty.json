@@ -316,7 +316,7 @@
   },
   {
     "name": "@types/react",
-    "version": "19.3.3",
+    "version": "19.3.4",
     "ecosystem": "npm",
     "license": "MIT",
     "direct": false
@@ -505,7 +505,7 @@
   },
   {
     "name": "fastapi",
-    "version": "0.168.0",
+    "version": "0.168.1",
     "ecosystem": "PyPI",
     "license": "MIT",
     "direct": true
@@ -939,7 +939,7 @@
   },
   {
     "name": "uvicorn",
-    "version": "0.56.0",
+    "version": "0.57.0",
     "ecosystem": "PyPI",
     "license": "BSD-3-Clause",
     "direct": true
