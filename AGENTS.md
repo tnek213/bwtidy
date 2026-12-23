@@ -170,6 +170,9 @@ The image builds the Bitwarden CLI from Bitwarden's source, the commit that
 
 Dependabot's pull request for the CLI gets that commit from the workflow
 `dependabot-cli-pin.yml` (dev/release.md).
+Dependabot's pull requests for the backend and the frontend get the fresh
+`demo/uv.lock` and `frontend/src/about/thirdParty.json` from the workflow
+`dependabot-refresh.yml` (dev/release.md).
 
 ## Writing docs
 

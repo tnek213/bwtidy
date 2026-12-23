@@ -130,6 +130,57 @@ scripts/update-deps --cli-pin --root DIR  # another checkout, DIR
 
 Check a change to the workflow with actionlint, as for the docs workflow below.
 
+### The refresh of Dependabot's pull requests
+
+Dependabot's pull requests for the backend (`dependabot/uv/backend/`) and the
+frontend (`dependabot/npm_and_yarn/frontend/`) change only the lock and
+manifest files. Either or both of two generated files can go stale with them,
+and `ci` fails on a stale one:
+
+- `demo/uv.lock`, which records the ranges of `backend/pyproject.toml` (the
+  demo installs the backend from its path)
+- `frontend/src/about/thirdParty.json`, the About page's list of packages
+  (`scripts/third-party`)
+
+The workflow "Dependabot refresh" (`.github/workflows/dependabot-refresh.yml`)
+writes them by itself. "Dependabot CLI pin trigger" starts it, as it starts
+the CLI pin above, and the commit it makes needs the same approval in the
+merge box. It commits as `github-actions[bot]` with a subject that names what
+it wrote, such as "List the new versions on the About page".
+
+It differs from the CLI pin in what it runs. `scripts/third-party` reads the
+licenses from the installed packages, so the refresh installs the pull
+request's locked packages and runs the pull request's scripts. Three jobs keep
+that apart from the token that can write:
+
+- `check` reads the pull request with only `pull-requests: read`, as the CLI
+  pin does.
+- `refresh` checks out the pull request's commit without credentials and with
+  only `contents: read`. Before it runs anything, git must show that the
+  commit changes since main only the lock and manifest files or the two
+  generated files, a rename with both of its paths. So the scripts that run
+  are main's. It then runs `uv lock` in `demo/` and `scripts/third-party` with
+  `cache-mode: none`, as a run of `workflow_run` or `workflow_dispatch` has
+  main's cache scope. It stops when anything else changed and hands the
+  changed files to the next job as an artifact.
+- `commit` checks out nothing and runs nothing it receives. It sends the two
+  files to the API (GraphQL `createCommitOnBranch`) with only
+  `contents: write`, one run per pull request at a time, and refuses any other
+  path or a symbolic link.
+  `tests/repo/test_dependabot_refresh_workflow.py` checks these rules.
+
+actionlint 1.7.12 does not know the job key `cache-mode` yet and reports it
+as an unexpected key. That one finding is expected.
+
+A pull request whose files are fresh already gets no commit. Run it by hand
+from the workflow's page ("Run workflow" with the pull request's number), or
+write the files in a checkout of the branch:
+
+```sh
+uv lock --project demo
+scripts/third-party
+```
+
 ## The version
 
 bwtidy follows Semantic Versioning 2.0.0 as MAJOR.MINOR.PATCH with the
