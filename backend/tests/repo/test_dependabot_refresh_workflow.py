@@ -139,7 +139,8 @@ def test_only_the_app_token_writes_and_only_the_commit_sees_its_secrets():
     assert names[-3:] == ["Check the app's secrets", "app", "Commit the refresh"]
     secrets = set(re.findall(r"secrets\.\w+", TEXT))
     assert secrets == {"secrets.DEPENDABOT_APP_CLIENT_ID", "secrets.DEPENDABOT_APP_PRIVATE_KEY"}
-    for step in STEPS:
+    every_step = [step for job in WORKFLOW["jobs"].values() for step in job["steps"]]
+    for step in every_step:
         if step not in COMMIT["steps"][-3:]:
             assert "secrets." not in json.dumps(step)
 
