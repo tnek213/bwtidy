@@ -11,6 +11,10 @@
   var button = form.querySelector('button[type="submit"]');
   var status = document.getElementById("start-status");
   var retry = document.getElementById("start-retry");
+  var retryField = document.createElement("input");
+  retryField.type = "hidden";
+  retryField.name = "retry";
+  retryField.value = "1";
   var started = 0;
   var timer;
 
@@ -31,7 +35,10 @@
     button.disabled = true;
     button.textContent = "Starting your demo";
     status.textContent = "This takes about half a minute. Keep this tab open.";
-    if (!started) {
+    if (started) {
+      form.appendChild(retryField);
+    } else {
+      retryField.remove();
       started = Date.now();
       try {
         sessionStorage.setItem(KEY, String(started));
