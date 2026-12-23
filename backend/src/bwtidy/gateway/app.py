@@ -370,7 +370,7 @@ def create_gateway_app(
     awaited with every worker that exited, after the gateway's own cleanup.
     With the usage stats on, stats_account gives the label an account's events get instead of its
     opaque id, and stats_extra the JSON a capacity sample keeps in extra: both are for a wrapper
-    around the gateway.
+    around the gateway. A wrapper's label may answer None to leave an account's requests out.
     """
     settings = settings or GatewaySettings.from_env()
     if settings.switch_uid and os.geteuid() != 0:

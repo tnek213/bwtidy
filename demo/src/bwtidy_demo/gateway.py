@@ -25,6 +25,7 @@ The vault's password never leaves this process: no page, no log line, no cookie 
 
 import asyncio
 import contextlib
+import hmac
 import html
 import json
 import logging
@@ -103,6 +104,9 @@ END_PATH = "/demo/end"
 ACTIVITY_PATH = "/demo/activity"
 CONSENT_PATH = "/demo/consent"
 CONSENT_MAX_AGE = 365 * 24 * 60 * 60
+## the cookie that leaves a browser out of the usage stats, its value DEMO_UNCOUNTED_KEY
+UNCOUNTED_COOKIE = "bwtidy_demo_uncounted"
+UNCOUNTED_KEY = re.compile(r"[A-Za-z0-9_-]{16,}")
 ACCOUNT_PATH = "/gateway/account"
 MCP_TOKEN_PATH = "/api/mcp/token"
 ## a demo ends after this many seconds, whatever its activity (DEMO_SESSION_MAX)
@@ -216,6 +220,8 @@ class DemoSettings:
     warm: int = WARM
     warm_heartbeat: float = WARM_HEARTBEAT
     warm_activity: float = WARM_ACTIVITY
+    ## the key that leaves a browser out of the usage stats (DEMO_UNCOUNTED_KEY), empty for none
+    uncounted_key: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls) -> "DemoSettings":
@@ -238,6 +244,11 @@ class DemoSettings:
             server = normalize_server(env_text("DEMO_SERVER") or SERVER)[0]
         except AccountError as error:
             raise SettingsError(f"DEMO_SERVER: {error}") from None
+        uncounted_key = env_text("DEMO_UNCOUNTED_KEY") or ""
+        if uncounted_key and not UNCOUNTED_KEY.fullmatch(uncounted_key):
+            raise SettingsError(
+                "DEMO_UNCOUNTED_KEY must be at least 16 characters of A-Z, a-z, 0-9, _ and -"
+            )
         return cls(
             controller_url=url.rstrip("/"),
             controller_token=token,
@@ -247,6 +258,7 @@ class DemoSettings:
             idle_timeout=Policy.from_env().idle_timeout,
             public_host=(env_text("BWTIDY_MCP_HOSTS") or "").split(",")[0].strip(),
             warm=env_count("DEMO_WARM", WARM, least=0, most=WARM_MAX),
+            uncounted_key=uncounted_key,
         )
 
 
@@ -487,11 +499,12 @@ class Start:
         self.finished = at
 
 
-def start_id_of(body: bytes) -> str | None:
-    """The start id of a start form's urlencoded body, None without a valid one."""
-    values = parse_qs(body.decode("utf-8", "replace")).get("start_id", [])
-    candidate = values[0] if values else ""
-    return candidate if START_ID.fullmatch(candidate) else None
+def start_fields(body: bytes) -> tuple[str | None, bool]:
+    """The valid start id, if any, and whether the start form marks a retry."""
+    fields = parse_qs(body.decode("utf-8", "replace"))
+    candidate = fields.get("start_id", [""])[0]
+    start_id = candidate if START_ID.fullmatch(candidate) else None
+    return start_id, fields.get("retry") == ["1"]
 
 
 class Demo:
@@ -525,6 +538,8 @@ class Demo:
         ## what the browser of every handed-out demo reported with the stats on, handed to the
         ## counters at its end
         self.activity: dict[AccountKey, stats.Activity] = {}
+        ## the live demos of uncounted browsers, whose requests the usage stats leave out
+        self.uncounted: set[AccountKey] = set()
         ## the starts by their one-time start id, so a repeated post joins the same start
         self.starts: dict[str, Start] = {}
         ## the monotonic clock the start ids are forgotten by and activity reports are spaced by,
@@ -666,6 +681,7 @@ class Demo:
                 return
             self.delete_account(key.host_dir, key.email)
             gateway.forget_key(key)
+        self.uncounted.discard(key)
         await self.release(key.email)
 
     async def cleanup(self, worker: Worker) -> None:
@@ -739,14 +755,24 @@ class Demo:
             raise
         return Session(key, worker, cookie)
 
-    def hand_out(self, session: Session, began: float) -> Outcome:
-        """The session's routing cookie: from here on a browser reaches its worker."""
+    def hand_out(
+        self, session: Session, began: float, counted: bool, retry: bool, warm: bool = False
+    ) -> Outcome:
+        """The session's routing cookie: from here on a browser reaches its worker. An uncounted
+        session leaves nothing in the usage stats. warm is a session that was kept ready."""
         token = self.gateway.issue(session.key, None)
         self.started[session.key] = time.monotonic()
-        if self.usage is not None:
+        if not counted:
+            self.uncounted.add(session.key)
+        elif self.usage is not None:
             self.activity[session.key] = stats.Activity()
         log.info("Started the demo %s", session.key.email)
-        self.counters.started(time.monotonic() - began)
+        if counted:
+            self.counters.started(time.monotonic() - began)
+            if retry:
+                self.counters.got_in_after_waiting()
+            if warm:
+                self.counters.warm_started()
         self._wake.set()
         return token, session.cookie
 
@@ -775,30 +801,34 @@ class Demo:
                 self.keep(session)
             raise
 
-    async def _start_flow(self, old_token: str | None) -> Outcome:
+    async def _start_flow(self, old_token: str | None, counted: bool, retry: bool) -> Outcome:
         """One start of a demo (dev/demo.md, Start flow): end the demo of the browser's routing
         cookie, then hand out a warm session, else take a ready vault and log its worker in."""
         await self.end(old_token)
         began = time.monotonic()
         session = self.take_ready() or await self.claim_warming()
         if session is not None:
-            return self.hand_out(session, began)
+            return self.hand_out(session, began, counted, retry, warm=True)
+        count_refusal = counted and not retry
         try:
             session = await self.prepare("The demo start")
         except DemoFull:
             log.info("A demo start found every demo vault handed out")
-            self.counters.refused(full=True)
+            if count_refusal:
+                self.counters.refused(full=True)
             return "full"
         except NoVault:
             log.info("A demo start found no ready vault")
-            self.counters.refused(full=False)
+            if count_refusal:
+                self.counters.refused(full=False)
             return "free"
         except LimitError:
-            self.counters.refused(full=True)
+            if count_refusal:
+                self.counters.refused(full=True)
             return "full"
         except StartFailed:
             return "failed"
-        return self.hand_out(session, began)
+        return self.hand_out(session, began, counted, retry)
 
     def warm_count(self) -> int:
         """The warm sessions, ready or being warmed for no click, for the capacity sample."""
@@ -918,9 +948,9 @@ class Demo:
         for start_id in finished[: max(0, len(self.starts) - START_IDS_MAX + 1)]:
             del self.starts[start_id]
 
-    def _track(self, start_id: str, old_token: str | None) -> Start:
+    def _track(self, start_id: str, old_token: str | None, counted: bool, retry: bool) -> Start:
         """Run one start flow for this id in its own task and keep it by the id."""
-        task = asyncio.create_task(self._start_flow(old_token))
+        task = asyncio.create_task(self._start_flow(old_token, counted, retry))
         start = Start(task)
         task.add_done_callback(lambda _task: start.finish(self.clock()))
         self.starts[start_id] = start
@@ -938,10 +968,11 @@ class Demo:
             return Response(status_code=499)
         except BodyTooLarge:
             return PlainTextResponse(TOO_LARGE, 413)
-        start_id = start_id_of(body)
+        start_id, retry = start_fields(body)
+        counted = not self.uncounted_browser(request)
         if start_id is None:
             ## a page rendered before the start id: a start of its own, as before
-            outcome = await self._start_flow(request.cookies.get(ACCOUNT_COOKIE))
+            outcome = await self._start_flow(request.cookies.get(ACCOUNT_COOKIE), counted, retry)
             return self._answer(outcome)
         self._prune_starts(self.clock())
         start = self.starts.get(start_id)
@@ -949,10 +980,41 @@ class Demo:
             if len(self.starts) >= START_IDS_MAX:
                 log.info("A demo start found %d starts still running", len(self.starts))
                 return noted("failed")
-            start = self._track(start_id, request.cookies.get(ACCOUNT_COOKIE))
+            start = self._track(start_id, request.cookies.get(ACCOUNT_COOKIE), counted, retry)
         ## shielded, so a browser that drops its first post does not cancel the start
         outcome = await asyncio.shield(start.task)
         return self._answer(outcome)
+
+    def uncounted_browser(self, request: Request) -> bool:
+        """Whether the browser's cookie holds DEMO_UNCOUNTED_KEY, which leaves it out of the
+        usage stats (dev/demo.md, Usage stats)."""
+        key = self.settings.uncounted_key
+        value = request.cookies.get(UNCOUNTED_COOKIE)
+        if not key or value is None:
+            return False
+        return hmac.compare_digest(value.encode(), key.encode())
+
+    def uncounted_answer(self, request: Request) -> Response:
+        """The answer to /demo?uncounted=KEY: 303 to the start page, with the cookie only for
+        the right key, so the answer tells no guess apart and the key leaves the address bar."""
+        response = RedirectResponse(START_PAGE, status_code=303)
+        key = self.settings.uncounted_key
+        given = request.query_params.get("uncounted", "")
+        if hmac.compare_digest(given.encode(), key.encode()):
+            response.set_cookie(
+                UNCOUNTED_COOKIE,
+                key,
+                max_age=CONSENT_MAX_AGE,
+                path=START_PAGE,
+                httponly=True,
+                samesite="strict",
+                secure=self.secure,
+            )
+        return response
+
+    def stats_label(self, key: AccountKey) -> str | None:
+        """The label of a demo account's events, None for an uncounted demo's."""
+        return None if key in self.uncounted else stats.vault_id(key)
 
     async def end_request(self, request: Request, response: Response) -> Response:
         if self.gateway.needs_consent(request):
@@ -1033,6 +1095,8 @@ class Demo:
 
         @router.get(START_PAGE, include_in_schema=False)
         async def start_page(request: Request, note: str | None = None) -> Response:
+            if self.settings.uncounted_key and "uncounted" in request.query_params:
+                return self.uncounted_answer(request)
             text = NOTES.get(note or "")
             if not self.gateway.needs_consent(request):
                 action = string.Template(template("start_button.html")).substitute(
@@ -1054,7 +1118,7 @@ class Demo:
                 ),
                 headers={"Cache-Control": "no-store"},
             )
-            if self.gateway.recorder is not None:
+            if self.gateway.recorder is not None and not self.uncounted_browser(request):
                 self.gateway.recorder.demo_view()
             return page
 
@@ -1214,7 +1278,7 @@ def create_demo_app(
         gateway_settings,
         routers=[demo.router()],
         on_worker_exit=demo.cleanup,
-        stats_account=stats.vault_id,
+        stats_account=demo.stats_label,
         stats_extra=demo.counters.extra,
     )
     demo.gateway = app.state.gateway

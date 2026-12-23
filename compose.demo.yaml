@@ -194,6 +194,9 @@ services:
       DEMO_SESSION_MAX: ${DEMO_SESSION_MAX:-2700}
       DEMO_STATS_DEMOS: ${DEMO_STATS_DEMOS:-30}
       DEMO_WARM: ${DEMO_WARM:-1}
+      ## a secret key: opening /demo?uncounted=KEY leaves that browser out of the usage stats,
+      ## empty for none (dev/demo.md, Usage stats)
+      DEMO_UNCOUNTED_KEY: ${DEMO_UNCOUNTED_KEY:-}
       ## the one server a worker may log in to. The wrapper refuses to start with any other value.
       BWTIDY_ALLOWED_SERVERS: https://vaultwarden
       ## as many visitors at once as the controller has vaults for. 6 fits a 4 GB VPS with 1 GB

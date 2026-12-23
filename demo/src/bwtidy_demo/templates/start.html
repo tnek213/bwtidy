@@ -97,8 +97,34 @@
           transform: rotate(360deg);
         }
       }
+      .start-button {
+        padding: 0.9rem 2.2rem;
+        font-size: 1.15rem;
+        animation: start-pulse 8s ease-out -3.2s infinite;
+      }
+      .start-button:hover,
+      .start-button:focus-visible,
+      .start-button:disabled {
+        animation: none;
+      }
+      /* The pulse is the last 15% of the cycle (6.8 s to 8 s), so the delay of -3.2s puts the first one at about 4 s after load. */
+      @keyframes start-pulse {
+        0%,
+        85% {
+          box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+          transform: scale(1);
+        }
+        90% {
+          transform: scale(1.04);
+        }
+        100% {
+          box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent) 0%, transparent);
+          transform: scale(1);
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
-        button:disabled::after {
+        button:disabled::after,
+        .start-button {
           animation: none;
         }
       }
@@ -126,9 +152,10 @@
         margin-inline-start: 0.5rem;
       }
       .card {
+        --card-pad: 2rem;
         max-width: 36rem;
         margin: 1.25rem auto 3rem;
-        padding: 2rem;
+        padding: var(--card-pad);
         background: var(--card);
         border-radius: 0.75rem;
       }
@@ -173,8 +200,28 @@
       .facts {
         font-size: 0.9rem;
       }
+      .facts-list {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        column-gap: 1.5rem;
+        row-gap: 0.25rem;
+        margin: 0;
+        font-size: 0.9rem;
+        color: var(--muted);
+      }
+      .facts-list dt {
+        color: var(--text);
+      }
+      .facts-list dd {
+        min-width: 0;
+        margin: 0;
+      }
+      details.demo-server {
+        margin-top: 1rem;
+      }
       .chart {
         min-height: 16rem;
+        margin-inline: calc(-1 * var(--card-pad));
       }
       .chart .uplot {
         width: 100%;
@@ -183,25 +230,34 @@
       }
       .chart .u-legend {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         justify-content: center;
         gap: 0 0.5rem;
         width: 100%;
+        font-size: 0.8125rem;
       }
       .chart .u-legend tbody {
         display: contents;
       }
       .chart .u-legend .u-series {
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
-        justify-content: center;
-        max-width: 100%;
         margin: 0;
         white-space: nowrap;
       }
       .chart .u-legend .u-series > * {
         padding-inline: 2px;
+      }
+      .chart .u-legend .u-series:first-child .u-marker {
+        display: none;
+      }
+      .chart .u-legend .u-value {
+        box-sizing: border-box;
+        font-variant-numeric: tabular-nums;
+        text-align: left;
+      }
+      .chart .u-legend.wrap {
+        flex-wrap: wrap;
       }
       .usage .stats-table {
         width: 100%;
@@ -223,6 +279,14 @@
       .usage .stats-table .num {
         text-align: right;
         font-variant-numeric: tabular-nums;
+      }
+      .usage .stats-table sup {
+        line-height: 0;
+      }
+      .ops-note,
+      .ops-notes {
+        color: var(--muted);
+        font-size: 0.9rem;
       }
       code {
         font-size: 0.85rem;
@@ -248,6 +312,9 @@
         .card {
           margin: 1rem;
           padding: 1.25rem;
+        }
+        .card {
+          --card-pad: 1.25rem;
         }
         .usage .stats-table {
           font-size: 0.8rem;

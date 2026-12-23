@@ -26,7 +26,7 @@ from typing import Any
 from bwtidy.gateway.accounts import AccountKey
 from bwtidy.stats.db import read_stats, stamp
 from bwtidy.stats.labels import UI_OPERATION_LABELS
-from bwtidy.stats.parse import MCP, UI
+from bwtidy.stats.parse import MCP, OTHER, UI
 from bwtidy.stats.summary import summary
 
 log = logging.getLogger(__name__)
@@ -38,6 +38,24 @@ ERRORS_DAYS = 7
 ## what the chart shows, a bar per UTC day
 CHART_DAYS = 14
 CACHE_SECONDS = 60.0
+## why bwtidy refuses an operation with a status, for the notes under the operations table
+REASONS = {
+    (UI, "POST /api/mcp", 409): (
+        "Turning MCP on needs an MCP token that has not expired."
+        " A visitor who turns it on before making a token is refused."
+    ),
+}
+## the names of bwtidy's OTHER operation by channel, and their notes
+UNRECOGNIZED = {UI: "Unrecognized API request", MCP: "Unrecognized MCP call"}
+UNRECOGNIZED_NOTES = {
+    UI: "A request to the web UI's API that this version of bwtidy has no route for.",
+    MCP: "An MCP request whose tool or method this version of bwtidy does not know.",
+}
+OPERATIONS_NOTE = (
+    "Refused means bwtidy answered that it could not do what was asked,"
+    " for example because a step was missing."
+    " Failed means bwtidy ran into an error it did not expect, listed under Errors below."
+)
 ## how often the controller's counts are asked for, so a sample is never far behind them
 STATUS_EVERY = 20.0
 CHANNELS = {UI: "Web UI", MCP: "MCP"}
@@ -87,6 +105,8 @@ class Counters:
         self.sessions = 0
         self.no_vault = 0
         self.full = 0
+        self.got_in = 0
+        self.warm_starts = 0
         self.wait_ms_total = 0
         self.wait_ms_max = 0
         ## the active seconds of the demos that loaded and ended, and the count of those that
@@ -110,6 +130,14 @@ class Counters:
         else:
             self.no_vault += 1
 
+    def got_in_after_waiting(self) -> None:
+        """A visitor got a vault on a retry."""
+        self.got_in += 1
+
+    def warm_started(self) -> None:
+        """A visitor got a session that was kept ready."""
+        self.warm_starts += 1
+
     def ended(self, activity: Activity) -> None:
         """A handed-out demo ended, with what its browser reported."""
         if activity.loaded:
@@ -123,6 +151,8 @@ class Counters:
             "sessions": self.sessions,
             "turned_away_no_vault": self.no_vault,
             "turned_away_full": self.full,
+            "got_in_after_waiting": self.got_in,
+            "warm_starts": self.warm_starts,
             "wait_ms_total": self.wait_ms_total,
             "wait_ms_max": self.wait_ms_max,
             "ended_active": self.ended_active,
@@ -130,7 +160,8 @@ class Counters:
             "warm": self.warm(),
             **(self.status or {}),
         }
-        self.sessions = self.no_vault = self.full = self.wait_ms_total = self.wait_ms_max = 0
+        self.sessions = self.no_vault = self.full = self.got_in = self.warm_starts = 0
+        self.wait_ms_total = self.wait_ms_max = 0
         self.ended_active = []
         self.ended_unloaded = 0
         return found
@@ -161,9 +192,10 @@ def summed(name: str) -> str:
 
 def extras(conn: sqlite3.Connection, start: str) -> dict[str, Any]:
     """The demo's own totals of the samples since start."""
-    vaults, no_vault, full, waited, longest = conn.execute(
+    vaults, no_vault, full, got_in, warm, waited, longest = conn.execute(
         f"SELECT coalesce(sum({number('sessions')}), 0), {summed('turned_away_no_vault')},"
-        f" {summed('turned_away_full')},"
+        f" {summed('turned_away_full')}, {summed('got_in_after_waiting')},"
+        f" {summed('warm_starts')},"
         f" coalesce(sum({number('wait_ms_total')}), 0), max({number('wait_ms_max')})"
         " FROM capacity WHERE at >= ?",
         (start,),
@@ -172,9 +204,24 @@ def extras(conn: sqlite3.Connection, start: str) -> dict[str, Any]:
         "vaults_started": vaults,
         "turned_away_no_vault": no_vault,
         "turned_away_full": full,
+        "got_in_after_waiting": got_in,
+        "warm_starts": warm,
         "wait_seconds_average": round(waited / vaults / 1000, 1) if vaults else None,
         "wait_seconds_longest": round(longest / 1000, 1) if longest else None,
     }
+
+
+def not_ok(conn: sqlite3.Connection, start: str) -> list[dict[str, Any]]:
+    """The events since start that were not ok, counted by channel, operation and status."""
+    rows = conn.execute(
+        "SELECT channel, operation, status, count(*) FROM events WHERE at >= ? AND NOT ok"
+        " GROUP BY channel, operation, status ORDER BY channel, operation, status",
+        (start,),
+    ).fetchall()
+    return [
+        {"channel": channel, "operation": operation, "status": status, "count": count}
+        for channel, operation, status, count in rows
+    ]
 
 
 def today(conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
@@ -194,6 +241,7 @@ def today(conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
         "vaults_started": found["vaults_started"],
         "turned_away_no_vault": found["turned_away_no_vault"],
         "turned_away_full": found["turned_away_full"],
+        "got_in_after_waiting": found["got_in_after_waiting"],
         "ui_operations": counts[UI, 1] + counts[UI, 0],
         "mcp_operations": counts[MCP, 1] + counts[MCP, 0],
         "ok": sum(count for (_, ok), count in counts.items() if ok),
@@ -343,6 +391,7 @@ def read_usage(path: Path, now: datetime, demos: int = DEMOS) -> dict[str, Any]:
             "demo": {
                 "errors_window": window,
                 **extras(conn, found["since"]),
+                "not_ok": not_ok(conn, found["since"]),
                 "active_time": active_time(conn, found["since"], demos),
                 "today": today(conn, now),
                 "chart_days": CHART_DAYS,
@@ -430,22 +479,51 @@ def clock(value: int) -> str:
     return f"{hours}:{minutes:02}:{secs:02}" if hours else f"{minutes}:{secs:02}"
 
 
-def active_line(active: dict[str, Any]) -> str:
+def time_in_use(active: dict[str, Any]) -> str:
     demos = active["demos"]
-    unloaded = active["never_loaded"]
-    if not demos and not unloaded:
-        return "No demo has ended yet."
-    line = (
-        f"Last {demos} demo{'' if demos == 1 else 's'}, time actively used:"
-        f" {clock(active['min'])} at least,"
-        f" {clock(active['median'])} median, {clock(active['average'])} on average"
-        f" and {clock(active['max'])} at most."
-        if demos
-        else "No demo that loaded has ended yet."
-    )
-    if unloaded:
-        line += f" {count(unloaded)} demo{'' if unloaded == 1 else 's'} started but never loaded."
-    return line
+    if not demos:
+        return "no demo has ended yet"
+    return f"{clock(active['median'])} median, last {count(demos)} demo{'' if demos == 1 else 's'}"
+
+
+def facts_list(rows: list[tuple[str, str]]) -> str:
+    items = "".join(f"<dt>{term}</dt><dd>{value}</dd>" for term, value in rows)
+    return f'<dl class="facts-list">{items}</dl>'
+
+
+def server_part(demo: dict[str, Any]) -> str:
+    """The collapsed section of the numbers about the machine and setup that run the demo."""
+    full = demo["turned_away_full"]
+    waited = demo["turned_away_no_vault"] + full
+    rows = [
+        (
+            "Had to wait",
+            f"{count(waited)} ({count(demo['got_in_after_waiting'])} got in,"
+            f" {count(full)} because the demo was full)",
+        ),
+        ("Left during start", count(demo["active_time"]["never_loaded"])),
+    ]
+    if demo["wait_seconds_average"] is not None:
+        rows.append(
+            (
+                "Start time",
+                f"{seconds(demo['wait_seconds_average'])} on average,"
+                f" {seconds(demo['wait_seconds_longest'])} at most",
+            )
+        )
+    if demo["vaults_started"]:
+        rows.append(
+            (
+                "Instant starts",
+                f"{count(demo['warm_starts'])} of {count(demo['vaults_started'])}"
+                " (a demo was kept ready)",
+            )
+        )
+    return f"""<details class="demo-server">
+    <summary>How this demo server is doing</summary>
+    <p class="facts">Numbers about the machine and setup that run this demo, not about bwtidy.</p>
+    {facts_list(rows)}
+  </details>"""
 
 
 def tile(value: str, label: str, today_text: str) -> str:
@@ -473,9 +551,91 @@ def table(caption: str, head: list[str], rows: list[list[str]], numeric: set[int
 
 
 def operation_label(channel: str, operation: str) -> str:
+    if operation == OTHER and channel in UNRECOGNIZED:
+        title = html.escape(UNRECOGNIZED_NOTES[channel])
+        return f'<span title="{title}">{html.escape(UNRECOGNIZED[channel])}</span>'
     if channel == UI and (label := UI_OPERATION_LABELS.get(operation)):
         return f'<span title="{html.escape(operation)}">{html.escape(label)}</span>'
     return f"<code>{html.escape(operation)}</code>"
+
+
+def mark(number: int) -> str:
+    return f'<sup><a href="#ops-note-{number}">{number}</a></sup>'
+
+
+def unrecognized_note(channel: str, ok: int, statuses: dict[int, int]) -> str:
+    """The note of an OTHER row, for the web UI with its counts by status."""
+    note = UNRECOGNIZED_NOTES[channel]
+    if channel != UI:
+        return note
+    parts = [
+        f"{count(number)} {words}"
+        for number, words in (
+            (statuses.get(404, 0), "to a path that does not exist (404)"),
+            (statuses.get(405, 0), "with a method the path does not take (405)"),
+            (ok, "answered"),
+        )
+        if number
+    ]
+    return f"{note} {', '.join(parts)}." if parts else note
+
+
+def operations_part(usage: dict[str, Any]) -> str:
+    """The operations table with its Refused and Failed counts, and the notes under it."""
+    statuses: dict[tuple[str, str], dict[int, int]] = {}
+    for row in usage["demo"]["not_ok"]:
+        found = statuses.setdefault((row["channel"], row["operation"]), {})
+        found[row["status"]] = found.get(row["status"], 0) + row["count"]
+    notes: list[str] = []
+
+    def noted(text: str, note: str) -> str:
+        notes.append(note)
+        return f'<span title="{html.escape(note)}">{text}</span>{mark(len(notes))}'
+
+    rows = []
+    for op in usage["operations"]:
+        channel, operation = op["channel"], op["operation"]
+        found = statuses.get((channel, operation), {})
+        failed = sum(number for status, number in found.items() if status >= 500)
+        refused = max(op["failed"] - failed, 0)
+        label = operation_label(channel, operation)
+        if operation == OTHER and channel in UNRECOGNIZED:
+            note = unrecognized_note(channel, op["ok"], found)
+            label = noted(html.escape(UNRECOGNIZED[channel]), note)
+        reasons = [
+            REASONS[channel, operation, status]
+            for status in sorted(found)
+            if status < 500 and (channel, operation, status) in REASONS
+        ]
+        refused_text = count(refused)
+        if refused and reasons:
+            refused_text = noted(refused_text, " ".join(reasons))
+        rows.append(
+            [
+                html.escape(CHANNELS.get(channel, channel)),
+                label,
+                count(op["ok"]),
+                refused_text,
+                count(failed),
+            ]
+        )
+    explained = f'<p class="ops-note">{OPERATIONS_NOTE}</p>'
+    if not rows:
+        return f"<p>No operations yet.</p>{explained}"
+    listed = "".join(
+        f'<li id="ops-note-{number}">{html.escape(note)}</li>'
+        for number, note in enumerate(notes, 1)
+    )
+    return (
+        table(
+            "Operations by channel",
+            ["Channel", "Operation", "Succeeded", "Refused", "Failed"],
+            rows,
+            {2, 3, 4},
+        )
+        + explained
+        + (f'<ol class="ops-notes">{listed}</ol>' if notes else "")
+    )
 
 
 WEEKLY_TITLE = "Start page views and demos started per week"
@@ -546,19 +706,6 @@ def render(usage: dict[str, Any] | None) -> str:
             errors_tile(usage["errors"], demo["errors_window"], day),
         ]
     )
-    facts = [
-        f"In the last {usage['days']} days, today counted from midnight UTC.",
-        f"Turned away because no demo vault was ready: {count(demo['turned_away_no_vault'])}"
-        f" ({count(day['turned_away_no_vault'])} today).",
-        f"Turned away because the demo was full: {count(demo['turned_away_full'])}"
-        f" ({count(day['turned_away_full'])} today).",
-    ]
-    if demo["wait_seconds_average"] is not None:
-        facts.append(
-            f"Starting a demo took {seconds(demo['wait_seconds_average'])} on average"
-            f" and {seconds(demo['wait_seconds_longest'])} at most."
-        )
-    facts.append(active_line(demo["active_time"]))
     chart_rows = [
         [
             html.escape(row["day"]),
@@ -578,25 +725,6 @@ def render(usage: dict[str, Any] | None) -> str:
         )
         if chart_rows
         else "<p>No days sampled yet.</p>"
-    )
-    operations = [
-        [
-            html.escape(CHANNELS.get(op["channel"], op["channel"])),
-            operation_label(op["channel"], op["operation"]),
-            count(op["ok"]),
-            count(op["failed"]),
-        ]
-        for op in usage["operations"]
-    ]
-    operations_table = (
-        table(
-            "Operations by channel",
-            ["Channel", "Operation", "Succeeded", "Refused"],
-            operations,
-            {2, 3},
-        )
-        if operations
-        else "<p>No operations yet.</p>"
     )
     errors = [
         [
@@ -623,7 +751,9 @@ def render(usage: dict[str, Any] | None) -> str:
   <h2 id="usage-title">Usage</h2>
   <p>{LINE}</p>
   <div class="tiles">{tiles}</div>
-  <p class="facts">{" ".join(facts)}</p>
+  <p class="facts">Totals for the last {usage["days"]} days. Today starts at midnight UTC.</p>
+  {facts_list([("Time in use", time_in_use(demo["active_time"]))])}
+  {server_part(demo)}
   <h3>Most sessions at once per day, last {chart_days} days</h3>
   <div id="usage-chart" class="chart" data-src="/demo/stats.json" aria-hidden="true" hidden></div>
   <details>
@@ -631,7 +761,7 @@ def render(usage: dict[str, Any] | None) -> str:
     {chart_table}
   </details>
   <h3>Operations</h3>
-  {operations_table}
+  {operations_part(usage)}
   <h3>Errors</h3>
   <p>Per operation, the type of an error bwtidy did not expect and how often it happened,
     {covers}.</p>
