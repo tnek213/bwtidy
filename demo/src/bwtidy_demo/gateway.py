@@ -499,11 +499,12 @@ class Start:
         self.finished = at
 
 
-def start_id_of(body: bytes) -> str | None:
-    """The start id of a start form's urlencoded body, None without a valid one."""
-    values = parse_qs(body.decode("utf-8", "replace")).get("start_id", [])
-    candidate = values[0] if values else ""
-    return candidate if START_ID.fullmatch(candidate) else None
+def start_fields(body: bytes) -> tuple[str | None, bool]:
+    """The valid start id, if any, and whether the start form marks a retry."""
+    fields = parse_qs(body.decode("utf-8", "replace"))
+    candidate = fields.get("start_id", [""])[0]
+    start_id = candidate if START_ID.fullmatch(candidate) else None
+    return start_id, fields.get("retry") == ["1"]
 
 
 class Demo:
@@ -754,7 +755,7 @@ class Demo:
             raise
         return Session(key, worker, cookie)
 
-    def hand_out(self, session: Session, began: float, counted: bool) -> Outcome:
+    def hand_out(self, session: Session, began: float, counted: bool, retry: bool) -> Outcome:
         """The session's routing cookie: from here on a browser reaches its worker. An uncounted
         session leaves nothing in the usage stats."""
         token = self.gateway.issue(session.key, None)
@@ -766,6 +767,8 @@ class Demo:
         log.info("Started the demo %s", session.key.email)
         if counted:
             self.counters.started(time.monotonic() - began)
+            if retry:
+                self.counters.got_in_after_waiting()
         self._wake.set()
         return token, session.cookie
 
@@ -794,33 +797,34 @@ class Demo:
                 self.keep(session)
             raise
 
-    async def _start_flow(self, old_token: str | None, counted: bool) -> Outcome:
+    async def _start_flow(self, old_token: str | None, counted: bool, retry: bool) -> Outcome:
         """One start of a demo (dev/demo.md, Start flow): end the demo of the browser's routing
         cookie, then hand out a warm session, else take a ready vault and log its worker in."""
         await self.end(old_token)
         began = time.monotonic()
         session = self.take_ready() or await self.claim_warming()
         if session is not None:
-            return self.hand_out(session, began, counted)
+            return self.hand_out(session, began, counted, retry)
+        count_refusal = counted and not retry
         try:
             session = await self.prepare("The demo start")
         except DemoFull:
             log.info("A demo start found every demo vault handed out")
-            if counted:
+            if count_refusal:
                 self.counters.refused(full=True)
             return "full"
         except NoVault:
             log.info("A demo start found no ready vault")
-            if counted:
+            if count_refusal:
                 self.counters.refused(full=False)
             return "free"
         except LimitError:
-            if counted:
+            if count_refusal:
                 self.counters.refused(full=True)
             return "full"
         except StartFailed:
             return "failed"
-        return self.hand_out(session, began, counted)
+        return self.hand_out(session, began, counted, retry)
 
     def warm_count(self) -> int:
         """The warm sessions, ready or being warmed for no click, for the capacity sample."""
@@ -940,9 +944,9 @@ class Demo:
         for start_id in finished[: max(0, len(self.starts) - START_IDS_MAX + 1)]:
             del self.starts[start_id]
 
-    def _track(self, start_id: str, old_token: str | None, counted: bool) -> Start:
+    def _track(self, start_id: str, old_token: str | None, counted: bool, retry: bool) -> Start:
         """Run one start flow for this id in its own task and keep it by the id."""
-        task = asyncio.create_task(self._start_flow(old_token, counted))
+        task = asyncio.create_task(self._start_flow(old_token, counted, retry))
         start = Start(task)
         task.add_done_callback(lambda _task: start.finish(self.clock()))
         self.starts[start_id] = start
@@ -960,11 +964,11 @@ class Demo:
             return Response(status_code=499)
         except BodyTooLarge:
             return PlainTextResponse(TOO_LARGE, 413)
-        start_id = start_id_of(body)
+        start_id, retry = start_fields(body)
         counted = not self.uncounted_browser(request)
         if start_id is None:
             ## a page rendered before the start id: a start of its own, as before
-            outcome = await self._start_flow(request.cookies.get(ACCOUNT_COOKIE), counted)
+            outcome = await self._start_flow(request.cookies.get(ACCOUNT_COOKIE), counted, retry)
             return self._answer(outcome)
         self._prune_starts(self.clock())
         start = self.starts.get(start_id)
@@ -972,7 +976,7 @@ class Demo:
             if len(self.starts) >= START_IDS_MAX:
                 log.info("A demo start found %d starts still running", len(self.starts))
                 return noted("failed")
-            start = self._track(start_id, request.cookies.get(ACCOUNT_COOKIE), counted)
+            start = self._track(start_id, request.cookies.get(ACCOUNT_COOKIE), counted, retry)
         ## shielded, so a browser that drops its first post does not cancel the start
         outcome = await asyncio.shield(start.task)
         return self._answer(outcome)

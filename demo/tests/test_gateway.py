@@ -626,7 +626,7 @@ def test_a_post_with_the_same_id_after_the_start_gets_the_same_answer(env: Env):
     start_id = "finished-" + "y" * 24
     first = env.request("POST", "/demo/start", data={"start_id": start_id})
     assert first.status_code == 303
-    second = env.request("POST", "/demo/start", data={"start_id": start_id})
+    second = env.request("POST", "/demo/start", data={"start_id": start_id, "retry": "1"})
     assert second.status_code == 303
     assert second.headers["location"] == "/"
     assert second.cookies[ACCOUNT_COOKIE] == first.cookies[ACCOUNT_COOKIE]
@@ -640,7 +640,9 @@ def test_a_post_with_the_same_id_after_the_start_gets_the_same_answer(env: Env):
         SESSION_COOKIE: first.cookies[SESSION_COOKIE],
     }
     assert env.request("GET", "/", cookies).status_code == 200
-    assert env.demo.counters.extra()["sessions"] == 1
+    extra = env.demo.counters.extra()
+    assert extra["sessions"] == 1
+    assert extra["got_in_after_waiting"] == 0
 
 
 def test_a_start_id_is_forgotten_120_seconds_after_the_start(
@@ -684,6 +686,16 @@ def test_a_start_that_found_the_demo_full_answers_every_post_of_its_id(tmp_path:
             assert set(response.cookies) == set()
         assert env.controller.taken == []
         assert env.demo.counters.extra()["turned_away_full"] == 1
+
+
+def test_only_retry_1_skips_a_refusal_without_a_start_id(tmp_path: Path):
+    with open_env(tmp_path, FakeController(ready=[], full=True)) as env:
+        first = env.request("POST", "/demo/start", data={"retry": "01"})
+        assert first.headers["location"] == "/demo?note=full"
+        assert env.demo.counters.extra()["turned_away_full"] == 1
+        retry = env.request("POST", "/demo/start", data={"retry": "1"})
+        assert retry.headers["location"] == "/demo?note=full"
+        assert env.demo.counters.extra()["turned_away_full"] == 0
 
 
 def test_a_start_body_over_the_limit_answers_413_and_takes_no_vault(env: Env):
@@ -882,6 +894,10 @@ def test_a_start_over_the_worker_cap_shows_the_full_note_and_releases_its_vault(
         assert env.controller.released == [second]
         assert not env.directory(second).exists()
         assert len(env.running()) == 1
+        assert env.demo.counters.extra()["turned_away_full"] == 1
+        retry = env.request("POST", "/demo/start", data={"retry": "1"})
+        assert retry.headers["location"] == "/demo?note=full"
+        assert env.demo.counters.extra()["turned_away_full"] == 0
 
 
 def test_a_failed_login_leaves_nothing_behind(tmp_path: Path):
@@ -1386,6 +1402,16 @@ def test_one_session_is_warmed_after_the_start_and_a_click_takes_it(tmp_path: Pa
         assert len(env.gateway._routes) == 1
     ## the warm worker ends like every worker when the wrapper stops
     assert sorted(env.controller.released) == sorted(env.controller.taken)
+
+
+def test_a_retry_can_get_a_warm_session(tmp_path: Path):
+    with open_env(tmp_path, demo={"warm": 1}) as env:
+        wait_warm(env)
+        warm = env.demo.ready[0].key.email
+        response = env.request("POST", "/demo/start", data={"retry": "1"})
+        assert routed(env, response) == warm
+        extra = env.demo.counters.extra()
+        assert extra["sessions"] == extra["got_in_after_waiting"] == 1
 
 
 def test_a_click_while_a_session_is_warmed_waits_for_it(

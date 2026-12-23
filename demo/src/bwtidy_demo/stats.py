@@ -105,6 +105,7 @@ class Counters:
         self.sessions = 0
         self.no_vault = 0
         self.full = 0
+        self.got_in = 0
         self.wait_ms_total = 0
         self.wait_ms_max = 0
         ## the active seconds of the demos that loaded and ended, and the count of those that
@@ -128,6 +129,10 @@ class Counters:
         else:
             self.no_vault += 1
 
+    def got_in_after_waiting(self) -> None:
+        """A visitor got a vault on a retry."""
+        self.got_in += 1
+
     def ended(self, activity: Activity) -> None:
         """A handed-out demo ended, with what its browser reported."""
         if activity.loaded:
@@ -141,6 +146,7 @@ class Counters:
             "sessions": self.sessions,
             "turned_away_no_vault": self.no_vault,
             "turned_away_full": self.full,
+            "got_in_after_waiting": self.got_in,
             "wait_ms_total": self.wait_ms_total,
             "wait_ms_max": self.wait_ms_max,
             "ended_active": self.ended_active,
@@ -148,7 +154,8 @@ class Counters:
             "warm": self.warm(),
             **(self.status or {}),
         }
-        self.sessions = self.no_vault = self.full = self.wait_ms_total = self.wait_ms_max = 0
+        self.sessions = self.no_vault = self.full = self.got_in = 0
+        self.wait_ms_total = self.wait_ms_max = 0
         self.ended_active = []
         self.ended_unloaded = 0
         return found
@@ -179,9 +186,9 @@ def summed(name: str) -> str:
 
 def extras(conn: sqlite3.Connection, start: str) -> dict[str, Any]:
     """The demo's own totals of the samples since start."""
-    vaults, no_vault, full, waited, longest = conn.execute(
+    vaults, no_vault, full, got_in, waited, longest = conn.execute(
         f"SELECT coalesce(sum({number('sessions')}), 0), {summed('turned_away_no_vault')},"
-        f" {summed('turned_away_full')},"
+        f" {summed('turned_away_full')}, {summed('got_in_after_waiting')},"
         f" coalesce(sum({number('wait_ms_total')}), 0), max({number('wait_ms_max')})"
         " FROM capacity WHERE at >= ?",
         (start,),
@@ -190,6 +197,7 @@ def extras(conn: sqlite3.Connection, start: str) -> dict[str, Any]:
         "vaults_started": vaults,
         "turned_away_no_vault": no_vault,
         "turned_away_full": full,
+        "got_in_after_waiting": got_in,
         "wait_seconds_average": round(waited / vaults / 1000, 1) if vaults else None,
         "wait_seconds_longest": round(longest / 1000, 1) if longest else None,
     }
@@ -225,6 +233,7 @@ def today(conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
         "vaults_started": found["vaults_started"],
         "turned_away_no_vault": found["turned_away_no_vault"],
         "turned_away_full": found["turned_away_full"],
+        "got_in_after_waiting": found["got_in_after_waiting"],
         "ui_operations": counts[UI, 1] + counts[UI, 0],
         "mcp_operations": counts[MCP, 1] + counts[MCP, 0],
         "ok": sum(count for (_, ok), count in counts.items() if ok),

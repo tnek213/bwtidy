@@ -199,6 +199,11 @@ minute per tab, below the edge's default of six starts a minute per address.
 A hidden tab pauses the countdown. Stop trying cancels it and clears the
 stored time.
 
+The script adds the hidden field `retry=1` for an automatic retry or a click
+during the countdown. The wrapper counts no refusal on a retry. The first
+click and a click after Stop trying send no retry field. When posts share a
+start id, only the first post decides whether the start counts as a retry.
+
 Retries stop 15 minutes after the first click, including time in a hidden
 tab. The page then asks you to try again in a few minutes. The `failed`
 note never retries. Without a click in this tab or with storage blocked,
@@ -1136,17 +1141,20 @@ What the demo adds to bwtidy's stats (`bwtidy_demo/stats.py`):
 - The account of an event is the vault's four-word id
   (`create_gateway_app(stats_account=...)`), not bwtidy's opaque id. The id
   names a vault that is gone once its demo ended.
-- Each capacity sample's `extra` (`stats_extra`) holds what the demo saw since
-  the last sample: `sessions` (the demo vaults started, one per start: the
-  posts that join a start count nothing, see Start flow),
-  `turned_away_no_vault` and `turned_away_full` (starts that got the "free" or
-  the "full" note from the wrapper, a start the edge limits never reaches it),
-  `wait_ms_total` and `wait_ms_max` (how long the start page made a visitor
-  wait for their vault, from the click until the logged in vault was handed
-  out), `warm` (the warm sessions ready or being warmed at the sample, see
-  Warm sessions) and the controller's `ready`, `building` and `max`
-  (`DEMO_MAX`). The wrapper asks the controller's `GET /status` every 20
-  seconds and leaves the three out while it does not answer.
+- Each capacity sample's `extra` (`stats_extra`) holds the number of demo
+  vaults started since the last sample in `sessions`. Of these,
+  `got_in_after_waiting` counts the ones that started on a retry. Posts that
+  join a start count nothing (see Start flow).
+- `turned_away_no_vault` and `turned_away_full` count only a visitor's first
+  refusal. The wrapper gives the "free" note when no vault is ready and the
+  "full" note when the demo is full. A start the edge limits never reaches
+  the wrapper.
+- `wait_ms_total` and `wait_ms_max` measure how long a start takes, from the
+  click until the wrapper hands out the logged in vault.
+- `warm` counts sessions ready or being warmed at the sample (see Warm
+  sessions). The wrapper asks the controller's `GET /status` every 20 seconds
+  for `ready`, `building` and `max` (`DEMO_MAX`). It leaves the three out
+  while the controller does not answer.
 - The same `extra` holds `ended_active` and `ended_unloaded`. The list
   `ended_active` has the active seconds of every demo that loaded and ended
   since the last sample. The count `ended_unloaded` is of those that ended
