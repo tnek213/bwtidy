@@ -284,10 +284,11 @@ export function buildColumnDefs(
   rareFieldsColumn: ColDef<ShownRow, string>,
 ): (Col | ColDef<ShownRow, string> | ColGroupDef<ShownRow>)[] {
   const name = columns.find((column) => column.id === NAME_COLUMN)
-  const defs: (Col | ColDef<ShownRow, string> | ColGroupDef<ShownRow>)[] = name
-    ? [columnDef(name, false, marks, false, counts)]
-    : []
-  defs.push(templateColumn)
+  const pinned: (Col | ColDef<ShownRow, string>)[] = name ? [columnDef(name, false, marks, false, counts)] : []
+  pinned.push(templateColumn)
+  const defs: (Col | ColDef<ShownRow, string> | ColGroupDef<ShownRow>)[] = [
+    { groupId: 'item-pinned', headerName: groupHeaderLabel('item'), children: pinned },
+  ]
   for (const group of GROUP_ORDER) {
     const children = columns
       .filter((column) => column.group === group && column.id !== NAME_COLUMN)
@@ -296,6 +297,6 @@ export function buildColumnDefs(
       defs.push({ groupId: group, headerName: groupHeaderLabel(group), children })
     }
   }
-  defs.push(rareFieldsColumn)
+  defs.push({ groupId: 'rare', headerName: 'Rare', children: [rareFieldsColumn] })
   return defs
 }
