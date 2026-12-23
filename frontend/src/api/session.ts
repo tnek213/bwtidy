@@ -28,6 +28,9 @@ export interface Session {
   // True while the login asks for the previous master password: it changed, old backups exist and
   // the user did not choose to continue without it.
   askPreviousPassword?: boolean
+  // Only while your server is a Vaultwarden older than the one bwtidy is tested with, or one whose
+  // version bwtidy could not read.
+  serverWarning?: string
 }
 
 export const sessionQueryKey = ['session'] as const

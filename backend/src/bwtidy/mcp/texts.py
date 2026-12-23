@@ -218,6 +218,8 @@ LIST_PROPOSALS = paragraphs(
         "`invalid`: no longer fits the vault.",
         "`failed`.",
     ),
+    "The answer has `serverWarning` too when the user's Vaultwarden server is older than the"
+    " version bwtidy is tested with, or its version cannot be read. Tell the user what it says.",
     READ_NOTE,
 )
 

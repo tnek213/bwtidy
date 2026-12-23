@@ -1,9 +1,14 @@
-"""Unlock, Log out with and without the CLI, the version in the menu."""
+"""Unlock, Log out with and without the CLI, the version in the menu, the server warning."""
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Route, expect
 from support.api import Api
 from support.login import EMAIL, SERVER, log_out, log_out_dialog, unlock, web_login, web_login_done
 from support.pages import UNLOCK_TIMEOUT, grid
+
+WARNING = (
+    "Your Vaultwarden server runs 1.36.0, older than 1.37.5, the version bwtidy is tested with."
+    " Changes may fail. Update the server to be safe."
+)
 
 
 def test_unlock_lands_in_the_grid(unlocked_page: Page):
@@ -68,3 +73,23 @@ def test_about_page_shows_the_version(unlocked_page: Page, api: Api):
     expect(unlocked_page.get_by_role("link", name="Source code", exact=True)).to_have_attribute(
         "href", "https://github.com/tnek213/bwtidy"
     )
+
+
+def test_the_dev_stack_s_vaultwarden_shows_no_server_warning(unlocked_page: Page):
+    expect(unlocked_page.locator(".ag-row").first).to_be_visible()
+    expect(unlocked_page.get_by_text("Your server may be too old")).to_have_count(0)
+
+
+def test_a_server_warning_shows_until_it_is_closed(unlocked_page: Page):
+    page = unlocked_page
+
+    def warning(route: Route) -> None:
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(), "serverWarning": WARNING})
+
+    page.route("**/api/session", warning)
+    page.reload()
+    alert = page.get_by_role("alert").filter(has_text="Your server may be too old")
+    expect(alert).to_contain_text(WARNING, timeout=UNLOCK_TIMEOUT)
+    alert.get_by_role("button", name="Close").click()
+    expect(alert).to_have_count(0)

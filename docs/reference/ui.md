@@ -341,6 +341,11 @@ Organization when you belong to one.
   bwtidy note did not open some backups. It names the files and keeps them.
   Type an earlier master password at their yellow Restore in the Change log
   or use it to restore them by hand (see [Restore a vault from a backup](../restore.md)).
+- Your server may be too old shows after a login when your server is a
+  Vaultwarden older than the version bwtidy is tested with, or when bwtidy
+  cannot read its version. Changes still go through but may fail. Close it
+  until the next login (see
+  [bwtidy and the Bitwarden CLI](../explanation/bw-cli.md#which-version-of-the-cli)).
 
 ## Types
 

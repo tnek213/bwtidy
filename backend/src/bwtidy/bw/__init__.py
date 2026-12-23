@@ -22,6 +22,7 @@ from bwtidy.bw.login import (
 from bwtidy.bw.process import run_cli
 from bwtidy.bw.revision import same_revision
 from bwtidy.bw.serve import BwServeProcess
+from bwtidy.bw.server_version import ServerVersion, read_server_version, refusal, warning
 
 __all__ = [
     "BwClient",
@@ -37,9 +38,13 @@ __all__ = [
     "NoLogin",
     "NotFinished",
     "NotRunning",
+    "ServerVersion",
     "WrongAccount",
     "cli_archived_ids",
     "cli_archived_trash_ids",
+    "read_server_version",
+    "refusal",
     "run_cli",
     "same_revision",
+    "warning",
 ]

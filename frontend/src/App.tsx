@@ -18,6 +18,7 @@ import AccountPage from './session/AccountPage.tsx'
 import BwLoginPage from './session/BwLoginPage.tsx'
 import CookieNotice from './session/CookieNotice.tsx'
 import LoginPage from './session/LoginPage.tsx'
+import ServerVersionAlert from './session/ServerVersionAlert.tsx'
 import { sessionQueryKey, useSession } from './api/session.ts'
 import { useHeartbeat } from './session/useHeartbeat.ts'
 import { DateFormatProvider } from './shared/DateFormat.tsx'
@@ -56,6 +57,7 @@ function Shell({ account }: { account: Account | null }) {
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
       <AppBar account={account} page={page} onPageChange={setPage} />
       <Box component="main" sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
+        <ServerVersionAlert warning={session.data?.serverWarning} />
         <BackupReencryptionAlert result={session.data?.backupReencryption} />
         <PreviousPasswordPrompt ask={session.data?.askPreviousPassword === true} />
         {page === 'grid' && <GridPage />}

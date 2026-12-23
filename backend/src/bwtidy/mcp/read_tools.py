@@ -169,4 +169,8 @@ async def list_proposals(
         Field(description="Only the proposals with this status"),
     ] = None,
 ) -> str:
-    return dump({"proposals": vault.proposals(status)})
+    answer: dict[str, Any] = {"proposals": vault.proposals(status)}
+    server_warning = vault.server_warning()
+    if server_warning is not None:
+        answer["serverWarning"] = server_warning
+    return dump(answer)

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from bwtidy.api.app_state import app_state
 from bwtidy.backups import ReencryptResult
-from bwtidy.bw import BwError, BwLogin, BwLoginState, BwUnavailable
+from bwtidy.bw import BwError, BwLogin, BwLoginState, BwUnavailable, warning
 from bwtidy.mcp import McpToken
 from bwtidy.protocol import BACKGROUND_HEADER, REQUEST_HEADER, SESSION_COOKIE, WORKER_GONE
 from bwtidy.session import SessionManager, TooManyTries, WorkerExits, WrongPassword
@@ -58,6 +58,9 @@ class SessionState(BaseModel):
     ## present (true) only while the previous master password is asked for: a login found the
     ## master password changed, old backups exist and the user did not continue without it
     askPreviousPassword: bool | None = None
+    ## present only while the server is a Vaultwarden older than the tested one or one whose
+    ## version could not be read (bw/server_version.py)
+    serverWarning: str | None = None
 
 
 def secure_cookies(request: Request) -> bool:
@@ -123,6 +126,7 @@ async def state_of(
             bwLogin=info,
             backupReencryption=None if result is None else BackupReencryption.of(result),
             askPreviousPassword=True if asks_previous_password(session) else None,
+            serverWarning=warning(session.server),
         )
     return SessionState(state="locked", mcpEnabled=False, mcpToken=False, bwLogin=info)
 

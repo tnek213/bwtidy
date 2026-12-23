@@ -9,7 +9,7 @@ import logging
 import sqlite3
 import sys
 import time
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from typing import Any
 
 import httpx2 as httpx
@@ -35,7 +35,7 @@ from bwtidy.api import statistics as statistics_api
 from bwtidy.api import templates as templates_api
 from bwtidy.api.app_state import AppState
 from bwtidy.backups import BackupGenerations, BackupKeeper
-from bwtidy.bw import BwClient, BwLogin, BwServeProcess
+from bwtidy.bw import BwClient, BwLogin, BwServeProcess, ServerVersion, read_server_version
 from bwtidy.config import Settings
 from bwtidy.db import Database
 from bwtidy.login_state import LoginStateFile
@@ -74,6 +74,7 @@ def create_app(
     http: httpx.AsyncClient | None = None,
     clock: Callable[[], float] = time.monotonic,
     request_exit: Callable[[], None] = stop_by_signal,
+    read_server: Callable[[str | None], Awaitable[ServerVersion | None]] = read_server_version,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     http = http or bw_serve_client(settings)
@@ -115,6 +116,7 @@ def create_app(
         heartbeat_timeout=settings.policy.heartbeat_timeout,
         idle_timeout=settings.policy.idle_timeout,
         bw_bin=settings.bw_bin,
+        read_server=read_server,
     )
     keeper = BackupKeeper(
         session,
@@ -127,7 +129,15 @@ def create_app(
         retention=settings.policy.retention,
         version=settings.version,
     )
-    writes = WritePath(session, cache, keeper, db, remembered=tool_note_id, clock=clock)
+    writes = WritePath(
+        session,
+        cache,
+        keeper,
+        db,
+        remembered=tool_note_id,
+        clock=clock,
+        server=lambda: session.server,
+    )
     queue = ReviewQueue(
         db,
         cache,

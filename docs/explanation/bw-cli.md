@@ -1,6 +1,6 @@
 # bwtidy and the Bitwarden CLI
 
-bwtidy never talks to your server itself. Every read and every
+bwtidy never reads or writes your vault itself. Every read and every
 write of your vault goes through the official Bitwarden CLI
 (`@bitwarden/cli`) in the version that the image carries. Bitwarden's own code
 decrypts and encrypts your vault. The server sees a CLI client like
@@ -35,6 +35,16 @@ A new release of the CLI is followed by a bwtidy patch release, usually within
 a few weeks and sometimes later. Bitwarden is responsible for the security of
 the CLI and the packages it brings along, so report an issue in them to
 Bitwarden.
+
+A new CLI can need a newer Vaultwarden than the one you run. So at each unlock
+bwtidy asks your server itself which Vaultwarden version it runs. It reads
+`/api/config` and `/api/version` with the certificates the CLI trusts. Both
+answer without a login. Bitwarden's own servers are never asked.
+
+bwtidy is tested with Vaultwarden 1.37.5. An older Vaultwarden gets a warning
+once per session in the web UI and in the answer of the MCP tool
+`list_proposals`. So does a Vaultwarden whose version bwtidy cannot read.
+Changes still go through but may fail.
 
 ## `bw serve` for reads and writes
 

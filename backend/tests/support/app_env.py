@@ -25,6 +25,7 @@ from bwtidy.backups.collect import BackupStopped, attachment_members
 from bwtidy.backups.files import BackupError, BackupInfo, fingerprint
 from bwtidy.backups.keeper import BackupKeeper
 from bwtidy.bw.login import BwLogin
+from bwtidy.bw.server_version import TESTED, ServerVersion
 from bwtidy.config import Settings
 from bwtidy.db import Database
 from bwtidy.main import create_app
@@ -93,12 +94,16 @@ class AppEnv:
         self.clock = clock or FakeClock()
         ## the exits a worker asked for, in place of the signal that stops the process
         self.exits: list[bool] = []
+        ## what the server check answers at an unlock, and the server URLs it was asked for
+        self.server_version: ServerVersion | None = ServerVersion(vaultwarden=True, release=TESTED)
+        self.server_urls: list[str | None] = []
         self.app = create_app(
             self.settings,
             start_bw_serve=False,
             http=http or self.bw.http(),
             clock=self.clock,
             request_exit=lambda: self.exits.append(True),
+            read_server=self.read_server,
         )
         state = self.app.state.bw
         self.session: SessionManager = state.session
@@ -122,6 +127,10 @@ class AppEnv:
             self.keeper.backup = self.fake_backup
         self.client: TestClient
         self._started: TestClient | None = None
+
+    async def read_server(self, url: str | None) -> ServerVersion | None:
+        self.server_urls.append(url)
+        return self.server_version
 
     def __enter__(self) -> Self:
         self._started = TestClient(self.app, base_url=self.base_url)

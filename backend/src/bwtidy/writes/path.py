@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from bwtidy.backups import BackupKeeper, BackupReader, BackupSession
-from bwtidy.bw import BwClient, BwError, BwUnavailable, same_revision
+from bwtidy.bw import BwClient, BwError, BwUnavailable, ServerVersion, refusal, same_revision
 from bwtidy.db import Database
 from bwtidy.items.ssh_keys import fill_in
 from bwtidy.operations import (
@@ -41,6 +41,7 @@ from bwtidy.operations import (
     CreateItem,
     DeleteFolder,
     GenerateLeaf,
+    InvalidOperation,
     MergeColumns,
     MergeItems,
     MoveToFolder,
@@ -308,8 +309,11 @@ class WritePath:
         *,
         remembered: ToolNoteId,
         clock: Callable[[], float] = time.monotonic,
+        server: Callable[[], ServerVersion | None] = lambda: None,
     ) -> None:
         self.session = session
+        ## the release the server told at the session's unlock (bw/server_version.py)
+        self._server = server
         self.cache = cache
         ## where the lookups of the tool note keep its id
         self.remembered = remembered
@@ -353,6 +357,8 @@ class WritePath:
         """Sync, reload, validate, back up (or reuse one), sync and reload once more, then apply
         the operations one by one.
 
+        Raises InvalidOperation before anything else when the server's Vaultwarden is older
+        than bwtidy's minimum (bw/server_version.py, refusal).
         Raises Conflict or InvalidOperation before anything is written: before the backup, or
         right after it when the sync after the backup brought in another vault than the check
         saw and the check run again fails. BackupError when the backup fails (nothing
@@ -374,6 +380,10 @@ class WritePath:
             if on_progress is not None:
                 on_progress(Progress(phase, done, len(ops)))
 
+        refused = refusal(self._server())
+        if refused is not None:
+            log.warning("Refused %d operations from %s, the server is too old", len(ops), source)
+            raise InvalidOperation(refused)
         async with self._lock:
             batch = _Batch()
             timings = batch.timings

@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from bwtidy import db
+from bwtidy.bw.server_version import ServerVersion
 from bwtidy.protocol import DB_FILE
 from bwtidy.queue.agent import PROPOSALS_LIMIT
 from bwtidy.vault.tool_note import find_tool_note
@@ -426,3 +427,19 @@ def test_a_format_of_a_column_that_is_no_secret_shows_in_list_items_and_get_item
     assert score["formats"][1]["column"] == "login.uris"
     assert score["formats"][1]["datatype"] == "ISO date"
     assert score["formats"][1]["score"] < 1
+
+
+def test_list_proposals_has_no_server_warning_at_the_tested_version(env: AppEnv):
+    enable(env)
+    assert "serverWarning" not in data(env, "list_proposals")
+
+
+def test_list_proposals_passes_on_the_warning_about_an_old_vaultwarden(env: AppEnv):
+    enable(env)
+    env.session.server = ServerVersion(vaultwarden=True, release=(1, 36, 0))
+    answer = data(env, "list_proposals")
+    assert answer["serverWarning"] == (
+        "Your Vaultwarden server runs 1.36.0, older than 1.37.5, the version bwtidy is tested"
+        " with. Changes may fail. Update the server to be safe."
+    )
+    assert answer["proposals"] == []

@@ -48,10 +48,11 @@ digraph {
 ```
 
 - Worker RAM goes with the session. It holds the master password with its
-  hash and the session key (`session.py`) as well as the vault and the chain
-  of own writes (`vault/`). It also holds the hidden identity and the last
-  decrypted backup. When each UI entry was queued is kept there too along with
-  the format results and the pattern counters.
+  hash, the session key and the server's Vaultwarden version (`session.py`)
+  as well as the vault and the chain of own writes (`vault/`). It also holds
+  the hidden identity and the last decrypted backup. When each UI entry was
+  queued is kept there too along with the format results and the pattern
+  counters.
 - Gateway RAM is forgotten at a restart, and the browser logs in again.
 - `stats.db` (`stats/db.py`) lies next to the accounts directory unless
   `BWTIDY_STATS_DB` names another place. It survives restarts and updates
