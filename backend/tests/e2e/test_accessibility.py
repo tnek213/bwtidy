@@ -435,7 +435,7 @@ def test_settings_about_and_statistics_pass_axe(unlocked_page: Page, axes: Axes)
 ## the keyboard flows
 
 ## why the element that has the focus shows no focus ring, empty when it shows one: an outline,
-## a shadow, the border of a focused MUI field or the border of AG Grid's focused cell
+## a shadow, the border of a focused MUI field or the border AG Grid draws over its focused cell
 NO_FOCUS_RING = """() => {
     const element = document.activeElement
     if (!element || element === document.body) {
@@ -453,7 +453,7 @@ NO_FOCUS_RING = """() => {
         return ''
     }
     const cell = element.closest('.ag-cell-focus')
-    if (cell && getComputedStyle(cell).borderTopStyle !== 'none') {
+    if (cell && getComputedStyle(cell, '::before').borderTopStyle !== 'none') {
         return ''
     }
     return `no focus ring on ${element.tagName} ${element.getAttribute('aria-label') ?? ''}`
