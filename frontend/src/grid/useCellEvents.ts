@@ -1,9 +1,10 @@
-import type {
-  CellContextMenuEvent,
-  CellDoubleClickedEvent,
-  CellEditRequestEvent,
-  CellKeyDownEvent,
-  FullWidthCellKeyDownEvent,
+import {
+  type CellContextMenuEvent,
+  type CellDoubleClickedEvent,
+  type CellEditRequestEvent,
+  type CellKeyDownEvent,
+  type FullWidthCellKeyDownEvent,
+  SELECTION_COLUMN_ID,
 } from 'ag-grid-community'
 import type { AgGridReact } from 'ag-grid-react'
 import type { RefObject } from 'react'
@@ -34,6 +35,10 @@ function editedValue(column: GridColumn, value: unknown): string | boolean {
 // A key that types a character, which on an editable cell would start AG Grid's editor.
 function isTyping(key: KeyboardEvent): boolean {
   return key.key.length === 1 && !key.ctrlKey && !key.metaKey && !key.altKey
+}
+
+function isPlainSpace(key: KeyboardEvent): boolean {
+  return key.key === ' ' && !key.ctrlKey && !key.metaKey && !key.altKey && !key.shiftKey
 }
 
 // The keys that open a menu, the cell menu on a cell and the header menu on a header.
@@ -113,6 +118,11 @@ export function useCellEvents(
     const key = event.event
     if (!('column' in event) || !(key instanceof KeyboardEvent) || event.api.getEditingCells().length > 0) {
       return
+    }
+    // Space ticks the row from any cell (docs/reference/ui.md, Keyboard). AG Grid 37 does that only on
+    // the checkbox cell while a click on a cell does not select, so the other cells do it here.
+    if (isPlainSpace(key) && !event.column.getColId().startsWith(SELECTION_COLUMN_ID) && event.node.selectable) {
+      event.node.setSelected(!event.node.isSelected(), false, 'spaceKey')
     }
     if (isMenuKey(key)) {
       key.preventDefault()

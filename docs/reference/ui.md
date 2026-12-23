@@ -21,8 +21,9 @@ are not archived, and the trash is left out as before. Archived items stay in
 the backups. Each column is a coordinate, which is a place a value can be such
 as `login.username` or `fields.PIN`. The columns sit under the groups Item and
 Custom fields and under a group for each item type that has fields of its own.
-`name` and `template` stay pinned on the left. A header's tooltip gives the full
-coordinate and how many items have a value in it.
+`name` and `template` stay pinned on the left under a group Item of their own.
+A header's tooltip gives the full coordinate and how many items have a value
+in it.
 
 A column shows for every coordinate that some item has a value in.
 `favorite` and `reprompt` are always there, so you can set them on any item.
@@ -144,15 +145,16 @@ The built-in values have these columns.
 - `name` shows the type as a small icon after the name while `type` is
   hidden or scrolled out of view. In the same way it shows the template or
   near miss by its name while `template` is out of view.
-- Rare fields (the last column) shows for each item the fields that at most N
-  items use. They show as JSON in one cell (`{ "sudo": "", "vlan": "20" }`)
-  with a secret value behind an eye. Set N in its header menu, where 0 (the
-  default) turns it off. N is kept for the account. Custom fields can go in
-  and so can the fields under the item type groups. The columns of the Item
-  group never go in. They are counted over the whole vault without the
-  bwtidy note, so a search or filter never changes which ones go in. An item
-  uses a custom field when it has the field, also with an empty value. It
-  uses a field of its type only when that field holds a value. The cell shows
+- Rare fields (the last column) sits under the group Rare and shows for each
+  item the fields that at most N items use. They show as JSON in one cell
+  (`{ "sudo": "", "vlan": "20" }`) with a secret value behind an eye. Set N in
+  its header menu, where 0 (the default) turns it off. N is kept for the
+  account. Custom fields can go in and so can the fields under the item type
+  groups. The columns of the Item group never go in. They are counted over
+  the whole vault without the bwtidy note, so a search or filter never
+  changes which ones go in. An item uses a custom field when it has the field,
+  also with an empty value. It uses a field of its type only when that field
+  holds a value. The cell shows
   the saved values and not the queued ones, and it cannot be edited.
 - A double click on a column header's right edge fits the column to its
   content. The column grows to about 50 characters at most.

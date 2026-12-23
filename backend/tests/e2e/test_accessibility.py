@@ -56,6 +56,9 @@ KEPT = [
     ## body, outside the landmarks, and belong to the control that opened them
     ("region", ".MuiPopover-root *, .MuiPopper-root, .MuiPopper-root *"),
 ]
+## AG Grid 37's hidden header cell above its selection column, which no option can fill: the
+## grid makes that column itself and gives it no column group, so the cell stays empty
+SELECTION_HEADER = ("empty-table-header", '.ag-header-aria-cell[aria-colindex="1"]')
 ## runs axe and answers its violations as lines, without the ones KEPT allows
 AXE_RUN = """async ([options, kept]) => {
     const results = await axe.run(document, options)
@@ -108,6 +111,7 @@ class Axes:
         self.page = page
         self.axe = Axe()
         self.found: list[str] = []
+        self.kept = KEPT
 
     def scan(self, view: str) -> None:
         """Run axe on the page as it is now, in the light and in the dark color mode."""
@@ -122,7 +126,7 @@ class Axes:
             )
             page.wait_for_function(SETTLED)
             page.evaluate(self.axe.axe_script)
-            lines = page.evaluate(AXE_RUN, [AXE_OPTIONS, KEPT])
+            lines = page.evaluate(AXE_RUN, [AXE_OPTIONS, self.kept])
             self.found += [f"{view} ({scheme}): {line}" for line in lines]
         page.emulate_media(color_scheme="light")
 
@@ -199,6 +203,7 @@ def test_the_login_pages_pass_axe(page: Page, axes: Axes) -> None:
 
 def test_the_vault_page_passes_axe(unlocked_page: Page, axes: Axes, api: Api) -> None:
     page = unlocked_page
+    axes.kept = [*KEPT, SELECTION_HEADER]
     axes.scan("vault")
 
     page.get_by_role("button", name="Columns", exact=True).click()
@@ -435,7 +440,7 @@ def test_settings_about_and_statistics_pass_axe(unlocked_page: Page, axes: Axes)
 ## the keyboard flows
 
 ## why the element that has the focus shows no focus ring, empty when it shows one: an outline,
-## a shadow, the border of a focused MUI field or the border of AG Grid's focused cell
+## a shadow, the border of a focused MUI field or the border AG Grid draws over its focused cell
 NO_FOCUS_RING = """() => {
     const element = document.activeElement
     if (!element || element === document.body) {
@@ -453,7 +458,7 @@ NO_FOCUS_RING = """() => {
         return ''
     }
     const cell = element.closest('.ag-cell-focus')
-    if (cell && getComputedStyle(cell).borderTopStyle !== 'none') {
+    if (cell && getComputedStyle(cell, '::before').borderTopStyle !== 'none') {
         return ''
     }
     return `no focus ring on ${element.tagName} ${element.getAttribute('aria-label') ?? ''}`
@@ -593,6 +598,26 @@ def test_find_edit_and_reveal_with_the_keyboard(unlocked_page: Page, api: Api) -
     page.keyboard.press("Tab")
     focus_in_grid = page.evaluate("() => !!document.activeElement?.closest('.ag-root')")
     assert not focus_in_grid, "Tab stayed in the grid"
+
+
+def test_space_ticks_the_row_from_any_cell(unlocked_page: Page, api: Api) -> None:
+    page = unlocked_page
+    item = rows_by_name(api)[KEYBOARD_ITEM]
+    tab_to(page, page.get_by_role("searchbox", name="Search"))
+    page.keyboard.type(KEYBOARD_ITEM)
+    settle(page)
+    into_grid(page)
+    arrow_to_column(page, "login.username")
+    checkbox = row(page, item["id"]).get_by_role("checkbox")
+    bar = page.get_by_role("toolbar", name="Selected items")
+
+    press(page, "Space")
+    expect(checkbox).to_be_checked()
+    expect(bar).to_be_visible()
+    expect(item_cell(page, item["id"], "login.username")).to_be_focused()
+    press(page, "Space")
+    expect(checkbox).not_to_be_checked()
+    expect(bar).to_be_hidden()
 
 
 def test_the_header_menu_with_the_keyboard(unlocked_page: Page) -> None:
