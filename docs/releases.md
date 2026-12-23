@@ -21,7 +21,7 @@ Changes on main that are not yet in a versioned Docker image.
   ([#621](https://github.com/tnek213/bwtidy/pull/621))
 - See the demo's time in use as a short list under its usage tiles, with the
   numbers about its server in a closed section
-  ([#622](https://github.com/tnek213/bwtidy/pull/622))
+  ([#623](https://github.com/tnek213/bwtidy/pull/623))
 
 ## 1.0.0-beta.17
 
