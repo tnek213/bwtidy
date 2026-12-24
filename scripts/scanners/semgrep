@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+excluded=(
+  # 0o711 on a backups host directory is on purpose: each account's worker may pass through it to its own
+  # directory, which is 0o700
+  --exclude-rule python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
+  # it takes a word such as token or secrets in a log message for a secret, while the arguments bwtidy logs
+  # are errors and paths
+  --exclude-rule python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
+  # the images run as root by design and drop to the account's uid per worker (.trivyignore.yaml, DS-0002)
+  --exclude-rule dockerfile.security.missing-user.missing-user
+  # the demo's throwaway CA uses P-256, which Python's VERIFY_X509_STRICT and Node accept
+  --exclude-rule python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size
+  # the demo writes the vault format of Bitwarden, whose account keys are RSA-2048
+  --exclude-rule python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size
+  # the vault format of Bitwarden (EncString type 2) is AES-CBC with an HMAC, which the rule does not see
+  --exclude-rule python.cryptography.security.mode-without-authentication.crypto-mode-without-authentication
+  # the developer's own environment starts the dev scripts, so it is no input of another person
+  --exclude-rule python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args
+)
+exec semgrep scan --metrics=off \
+  --config p/python --config p/typescript --config p/react --config p/dockerfile --config p/secrets \
+  --config p/fastapi \
+  "${excluded[@]}" \
+  "$@" .

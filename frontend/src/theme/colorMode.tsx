@@ -16,7 +16,7 @@ export type ColorModeSetting = ColorMode | 'system'
 const ONE_YEAR = 31536000
 
 // The text color has at least 3:1 against the page, the paper and the app bar in both modes.
-function focusRing(theme: Theme, offset: number) {
+export function focusRing(theme: Theme, offset: number) {
   return { outline: `2px solid ${theme.palette.text.primary}`, outlineOffset: offset }
 }
 

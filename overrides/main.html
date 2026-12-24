@@ -138,6 +138,7 @@ docs/assets/stylesheets/theme.css. -#}
       // on a click or on Enter or Space, and a click or Escape closes it.
       const dialog = document.createElement("dialog");
       dialog.dataset.zoom = "";
+      dialog.setAttribute("aria-label", "Larger picture");
       const large = document.createElement("img");
       dialog.append(large);
       document.body.append(dialog);
@@ -165,6 +166,7 @@ docs/assets/stylesheets/theme.css. -#}
       const open = (image) => {
         large.src = image.src;
         large.alt = image.alt;
+        dialog.setAttribute("aria-label", image.alt ? `Larger picture: ${image.alt}` : "Larger picture");
         dialog.showModal();
       };
       document.addEventListener("click", (event) => {

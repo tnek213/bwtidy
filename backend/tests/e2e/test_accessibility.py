@@ -551,6 +551,28 @@ def test_log_in_with_the_keyboard(page: Page) -> None:
     grid(page)
 
 
+def test_the_skip_link_leads_past_the_app_bar(unlocked_page: Page) -> None:
+    page = unlocked_page
+    ## a fresh load, so the first Tab starts at the top of the page
+    page.reload()
+    grid(page)
+    skip = page.get_by_role("link", name="Skip to main content")
+    main = page.get_by_role("main")
+    assert skip.evaluate("element => element.getBoundingClientRect().width") <= 1
+    press(page, "Tab")
+    expect(skip).to_be_focused()
+    assert skip.evaluate("element => element.getBoundingClientRect().width") > 1
+    expect(skip).to_be_in_viewport()
+    page.keyboard.press("Enter")
+    expect(main).to_be_focused()
+    press(page, "Tab")
+    assert main.evaluate(
+        """main => [...main.querySelectorAll('a[href], button, input, textarea, [tabindex]')]
+            .find(element => element.tabIndex >= 0 && !element.disabled
+                && element.getClientRects().length > 0) === document.activeElement"""
+    )
+
+
 def test_find_edit_and_reveal_with_the_keyboard(unlocked_page: Page, api: Api) -> None:
     page = unlocked_page
     item = rows_by_name(api)[KEYBOARD_ITEM]

@@ -1,5 +1,5 @@
 # Runs the check groups on every push to main, every pull request and on demand. A pull request
-# skips a group whose area did not change. The final ci job keeps the required check's name and
+# always runs the scanners and skips other groups whose area did not change. The final ci job
 # checks the release note even when a group fails. A label change runs that release note check again.
 name: CI
 
@@ -227,8 +227,39 @@ jobs:
       - run: scripts/debian-patches
         if: ${{ steps.changes.outputs.changed == 'true' }}
 
+  scanners:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      TRIVY_VERSION: 0.77.0
+      # the line of trivy_0.77.0_Linux-64bit.tar.gz in trivy_0.77.0_checksums.txt of the release, whose sigstore
+      # bundle was verified against the release workflow of aquasecurity/trivy (dev/testing.md, Trivy config scan)
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+    container:
+      # 1.188.0
+      image: semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Trivy
+        working-directory: ${{ runner.temp }}
+        run: |
+          tarball="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSL --retry 3 -o "$tarball" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$tarball"
+          echo "$TRIVY_SHA256  $tarball" | sha256sum -c -
+          mkdir trivy
+          tar -xzf "$tarball" -C trivy trivy
+          echo "$RUNNER_TEMP/trivy" >> "$GITHUB_PATH"
+      - name: Scan the code
+        run: scripts/scanners/semgrep --severity ERROR --error
+      - name: Scan the Dockerfiles
+        run: trivy config --ignorefile .trivyignore.yaml --severity HIGH,CRITICAL --exit-code 1 .
+
   ci:
-    needs: [repo, backend, pytest, demo, frontend, patches]
+    needs: [repo, backend, pytest, demo, frontend, patches, scanners]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     # pull-requests lets the release note check read the labels

@@ -214,7 +214,10 @@ KROKI_TRANSIENT = frozenset({408, 429, 500, 502, 503, 504})
 KROKI_CACHE = Path(".cache") / "kroki"
 ## Mermaid writes its labels as HTML in foreignObject elements, which resvg leaves out, unless
 ## this first line has it write SVG text
-MERMAID_INIT = '%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%'
+MERMAID_LABELS = '"htmlLabels": false, "flowchart": {"htmlLabels": false}'
+## Even in the default style Mermaid picks random control points for rounded ends.
+MERMAID_INIT = '%%{init: {"handDrawnSeed": 1, ' + MERMAID_LABELS + "}}%%"
+MERMAID_URL_INIT = "%%{init: {" + MERMAID_LABELS + "}}%%"
 MERMAID_HAS_INIT = re.compile(r"\s*%%\{\s*init(?:ialize)?\s*:")
 ## drawn at twice its size and shown at half the width, so it is sharp on a HiDPI screen. White,
 ## as a transparent picture vanishes in the dark color scheme.
@@ -1340,10 +1343,10 @@ def kroki_url(kind: str) -> str:
     return f"{base.rstrip('/')}/{kind}/svg"
 
 
-def kroki_source(diagram: Diagram) -> str:
+def kroki_source(diagram: Diagram, mermaid_init: str = MERMAID_INIT) -> str:
     """The source as Kroki gets it: a Mermaid one with the init line that keeps its labels."""
     if diagram.kind == "mermaid" and not MERMAID_HAS_INIT.match(diagram.source):
-        return f"{MERMAID_INIT}\n{diagram.source}"
+        return f"{mermaid_init}\n{diagram.source}"
     return diagram.source
 
 
@@ -1522,7 +1525,9 @@ def render_diagrams(docs: Path) -> list[str]:
         lines = page.read_text(encoding="utf-8").split("\n")
         for d in reversed(found):
             key = diagram_key(d.kind, kroki_source(d))
-            name = f"diagram-{key[:16]}.png"
+            ## The seed belongs to the cache key but leaves the published picture URL alone.
+            picture_key = diagram_key(d.kind, kroki_source(d, MERMAID_URL_INIT))
+            name = f"diagram-{picture_key[:16]}.png"
             shutil.copyfile(cache / f"{key}.png", page.parent / name)
             lines[d.start : d.end + 1] = [picture(d, name, png_width(page.parent / name))]
         page.write_text("\n".join(lines), encoding="utf-8")

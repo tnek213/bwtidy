@@ -28,10 +28,15 @@ Changes on main that are not yet in a versioned Docker image.
 - Run the image's Bitwarden CLI with papaparse 5.7.1 and parse5 8.1.1, which
   fix flaws that do not affect bwtidy, as bwtidy never runs `bw import`
   ([#632](https://github.com/tnek213/bwtidy/pull/632))
+- Check that the image builds bit for bit the same twice from the same commit
+  ([#643](https://github.com/tnek213/bwtidy/pull/643))
 - See the vault grid on AG Grid 37. Its row borders run straight past the
   pinned columns and a cell's tooltip opens above the cell. The name and
   template columns now have the group header Item and Rare fields has Rare
   ([#629](https://github.com/tnek213/bwtidy/pull/629))
+- Skip the app bar with the link that the first Tab shows, and hear a docs
+  picture's name when it opens larger
+  ([#642](https://github.com/tnek213/bwtidy/pull/642))
 - Use bwtidy and its docs in a window 320 pixels wide or zoomed to 400%. The
   app bar, the toolbars and the banners wrap onto more lines instead of
   running off the side. The Queue tabs stand in a column

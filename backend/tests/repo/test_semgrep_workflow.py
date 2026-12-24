@@ -13,6 +13,7 @@ WORKFLOW = yaml.safe_load(PATH.read_text())
 TRIGGERS = WORKFLOW[True]
 JOB = WORKFLOW["jobs"]["scan"]
 STEPS = JOB["steps"]
+SCRIPT = (ROOT / "scripts" / "scanners" / "semgrep").read_text()
 PATHS = [
     "backend/src/**",
     "backend/fuzz/**",
@@ -27,7 +28,7 @@ PACKS = ["p/python", "p/typescript", "p/react", "p/dockerfile", "p/secrets", "p/
 
 
 def scan() -> dict:
-    return next(step for step in STEPS if "semgrep scan" in step.get("run", ""))
+    return next(step for step in STEPS if "scripts/scanners/semgrep" in step.get("run", ""))
 
 
 def upload() -> dict:
@@ -35,9 +36,8 @@ def upload() -> dict:
 
 
 def words() -> list[str]:
-    """The words of the step from semgrep on, with the line breaks of its continuations dropped."""
-    script = scan()["run"]
-    command = script[script.index("semgrep scan") :].replace("\\\n", " ")
+    """The Semgrep command in the shared script, without line continuations."""
+    command = SCRIPT[SCRIPT.index("semgrep scan") :].replace("\\\n", " ")
     return shlex.split(command)
 
 
@@ -77,20 +77,21 @@ def test_the_image_is_pinned_by_tag_and_digest():
 def test_it_sends_no_metrics_and_names_its_rule_packs():
     assert "--metrics=off" in words()
     assert option_values("--config") == PACKS
-    assert "auto" not in scan()["run"].split()
+    assert "auto" not in words()
 
 
 def test_the_scan_never_fails_on_findings_and_writes_sarif():
     command = words()
     assert command[:2] == ["semgrep", "scan"]
-    assert "--sarif" in command
     assert "--error" not in command
-    assert "${excluded[@]}" in command
+    assert "--severity" not in command
+    assert command[-3:] == ["${excluded[@]}", "$@", "."]
+    assert scan()["run"] == "scripts/scanners/semgrep --sarif --output semgrep.sarif"
     assert "continue-on-error" not in scan()
 
 
 def test_the_upload_takes_the_scan_output_in_its_own_category():
-    assert upload()["with"]["sarif_file"] == option_values("--output")[0]
+    assert upload()["with"]["sarif_file"] == "semgrep.sarif"
     assert upload()["with"]["category"] == "semgrep"
 
 
@@ -107,7 +108,7 @@ def test_a_pull_request_from_a_fork_skips_the_upload():
 
 
 def test_every_excluded_rule_has_a_comment_line_above_it():
-    lines = scan()["run"].splitlines()
+    lines = SCRIPT.splitlines()
     excluded = [i for i, line in enumerate(lines) if "--exclude-rule" in line]
     assert excluded
     for i in excluded:

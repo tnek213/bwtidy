@@ -3,6 +3,7 @@ release comes only from release.yml, which attaches the image's provenance to th
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -22,6 +23,7 @@ REVISION = "c3894f34c1d2c1b1629cd6b99aa0b23bfadb119b"
 FAKE_GIT = f"""#!/bin/sh
 case "$*" in
   "rev-parse HEAD") echo {REVISION} ;;
+  "log -1 --format=%ct") echo 1798067615 ;;
   "log -1 "*) echo "261127 c3894f3" ;;
   *) echo "unexpected git $*" >&2; exit 1 ;;
 esac
@@ -89,6 +91,7 @@ def test_a_call_with_the_version_tags_it_and_latest(tmp_path):
     assert outputs["tags"].split(",") == [f"{IMAGE}:1.0.0-beta.1", f"{IMAGE}:latest"]
     assert outputs["version"] == "1.0.0-beta.1"
     assert outputs["revision"] == REVISION
+    assert outputs["epoch"] == "1798067615"
 
 
 @pytest.mark.parametrize(
@@ -148,10 +151,32 @@ def test_the_image_is_tested_before_the_build_that_pushes_it():
 def test_the_pushing_build_has_the_inputs_of_the_tested_one():
     tested, pushed = build_steps()
     assert tested["uses"] == pushed["uses"]
-    differ = {"load", "push", "provenance", "sbom"}
+    for step, exporter in ((tested, "docker"), (pushed, "image")):
+        args = step["with"]["build-args"].splitlines()
+        assert "SOURCE_DATE_EPOCH=${{ steps.meta.outputs.epoch }}" in args
+        assert "BWTIDY_STARS=${{ steps.stars.outputs.count }}" in args
+        assert step["with"]["outputs"] == f"type={exporter},rewrite-timestamp=true"
+    differ = {"load", "push", "outputs", "provenance", "sbom"}
     assert {key: value for key, value in tested["with"].items() if key not in differ} == {
         key: value for key, value in pushed["with"].items() if key not in differ
     }
+
+
+def test_repeat_builds_weekly_and_on_image_changes_with_pinned_actions():
+    repeat = yaml.safe_load((ROOT / ".github" / "workflows" / "image-repeat.yml").read_text())
+    assert repeat[True]["schedule"] == [{"cron": "13 3 * * 1"}]
+    paths = repeat[True]["pull_request"]["paths"]
+    assert {"Dockerfile", "docker/**", ".github/workflows/image-repeat.yml"} <= set(paths)
+    job = repeat["jobs"]["image-repeat"]
+    assert not job.get("continue-on-error")
+    steps = job["steps"]
+    actions = [step["uses"] for step in steps if "uses" in step]
+    assert [action.split("@")[0] for action in actions] == [
+        "actions/checkout",
+        "docker/setup-buildx-action",
+    ]
+    assert all(re.fullmatch(r".+@[0-9a-f]{40}", action) for action in actions)
+    assert steps[-1] == {"run": "scripts/image-repeat"}
 
 
 def test_the_job_fails_when_the_pushed_image_is_not_the_tested_one():
