@@ -928,6 +928,9 @@ Everything works without a mouse. Tab and Shift+Tab move between the
 controls and every control shows a ring while it has the focus. Escape closes
 a menu or a dialog and the focus goes back to what opened it.
 
+The first Tab on a page shows Skip to main content at the top left. Enter on
+it jumps past the app bar to the page itself.
+
 The grid is one stop for Tab. Inside it the arrow keys move from cell to cell
 and from the headers down into the rows. Tab leaves the grid.
 

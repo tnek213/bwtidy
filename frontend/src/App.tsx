@@ -1,6 +1,6 @@
 import { Alert, Box, Button, CircularProgress, Container, Paper, Stack, Typography } from '@mui/material'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { type MouseEvent, useEffect, useState } from 'react'
 import AboutPage from './about/AboutPage.tsx'
 import FirstRunNotice from './about/FirstRunNotice.tsx'
 import { onLocked } from './api/api.ts'
@@ -27,6 +27,7 @@ import { accountLabel, NO_ACCOUNT, reopenAccount, switchAccount, useOtherTabs } 
 import SettingsPage from './settings/SettingsPage.tsx'
 import StatisticsPage from './statistics/StatisticsPage.tsx'
 import TypesPage from './templates/TypesPage.tsx'
+import { focusRing } from './theme/colorMode.tsx'
 
 // A 401 locks the page. The gateway's "No account" means the worker is gone (its session
 // ended, the gateway restarted), so the account is opened again and the page shows what the
@@ -49,14 +50,62 @@ function useLockedHandler() {
   )
 }
 
+const MAIN_ID = 'main'
+
+// Hidden until it has the focus (WCAG 2.4.1). The click focuses the main element itself, so the
+// address keeps no hash.
+function SkipLink() {
+  return (
+    <Box
+      component="a"
+      href={`#${MAIN_ID}`}
+      onClick={(event: MouseEvent) => {
+        event.preventDefault()
+        document.getElementById(MAIN_ID)?.focus()
+      }}
+      sx={(theme) => ({
+        position: 'absolute',
+        left: theme.spacing(1),
+        top: theme.spacing(1),
+        zIndex: theme.zIndex.appBar + 1,
+        px: 2,
+        py: 1,
+        bgcolor: 'background.paper',
+        color: 'text.primary',
+        borderRadius: 1,
+        boxShadow: 4,
+        typography: 'body1',
+        '&:not(:focus)': {
+          clip: 'rect(0 0 0 0)',
+          clipPath: 'inset(50%)',
+          height: '1px',
+          width: '1px',
+          overflow: 'hidden',
+          padding: 0,
+          whiteSpace: 'nowrap',
+        },
+        '&:focus': focusRing(theme, 2),
+      })}
+    >
+      Skip to main content
+    </Box>
+  )
+}
+
 function Shell({ account }: { account: Account | null }) {
   const session = useSession()
   const [page, setPage] = useState<Page>('grid')
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
+      <SkipLink />
       <AppBar account={account} page={page} onPageChange={setPage} />
-      <Box component="main" sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
+      <Box
+        component="main"
+        id={MAIN_ID}
+        tabIndex={-1}
+        sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, '&:focus': { outline: 'none' } }}
+      >
         <ServerVersionAlert warning={session.data?.serverWarning} />
         <BackupReencryptionAlert result={session.data?.backupReencryption} />
         <PreviousPasswordPrompt ask={session.data?.askPreviousPassword === true} />
