@@ -51,7 +51,7 @@ API_COVERAGE = {
     "grid": (
         "bw_login create gateway grid mcp normalize ssh_key templates to_fill writes",
         "cell_menu create_item dismiss editing folders grid mcp near_miss normalize restore "
-        "statistics to_fill unavailable_cells docs/column_chooser docs/merge_duplicates "
+        "reflow statistics to_fill unavailable_cells docs/column_chooser docs/merge_duplicates "
         "docs/reference docs/tutorials docs/vault_grid",
     ),
     "mcp": ("gateway mcp set_uris", "mcp docs/explanation docs/mcp_dialog docs/tutorials"),
@@ -64,21 +64,21 @@ API_COVERAGE = {
     "queue": (
         "create mcp queue_ui queued_edits restore session set_uris templates to_fill",
         "accessibility auto_commit create_item delete_data dismiss editing folders generator "
-        "mcp normalize queue_unread rename_attachment_ui tab_closed templates to_fill "
+        "mcp normalize queue_unread reflow rename_attachment_ui tab_closed templates to_fill "
         "docs/explanation docs/tutorials",
     ),
     "session": (
         "backup bw_login gateway grid mcp reencrypt session worker_mode",
         "accounts auto_commit bw_login bw_login_race bw_logout cookie_notice delete_data dismiss "
-        "master_password_change mcp no_password_manager rename_attachment_ui session tab_closed "
-        "docs/reference_pages docs/tutorials",
+        "master_password_change mcp no_password_manager reflow rename_attachment_ui session "
+        "tab_closed docs/reference_pages docs/tutorials",
     ),
     "settings": (
         "",
-        "color_mode compact_layout date_format grid no_password_manager "
+        "color_mode compact_layout date_format grid no_password_manager reflow "
         "docs/more_menu docs/reference_pages",
     ),
-    "statistics": ("gateway", "statistics"),
+    "statistics": ("gateway", "reflow statistics"),
     "templates": (
         "mcp session templates",
         "datatypes editing name_suffix near_miss template_fields templates docs/tutorials",

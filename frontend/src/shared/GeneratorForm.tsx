@@ -94,7 +94,7 @@ function PasswordInputs({ value, onChange }: { value: PasswordOptions; onChange:
         <OptionBox label="0-9" checked={value.number} onChange={(number) => onChange({ ...value, number })} />
         <OptionBox label="Special" checked={value.special} onChange={(special) => onChange({ ...value, special })} />
       </FormGroup>
-      <Stack direction="row" sx={{ gap: 2 }}>
+      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2 }}>
         <NumberInput
           label="Minimum numbers"
           value={value.minNumber}

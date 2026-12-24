@@ -30,7 +30,7 @@ interface FilterSelectProps {
 function FilterSelect({ label, value, options, noneLabel, optionLabel, onChange }: FilterSelectProps) {
   const id = `grid-filter-${label.toLowerCase()}`
   return (
-    <FormControl size="small" sx={{ minWidth: 150 }}>
+    <FormControl size="small" sx={{ minWidth: { xs: 130, sm: 150 } }}>
       <InputLabel id={`${id}-label`} shrink>
         {label}
       </InputLabel>
@@ -131,7 +131,7 @@ export default function GridToolbar(props: ToolbarProps) {
         type="search"
         value={filters.text}
         onChange={(event) => set('text')(event.target.value)}
-        sx={{ minWidth: 220 }}
+        sx={{ minWidth: { xs: 0, sm: 220 } }}
         slotProps={{ htmlInput: NO_PASSWORD_MANAGER }}
       />
       <FilterSelect

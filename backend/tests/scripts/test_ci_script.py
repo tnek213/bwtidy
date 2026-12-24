@@ -105,6 +105,19 @@ def test_docs_and_lock_changes_select_their_checks(ci):
     assert {"versions", "lock files", "third-party"} <= labels(lock)
 
 
+def test_the_demo_group_installs_the_chromium_of_the_demo(ci, monkeypatch):
+    runs = []
+    monkeypatch.setattr(ci.subprocess, "run", lambda args, cwd, check: runs.append((args, cwd)))
+    ci.ensure_deps([check for check in ci.CHECKS if check.group == "demo"])
+    assert runs == [
+        (["uv", "sync", "--locked", "--quiet"], ci.DEMO),
+        (["uv", "run", "--locked", "--quiet", "playwright", "install", "chromium"], ci.DEMO),
+    ]
+    runs.clear()
+    ci.ensure_deps([check for check in ci.CHECKS if check.group == "backend"])
+    assert all("playwright" not in args for args, _ in runs)
+
+
 def test_changes_include_both_sides_of_a_rename_and_untracked_paths(ci, monkeypatch, tmp_path):
     clone = cloned(tmp_path)
     filename = "frontend/with a space.ts"

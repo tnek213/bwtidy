@@ -1,20 +1,24 @@
 <style>
-  :root {
-    --demo-banner: 40px;
+  body {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    margin: 0;
   }
   #demo-banner {
     box-sizing: border-box;
+    flex: none;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 1rem;
-    height: var(--demo-banner);
-    padding: 0 1rem;
-    overflow: hidden;
+    gap: 0.4rem 1rem;
+    min-height: 40px;
+    padding: 0.3rem 1rem;
     background: #fff4d6;
     color: #5b4300;
     font: 14px/1.2 system-ui, sans-serif;
-    white-space: nowrap;
+    text-align: center;
   }
   #demo-banner form {
     margin: 0;
@@ -29,12 +33,16 @@
     font-weight: 600;
     cursor: pointer;
   }
-  #demo-banner span {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  #root {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
   }
   #root > div {
-    height: calc(100vh - var(--demo-banner)) !important;
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto !important;
   }
 </style>
 <div id="demo-banner" role="region" aria-label="Demo">

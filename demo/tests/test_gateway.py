@@ -1040,7 +1040,6 @@ def test_the_app_carries_the_banner(env: Env, path: str):
     assert page.index("<body>") < banner < page.index('<div id="root">')
     assert "your vault is deleted when the session ends" in page
     assert '<form method="post" action="/demo/end">' in page
-    assert "height: calc(100vh - var(--demo-banner)) !important" in page
 
 
 def test_the_app_loads_the_activity_script_deferred(env: Env):

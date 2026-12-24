@@ -308,6 +308,13 @@ def ensure_deps(checks: list[Check]) -> None:
         projects.append(DEMO)
     for project in projects:
         subprocess.run(["uv", "sync", "--locked", "--quiet"], cwd=project, check=True)
+    ## the demo's browser tests (demo/tests/browser.py) need the chromium of its own playwright
+    if "demo" in groups:
+        subprocess.run(
+            ["uv", "run", "--locked", "--quiet", "playwright", "install", "chromium"],
+            cwd=DEMO,
+            check=True,
+        )
     if "frontend" in groups and locks.npm_install_needed(FRONTEND_DIR):
         if (FRONTEND / "node_modules").exists():
             print("ci: frontend/package-lock.json changed, running npm ci", flush=True)

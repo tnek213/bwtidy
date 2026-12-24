@@ -30,6 +30,7 @@ import Prose from '../theme/Prose.tsx'
 const DEFAULT_DISPLAY: Display = { dateFormat: 'system', hideToolNote: false, rareFieldsMax: 0 }
 
 const SECTION_SX = { maxWidth: 560, alignItems: 'flex-start' } as const
+const FIELD_SX = { width: '100%', maxWidth: 320 } as const
 
 // How dates and times are shown, kept by the backend for the account and saved as soon as it is picked.
 function DisplaySection() {
@@ -59,7 +60,7 @@ function DisplaySection() {
         Display
       </Typography>
       {display.isError && <Alert severity="warning">Could not load the display settings: {display.error.message}</Alert>}
-      <FormControl sx={{ minWidth: 320 }} disabled={display.isPending}>
+      <FormControl sx={FIELD_SX} disabled={display.isPending}>
         <InputLabel id={labelId}>Date and time format</InputLabel>
         <Select
           labelId={labelId}
@@ -75,7 +76,7 @@ function DisplaySection() {
           ))}
         </Select>
       </FormControl>
-      <FormControl sx={{ minWidth: 320 }}>
+      <FormControl sx={FIELD_SX}>
         <InputLabel id={layoutLabelId}>Layout</InputLabel>
         <Select
           labelId={layoutLabelId}

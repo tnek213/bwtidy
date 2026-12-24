@@ -39,7 +39,7 @@ export default function AppBar({ account, page, onPageChange }: AppBarProps) {
       '& .MuiButton-root.Mui-focusVisible, & .MuiIconButton-root.Mui-focusVisible': { outlineColor: 'currentColor' },
     })}
   >
-    <Toolbar variant={layout === 'compact' ? 'dense' : 'regular'}>
+    <Toolbar variant={layout === 'compact' ? 'dense' : 'regular'} sx={{ flexWrap: 'wrap' }}>
       <Typography variant="h6" component="h1" sx={{ mr: 3 }}>
         <ButtonBase
           aria-label={`${TITLE}, go to the Vault`}
@@ -69,7 +69,7 @@ export default function AppBar({ account, page, onPageChange }: AppBarProps) {
           </Box>
         )}
       </Typography>
-      <Box component="nav" sx={{ flexGrow: 1, display: 'flex', alignSelf: 'stretch', gap: 1 }}>
+      <Box component="nav" sx={{ flexGrow: 1, display: 'flex', flexWrap: 'wrap', alignSelf: 'stretch', gap: 1 }}>
         <NavButton current={page === 'grid'} onClick={() => onPageChange('grid')}>
           Vault
         </NavButton>
@@ -83,7 +83,7 @@ export default function AppBar({ account, page, onPageChange }: AppBarProps) {
         </NavButton>
       </Box>
       {account !== null && (
-        <Typography variant="body2" sx={{ mr: 2, whiteSpace: 'nowrap' }}>
+        <Typography variant="body2" sx={{ mr: 2, whiteSpace: { xs: 'normal', sm: 'nowrap' }, overflowWrap: 'anywhere', minWidth: 0 }}>
           {accountLabel(account)}
         </Typography>
       )}
