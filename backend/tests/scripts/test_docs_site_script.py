@@ -1016,8 +1016,12 @@ def test_a_diagram_without_alt_text_fails_the_build(repo, monkeypatch, capsys, k
 
 def test_mermaid_gets_the_line_that_keeps_its_labels(repo, monkeypatch, tmp_path, kroki, docs_site):
     page = '# Run\n\n```mermaid alt="A flow"\ngraph TD\n  A --> B\n```\n'
-    build_with_diagrams(repo, monkeypatch, tmp_path, docs_site, page)
+    kept = build_with_diagrams(repo, monkeypatch, tmp_path, docs_site, page)
     assert kroki.requests == [("/mermaid/svg", f"{docs_site.MERMAID_INIT}\ngraph TD\n  A --> B\n")]
+    assert '"handDrawnSeed": 1' in docs_site.MERMAID_INIT
+    labels = '%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false}}}%%'
+    key = docs_site.diagram_key("mermaid", f"{labels}\ngraph TD\n  A --> B\n")
+    assert (kept / "how-to" / f"diagram-{key[:16]}.png").is_file()
 
 
 def test_mermaid_with_its_own_init_reaches_kroki_unchanged(

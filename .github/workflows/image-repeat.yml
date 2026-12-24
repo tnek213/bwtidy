@@ -1,0 +1,31 @@
+name: Image repeat
+
+on:
+  schedule:
+    - cron: "13 3 * * 1"
+  pull_request:
+    paths:
+      - Dockerfile
+      - docker/**
+      - scripts/image-repeat
+      - .github/workflows/image-repeat.yml
+      - .github/workflows/image.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-repeat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image-repeat:
+    runs-on: ubuntu-latest
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # v4.4.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - run: scripts/image-repeat

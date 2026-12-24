@@ -52,6 +52,7 @@ jobs:
           {
             echo "commit=$(git log -1 --format='%cd %h' --date=format:%y%m%d)"
             echo "revision=$(git rev-parse HEAD)"
+            echo "epoch=$(git log -1 --format=%ct)"
             echo "version=$version"
             echo "tags=$image:$version,$image:latest"
           } >> "$GITHUB_OUTPUT"
@@ -97,11 +98,13 @@ jobs:
           context: .
           target: app
           load: true
+          outputs: type=docker,rewrite-timestamp=true
           platforms: linux/amd64
           provenance: false
           sbom: false
           tags: ${{ steps.meta.outputs.tags }}
           build-args: |
+            SOURCE_DATE_EPOCH=${{ steps.meta.outputs.epoch }}
             BWTIDY_COMMIT=${{ steps.meta.outputs.commit }}
             BWTIDY_STARS=${{ steps.stars.outputs.count }}
           labels: |
@@ -120,11 +123,13 @@ jobs:
           context: .
           target: app
           push: true
+          outputs: type=image,rewrite-timestamp=true
           platforms: linux/amd64
           provenance: mode=max
           sbom: true
           tags: ${{ steps.meta.outputs.tags }}
           build-args: |
+            SOURCE_DATE_EPOCH=${{ steps.meta.outputs.epoch }}
             BWTIDY_COMMIT=${{ steps.meta.outputs.commit }}
             BWTIDY_STARS=${{ steps.stars.outputs.count }}
           labels: |

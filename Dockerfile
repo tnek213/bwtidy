@@ -138,6 +138,8 @@ RUN scripts/docs-site stamp /site
 ## the backend's venv, built at the path the app stage runs it from (its scripts name that path),
 ## so uv's cache and the sources stay out of the image
 FROM python AS backend
+## Python writes source hashes into bytecode when it sees the commit time
+ARG SOURCE_DATE_EPOCH
 ## use the image's Python, never a uv managed download
 ENV UV_PYTHON=/usr/local/bin/python3 \
     UV_PYTHON_DOWNLOADS=never \
@@ -149,8 +151,11 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     uv sync --locked --no-dev --no-install-project
 COPY backend/src ./src
+## uv records change times in uv_cache.json by default. Only in this fresh build stage,
+## use the commit time as its cache key instead.
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
-    uv sync --locked --no-dev --no-editable
+    printf '\n[tool.uv]\ncache-keys = [{ env = "SOURCE_DATE_EPOCH" }]\n' >> pyproject.toml \
+    && uv sync --locked --no-dev --no-editable
 
 FROM python AS app
 
@@ -159,7 +164,10 @@ RUN rm -rf /usr/local/lib/python3.15/site-packages/pip /usr/local/lib/python3.15
     /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.15
 
 ## node links libatomic.so.1, which the node image has and the Python image lacks
-RUN apt-get update \
+## keep the install logs and ldconfig's inode cache out of this layer
+RUN --mount=type=tmpfs,target=/var/log \
+    --mount=type=tmpfs,target=/var/cache/ldconfig \
+    apt-get update \
     && apt-get install -y --no-install-recommends libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=bitwarden-cli /usr/local/bin/node /usr/local/bin/node
