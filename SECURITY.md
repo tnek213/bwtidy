@@ -43,6 +43,11 @@ Only the newest release and the `main` branch.
 - GitHub's rules for `main` require a pull request and a passing `ci` check as
   well as signed commits.
 
+The required `ci` check fails on Semgrep CE findings of severity `ERROR` and
+Trivy config findings of severity `HIGH` or `CRITICAL`. See [Security scanners
+in CI](dev/testing.md#security-scanners-in-ci) for which scanners only report
+findings and why.
+
 ## The Bitwarden CLI
 
 The image runs the open source build of the Bitwarden CLI, built from

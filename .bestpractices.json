@@ -167,7 +167,7 @@
   "sites_password_security_status": "Met",
   "static_analysis_common_vulnerabilities_justification": "CodeQL's security queries and Ruff's flake8-bandit (S) rules look for common vulnerabilities. https://github.com/tnek213/bwtidy/blob/main/SECURITY.md",
   "static_analysis_common_vulnerabilities_status": "Met",
-  "static_analysis_fixed_justification": "There are no open CodeQL alerts. Findings are fixed before merge, since main requires a passing ci check. https://github.com/tnek213/bwtidy/blob/main/SECURITY.md",
+  "static_analysis_fixed_justification": "The required ci check fails on Semgrep CE ERROR findings and on HIGH or CRITICAL findings from Trivy config. CodeQL findings are reviewed separately. https://github.com/tnek213/bwtidy/blob/main/.github/workflows/ci.yml https://github.com/tnek213/bwtidy/blob/main/SECURITY.md",
   "static_analysis_fixed_status": "Met",
   "static_analysis_justification": "CodeQL scans the Python, the TypeScript and the workflows on every pull request and weekly, and Ruff with the flake8-bandit rules runs in scripts/ci on every pull request, so every release is analyzed before it is made. https://github.com/tnek213/bwtidy/blob/main/SECURITY.md https://github.com/tnek213/bwtidy/blob/main/backend/pyproject.toml",
   "static_analysis_often_justification": "CodeQL runs on every pull request and Ruff runs in ci.yml on every pull request and push to main. https://github.com/tnek213/bwtidy/blob/main/.github/workflows/ci.yml",

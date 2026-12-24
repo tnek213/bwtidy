@@ -1,7 +1,7 @@
 # Checks the Dockerfiles for misconfigurations with `trivy config` on a pull request or push to main that changes
 # one of them, the ignore file or this workflow, weekly and on demand. Trivy has no checks of Compose files, so
-# it scans the Dockerfiles alone. The findings go to code scanning. It only reports and is not a required check:
-# a finding never fails the job, only a Trivy that cannot run does.
+# it scans the Dockerfiles alone. This workflow reports all severities to code scanning.
+# The scanners group of ci separately fails on HIGH and CRITICAL findings.
 # It installs the Trivy release binary checked against the SHA-256 below, not trivy-action, whose tags were once
 # moved to other code.
 name: Trivy config
