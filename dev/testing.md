@@ -104,10 +104,14 @@ before the groups (`ci: 6 pytest and 6 vitest workers`).
 Set `PYTEST_WORKERS` or `VITEST_MAX_WORKERS` to choose a worker count
 yourself, which `scripts/ci` honors as it is.
 
-The GitHub workflow has one job per group. On a pull request each job compares
-the changed paths and passes immediately when its area is unchanged. Every job
-runs in full on a push to main. A selected group runs all of its checks. The
-final `ci` job requires every group and checks the release note.
+The GitHub workflow has one job per group. On a pull request each of the five
+fast groups compares the changed paths and passes immediately when its area is
+unchanged. Every job runs in full on a push to main. A selected group runs all
+of its checks. The final `ci` job requires every group and checks the release
+note.
+
+GitHub also runs the [scanners group](#security-scanners-in-ci) every time.
+Like the Debian patch check, it runs outside `scripts/ci`.
 
 Before checking the group results, the final `ci` job checks out the change and
 sets up uv. The release note check therefore reports on its own when a group
@@ -1092,6 +1096,22 @@ slow input or anything else someone could use against a bwtidy server is a
 security issue and goes in a draft security advisory, as `SECURITY.md` says.
 Anything else is a bug issue. Add the input as a seed once the fix is in.
 
+## Security scanners in CI
+
+The required `ci` check fails when the `scanners` job in `ci.yml` finds either
+of the following:
+
+- A [Semgrep CE](#semgrep-scan) finding of severity `ERROR`
+- A [Trivy config](#trivy-config-scan) finding of severity `HIGH` or `CRITICAL`
+
+These scans have had few false positives. Their separate reporting workflows
+still send findings of every severity to GitHub code scanning.
+
+Four scanners only report findings. CodeQL flags test code and has more
+false positives. Docker Scout reports vulnerabilities in published images
+that may need a base image update. Scorecard rates the whole repository.
+The ZAP baseline is a passive scan of the demo for manual triage.
+
 ## Semgrep scan
 
 [Semgrep CE](https://semgrep.dev) scans the code with these packs of
@@ -1112,18 +1132,18 @@ that changes the scanned code, `.semgrepignore` or the workflow. It also runs
 weekly and on demand. It runs in the image `semgrep/semgrep`, pinned by tag
 and digest in the workflow. It names its packs and so needs no semgrep.dev
 account. It sends no metrics (`--metrics=off`). It uploads the findings to
-code scanning in the category `semgrep`. It only reports: a finding never
-fails the job, so it is not a required check.
+code scanning in the category `semgrep`.
 
-To run the same scan locally, take the step "Scan the code" of the workflow.
-Run its commands from the repo root in a shell of the image, with IMAGE the
-`container.image` of the workflow:
+Both workflows run `scripts/scanners/semgrep` with the same rule packs and
+exclusions. To run the required check locally from the repo root, replace
+IMAGE with the `container.image` of the workflow:
 
 ```sh
-docker run --rm -it -v "$PWD:/src" -w /src --entrypoint bash IMAGE
+docker run --rm -v "$PWD:/src" -w /src IMAGE \
+  scripts/scanners/semgrep --severity ERROR --error
 ```
 
-Drop `--sarif --output semgrep.sarif` to see the findings as text.
+Drop `--severity ERROR --error` to see all severities without failing on them.
 
 To triage a new finding, read the rule that the finding names and the lines it
 points to:
@@ -1132,8 +1152,8 @@ points to:
   issue and goes in a draft security advisory, as `SECURITY.md` says.
 - Any other real flaw is a bug issue. The fix changes the code.
 - A false positive or a rule that does not fit bwtidy gets an `--exclude-rule`
-  with its id in the list `excluded` of the workflow. A comment line above it
-  says why.
+  with its id in the list `excluded` of `scripts/scanners/semgrep`. A comment
+  line above it says why.
 
 Semgrep CE can only exclude a whole rule, by id or by path. The inline
 `nosemgrep` comments are not used, as the comments of the repo go on their own
@@ -1150,8 +1170,7 @@ The workflow `trivy-config.yml` runs the scan on a pull request or a push to
 main that changes a Dockerfile, the ignore file or the workflow. It also runs
 weekly and on demand. It installs the Trivy release binary and checks it with
 `sha256sum` against the SHA-256 written in the workflow. It uploads the
-findings to code scanning in the category `trivy-config`. It only reports: a
-finding never fails the job, so it is not a required check.
+findings to code scanning in the category `trivy-config`.
 
 To run the same scan locally, download the release tarball of the version in
 the workflow (`TRIVY_VERSION`) into an empty directory outside the repo. Check
@@ -1159,8 +1178,11 @@ it against `TRIVY_SHA256` and unpack it. Trivy needs no docker. Then run it
 from the repo root:
 
 ```sh
-trivy config --ignorefile .trivyignore.yaml .
+trivy config --ignorefile .trivyignore.yaml --severity HIGH,CRITICAL --exit-code 1 .
 ```
+
+Drop `--severity HIGH,CRITICAL --exit-code 1` to see all severities without
+failing on them.
 
 The ignore file `.trivyignore.yaml` holds the findings that do not apply to
 bwtidy. Each entry has the check's id, the paths it holds for and a statement
@@ -1184,11 +1206,11 @@ cosign verify-blob trivy_VERSION_checksums.txt \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Then set `TRIVY_VERSION` and take `TRIVY_SHA256` from the line of
-`trivy_VERSION_Linux-64bit.tar.gz` in the verified file. Pick a release at
-least a week old, the cooldown that `.github/dependabot.yml` uses. Run the
-scan locally with the new binary and triage what it finds before the bump
-goes in.
+Set `TRIVY_VERSION` in both `ci.yml` and `trivy-config.yml`. Take `TRIVY_SHA256`
+from the line of `trivy_VERSION_Linux-64bit.tar.gz` in the verified file.
+Pick a release at least a week old, the cooldown that `.github/dependabot.yml`
+uses. Run the scan locally with the new binary and triage what it finds before
+the bump goes in.
 
 ## The demo stack test
 
