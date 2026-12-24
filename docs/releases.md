@@ -32,6 +32,9 @@ Changes on main that are not yet in a versioned Docker image.
   pinned columns and a cell's tooltip opens above the cell. The name and
   template columns now have the group header Item and Rare fields has Rare
   ([#629](https://github.com/tnek213/bwtidy/pull/629))
+- Skip the app bar with the link that the first Tab shows, and hear a docs
+  picture's name when it opens larger
+  ([#642](https://github.com/tnek213/bwtidy/pull/642))
 
 ## 1.0.0-beta.17
 

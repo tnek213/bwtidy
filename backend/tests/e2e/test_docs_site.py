@@ -205,6 +205,15 @@ def test_a_picture_shown_smaller_opens_larger_from_the_site_itself(page: Page):
     assert hosts == {urlsplit(page.url).netloc}
 
 
+def test_the_larger_picture_dialog_is_named_after_the_picture(page: Page):
+    page.goto("/docs/tutorial/first-cleanup/")
+    picture = page.locator("article img[data-zoom]").first
+    alt = picture.get_attribute("alt")
+    assert alt
+    picture.click()
+    expect(page.get_by_role("dialog", name=f"Larger picture: {alt}", exact=True)).to_be_visible()
+
+
 def test_a_screenshot_has_a_border_and_a_shadow(page: Page):
     page.emulate_media(color_scheme="light")
     page.goto("/docs/tutorial/first-cleanup/")

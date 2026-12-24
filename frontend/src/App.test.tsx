@@ -62,6 +62,20 @@ const unlockedRoutes = {
   'GET /api/health': () => jsonResponse(200, { status: 'ok', version: '261028 abc1234' }),
 }
 
+test('the skip link is the first link and moves the focus to the main element', async () => {
+  mockFetch({ ...gatewayRoutes, ...unlockedRoutes })
+  renderWithQuery(<App />)
+  await screen.findByRole('button', { name: 'Vault' })
+  const skip = screen.getAllByRole('link')[0]
+  expect(skip).toHaveAccessibleName('Skip to main content')
+  expect(skip).toHaveAttribute('href', '#main')
+  expect(document.querySelector('a, button, input, [tabindex]:not([tabindex="-1"])')).toBe(skip)
+  fireEvent.click(skip)
+  const main = screen.getByRole('main')
+  expect(main).toHaveAttribute('id', 'main')
+  expect(main).toHaveFocus()
+})
+
 async function openLogoutDialog() {
   fireEvent.click(await screen.findByRole('button', { name: 'Log out' }))
   return await screen.findByRole('dialog', { name: 'Log out' })
