@@ -167,6 +167,10 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: demo/uv.lock
+      # the browser tests of the demo's pages (demo/tests/browser.py)
+      - run: uv run --locked playwright install --with-deps chromium
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        working-directory: demo
       - run: scripts/ci --group demo
         if: ${{ steps.changes.outputs.changed == 'true' }}
 

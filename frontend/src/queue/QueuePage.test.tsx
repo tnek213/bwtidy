@@ -54,6 +54,37 @@ const MOVE = entry(3, 'Move NAS to Servers', {
   diff: [{ itemId: 'item-3', itemName: 'NAS', column: 'folder', before: null, after: 'Servers' }],
 })
 
+// A window as narrow as the media query names (MUI's sm breakpoint and down), or a wide one.
+function stubWindowWidth(narrow: boolean) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: narrow && query.includes('max-width:599.95px'),
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  )
+}
+
+test('the tabs stand in a column in a narrow window and in a row in a wide one', async () => {
+  mockFetch({ ...EMPTY_LISTS, 'GET /api/queue?status=pending': () => jsonResponse(200, []) })
+  stubWindowWidth(true)
+  const { unmount } = renderWithQuery(<QueuePage />)
+  const tabs = await screen.findByRole('tablist', { name: 'Queue entries' })
+  await waitFor(() => expect(tabs).toHaveAttribute('aria-orientation', 'vertical'))
+  unmount()
+
+  stubWindowWidth(false)
+  renderWithQuery(<QueuePage />)
+  const wide = await screen.findByRole('tablist', { name: 'Queue entries' })
+  expect(wide).not.toHaveAttribute('aria-orientation', 'vertical')
+})
+
 test('renders each diff with secret values masked', async () => {
   mockFetch({ ...EMPTY_LISTS, 'GET /api/queue?status=pending': () => jsonResponse(200, [RENAME]) })
   renderWithQuery(<QueuePage />)

@@ -37,6 +37,10 @@ Changes on main that are not yet in a versioned Docker image.
 - Skip the app bar with the link that the first Tab shows, and hear a docs
   picture's name when it opens larger
   ([#642](https://github.com/tnek213/bwtidy/pull/642))
+- Use bwtidy and its docs in a window 320 pixels wide or zoomed to 400%. The
+  app bar, the toolbars and the banners wrap onto more lines instead of
+  running off the side. The Queue tabs stand in a column
+  ([#644](https://github.com/tnek213/bwtidy/pull/644))
 
 ## 1.0.0-beta.17
 

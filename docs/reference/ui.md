@@ -535,7 +535,8 @@ auto-commit and an agent's proposals wait for your decision (see
 ![The Queue page with an agent's pending proposal to rename an item, its checkbox and the Approve selected button outlined](../images/explanation-queue-proposal.png)
 
 An entry sits on one of four tabs and leaves them only while a write runs.
-Most entries start on Pending.
+Most entries start on Pending. In a window narrower than 600 pixels the tabs
+stand in a column.
 
 ```graphviz alt="A new edit or proposal starts on Pending. A proposal that would put a secret value into a plain column goes straight to Rejected. A write takes entries from Pending and moves each to Applied or Failed. Entries that the write does not reach go back to Pending. Reject moves an entry to Rejected. Retry writes a failed entry again and Dismiss deletes it."
 digraph {
@@ -870,6 +871,9 @@ the account's server and email read-only.
 - A spinner shows while a write runs. Hover it to see the step of the write.
 - The account shows the email of the open account. It adds the server's host
   when that is not bitwarden.com.
+
+In a narrow window the items of the app bar wrap onto more rows in the same
+order. The toolbars of the pages wrap the same way.
 
 ### MCP
 

@@ -7,6 +7,9 @@ export const VISUALLY_HIDDEN = {
   overflow: 'hidden',
   padding: 0,
   position: 'absolute',
+  // At its own place an absolute box inside a table that scrolls sideways escapes the scroll box and widens the page.
+  top: 0,
+  left: 0,
   whiteSpace: 'nowrap',
   width: '1px',
 } as const

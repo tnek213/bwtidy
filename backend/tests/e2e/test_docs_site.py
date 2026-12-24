@@ -147,6 +147,22 @@ def test_the_disclaimer_banner_is_one_slim_line(page: Page):
     assert page.locator(".md-banner").evaluate("b => b.getBoundingClientRect().height") < 30
 
 
+def test_the_disclaimer_banner_wraps_in_a_narrow_window(page: Page):
+    """At 320 pixels (WCAG 1.4.10, reflow) the whole text shows on more lines, cut by no ellipsis,
+    and the page does not scroll sideways."""
+    page.set_viewport_size({"width": 320, "height": 640})
+    page.goto("/docs/reference/configuration/")
+    text = page.locator("[data-disclaimer]")
+    expect(text).to_be_visible()
+    expect(text).not_to_have_css("text-overflow", "ellipsis")
+    assert text.evaluate("p => p.scrollWidth === p.clientWidth")
+    link = text.get_by_role("link", name="Read how it is made.")
+    box = link.bounding_box()
+    assert box is not None
+    assert box["x"] >= 0 and box["x"] + box["width"] <= 320
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= 320
+
+
 def test_the_disclaimer_banner_links_to_the_note_on_the_home(page: Page):
     page.goto("/docs/reference/configuration/")
     banner = page.locator("[data-disclaimer]")

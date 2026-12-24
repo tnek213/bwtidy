@@ -22,6 +22,8 @@ import {
   TableRow,
   Tabs,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material'
 import { useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
@@ -661,6 +663,7 @@ export default function QueuePage() {
   const applied = useQueue('applied', QUEUE_POLL_MS)
   const rejected = useQueue('rejected', QUEUE_POLL_MS)
   const failed = useQueue('failed', QUEUE_POLL_MS)
+  const narrow = useMediaQuery(useTheme().breakpoints.down('sm'))
   const unread = useUnreadCounts(tab, {
     pending: ids(pending.data),
     applied: ids(applied.data),
@@ -679,7 +682,14 @@ export default function QueuePage() {
       </Prose>
       <AutoCommitBox />
       <EarlierPasswordBox entries={[...(pending.data ?? []), ...(failed.data ?? [])]} />
-      <Tabs value={tab} onChange={(_, value: QueueTab) => setTab(value)} sx={{ mb: 2 }} aria-label="Queue entries">
+      {/* The four tabs are wider than a narrow window, so there they stand in a column. */}
+      <Tabs
+        value={tab}
+        onChange={(_, value: QueueTab) => setTab(value)}
+        orientation={narrow ? 'vertical' : 'horizontal'}
+        sx={{ mb: 2 }}
+        aria-label="Queue entries"
+      >
         {TABS.map(({ value, label }) => (
           <Tab key={value} value={value} label={unread[value] > 0 ? `${label} (${unread[value]})` : label} />
         ))}

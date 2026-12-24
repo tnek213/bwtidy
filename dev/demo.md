@@ -270,7 +270,7 @@ token names the account.
 The wrapper's router serves `/` and `/index.html` itself (a router wins over
 the static files), with `Cache-Control: no-store`. It reads
 `settings.static_dir/index.html` once at the start (a missing file or one
-without `<body>` fails the start) and inserts a fixed banner
+without `<body>` fails the start) and inserts a banner
 (`bwtidy_demo/templates/banner.html`) right after `<body>`: "Demo: your vault is
 deleted when the session ends. Never enter your own details." with an End
 demo button (a form that POSTs to `/demo/end`, which does what `DELETE
@@ -279,13 +279,17 @@ meta tag and the activity script of [Usage stats](#usage-stats).
 
 The frontend's shell (the outer `Box` of `App.tsx`) is `100vh` high, and a
 `vh` height ignores its parent, so shrinking `#root` alone would cut off the
-bottom of the grid. The inserted style gives the banner a fixed height
-(`--demo-banner`), puts it in normal flow above `#root` and sets `#root >
-div` to `height: calc(100vh - var(--demo-banner)) !important` (the
-`!important` wins over the class MUI generates), so the whole app fits
-below the banner without a second scroll bar. A demo e2e test checks that
-the grid's last row and the page's bottom edge are visible. The banner is
-outside React's root, so it stays through every page of the app.
+bottom of the grid. The inserted style makes the body a flex column of the
+window's height. The banner sits in normal flow above `#root` and takes the
+height its text needs. Its text wraps in a narrow window and End demo moves
+under it (WCAG 1.4.10, reflow). `#root` takes the rest of the column, and
+`#root > div` drops the shell's height with `height: auto !important` (the
+`!important` wins over the class MUI generates) and fills `#root` instead. So
+the whole app fits below the banner without a second scroll bar.
+`demo/tests/test_banner_reflow.py` checks this in Chromium at 320 pixels and in
+a wide window. A demo e2e test checks that the grid's last row and the page's
+bottom edge are visible. The banner is outside React's root, so it stays
+through every page of the app.
 
 ## Docs note
 

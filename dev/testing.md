@@ -216,6 +216,11 @@ scripts/demo-stack test -k edge
 `-k NAME` runs one test of any of them. While you change code run only what
 fails (a file, `-k NAME`, `-x`, `--lf`), and the whole suite once at the end.
 
+The demo tests that check how a page of the demo looks (reflow, and later
+contrast) load its HTML into Chromium with the helper in
+`demo/tests/browser.py`. `scripts/ci` installs the Chromium of the demo's own
+Playwright before the demo group runs.
+
 The helpers that several files share go into a support module, never into a
 test file: no test imports from another (`tests/repo/test_test_tree.py`).
 `backend/tests/support/` is shared by every suite, `backend/tests/e2e/support/`
