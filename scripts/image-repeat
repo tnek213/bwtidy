@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Build the current commit twice without the cache and compare the two linux/amd64 images.
+
+Run scripts/image-repeat with a Buildx builder that supports OCI export (dev/release.md).
+Both builds use the same BWTIDY_STARS and BWTIDY_KROKI_URL from the environment.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from itertools import zip_longest
+from pathlib import Path
+
+from devlib.git import output
+from devlib.paths import ROOT
+
+NAME = "image-repeat"
+
+
+def digests(layout: Path) -> tuple[str, list[str]]:
+    index = json.loads((layout / "index.json").read_text())
+    (image,) = index["manifests"]
+    algorithm, digest = image["digest"].split(":")
+    manifest = json.loads((layout / "blobs" / algorithm / digest).read_text())
+    return manifest["config"]["digest"], [layer["digest"] for layer in manifest["layers"]]
+
+
+def build(context: Path, args: list[str]) -> tuple[str, list[str]]:
+    with tempfile.TemporaryDirectory() as temp, context.open("rb") as source:
+        layout = Path(temp) / "image"
+        subprocess.run(
+            [
+                "docker",
+                "buildx",
+                "build",
+                "--no-cache",
+                "--platform=linux/amd64",
+                "--target=app",
+                "--provenance=false",
+                "--sbom=false",
+                *args,
+                f"--output=type=oci,tar=false,rewrite-timestamp=true,dest={layout}",
+                "-",
+            ],
+            stdin=source,
+            check=True,
+        )
+        return digests(layout)
+
+
+def main() -> int:
+    head = output("log", "-1", "--format=%H %ct %cd %h", "--date=format:%y%m%d", name=NAME)
+    revision, epoch, commit = head.split(" ", 2)
+    package = output("show", f"{revision}:frontend/package.json", name=NAME)
+    stars = os.environ.get("BWTIDY_STARS", "")
+    print(f"{NAME}: {revision} SOURCE_DATE_EPOCH={epoch} BWTIDY_STARS={stars}", flush=True)
+    args = [
+        f"--build-arg=SOURCE_DATE_EPOCH={epoch}",
+        f"--build-arg=BWTIDY_COMMIT={commit}",
+        f"--build-arg=BWTIDY_STARS={stars}",
+        "--build-arg=BWTIDY_KROKI_URL",
+        "--label=org.opencontainers.image.source=https://github.com/tnek213/bwtidy",
+        f"--label=org.opencontainers.image.version={json.loads(package)['version']}",
+        f"--label=org.opencontainers.image.revision={revision}",
+        "--label=org.opencontainers.image.licenses=MIT",
+    ]
+    with tempfile.TemporaryDirectory() as temp:
+        context = Path(temp) / "context.tar"
+        subprocess.run(["git", "archive", "-o", context, revision], cwd=ROOT, check=True)
+        first, layers = build(context, args)
+        second, others = build(context, args)
+    if first != second:
+        print(f"{NAME}: config differs: {first} != {second}", file=sys.stderr)
+    for i, (left, right) in enumerate(zip_longest(layers, others, fillvalue="missing"), 1):
+        if left != right:
+            print(f"{NAME}: layer {i} differs: {left} != {right}", file=sys.stderr)
+    if first != second or layers != others:
+        return 1
+    print(f"{NAME}: config {first} and all {len(layers)} layers match")
+    return 0
+
+
+if __name__ == "__main__":
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    sys.exit(main())

@@ -105,3 +105,18 @@ def test_the_demo_image_holds_the_fixture_extras_and_the_files_they_attach():
     assert f"COPY --chmod=0644 {extras_copy}" in copies
     assert "DEMO_FIXTURE_EXTRAS=/app/demo/fixture-personal-extras.json" in demo
     assert "DEMO_ATTACHMENTS=/app/demo/attachments\n" in demo
+
+
+def test_the_backend_uses_the_commit_time_for_bytecode_and_uv_metadata():
+    backend = stage("backend")
+    assert backend.index("ARG SOURCE_DATE_EPOCH") < backend.index("uv sync")
+    assert backend.index('cache-keys = [{ env = "SOURCE_DATE_EPOCH" }]') < backend.index(
+        "uv sync --locked --no-dev --no-editable"
+    )
+
+
+def test_the_app_keeps_install_logs_and_ldconfig_cache_off_the_image_layer():
+    app = stage("app")
+    install = app[app.index("RUN --mount=") : app.index("apt-get install")]
+    assert "--mount=type=tmpfs,target=/var/log" in install
+    assert "--mount=type=tmpfs,target=/var/cache/ldconfig" in install

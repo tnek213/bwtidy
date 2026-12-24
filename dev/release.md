@@ -542,9 +542,10 @@ no PNG and its PNGs are drawn at 1x. resvg (`resvg-py` in the group `docs`)
 converts the SVG at twice its size on a white background, and the picture is
 shown at half its width, so it is sharp on a HiDPI screen. A transparent
 picture would vanish in the dark color scheme. A Mermaid source gets the
-first line `%%{init: {"htmlLabels": false, ...}}%%` unless it starts with an
-init directive of its own, as resvg leaves out the HTML labels Mermaid writes
-otherwise. resvg draws the text with the system's fonts, so the Dockerfile's
+first line with `htmlLabels: false` and `handDrawnSeed: 1` unless it starts
+with an init directive of its own. This keeps the labels in SVG text that
+resvg can draw. The seed fixes the shape of rounded ends in flowcharts.
+resvg draws the text with the system's fonts, so the Dockerfile's
 docs stage installs `fonts-dejavu-core` (in that stage only). For serif,
 sans-serif and monospace it takes the first installed font of the lists in
 `GENERIC_FONTS` of the script, as resvg's own choices (Times New Roman, Arial,
@@ -582,11 +583,11 @@ Each PNG is kept in `.cache/kroki/` at the repo root (git-ignored), named
 after a hash of the type, the source and the converter's settings, and a
 later build takes it from there without asking the server. So building docs
 that hold a diagram needs a Kroki server, unless the cache has every one
-(the image's build has no cache). The converter writes into a temp directory
-inside that cache, so a temp directory on another filesystem (such as a tmpfs
-`/tmp`) does not matter. A diagram without alt text fails the build before
-any request, and `scripts/docs-lint` reports it already. Docs without a
-diagram build without any request.
+(the image's docs stage mounts a cache for this). The converter writes into a
+temp directory inside that cache, so a temp directory on another filesystem
+(such as a tmpfs `/tmp`) does not matter. A diagram without alt text fails the
+build before any request, and `scripts/docs-lint` reports it already. Docs
+without a diagram build without any request.
 
 A server that is busy or fails for a moment gets the request again. When it
 cannot be reached or answers 408, 429, 500, 502, 503 or 504 (`KROKI_TRANSIENT`
@@ -863,6 +864,39 @@ gh attestation verify oci://docker.io/tnek213/bwtidy:VERSION --owner tnek213 \
 ```
 
 Check a change to the workflow with actionlint, as for the docs workflow above.
+
+## Checking for repeatable image builds
+
+Run `scripts/image-repeat` with a Buildx builder that can export OCI images
+(BuildKit 0.13 or later). To select a new one, run
+`docker buildx create --driver docker-container --use` first.
+
+The script builds the `app` target for `linux/amd64` twice from one Git archive
+of `HEAD`. It ignores uncommitted changes. Each build runs with `--no-cache`.
+The script compares the image config digest and every layer digest in order.
+It prints the numbers of differing layers and exits non-zero on any difference.
+The workflow "Image repeat" runs it weekly and on pull requests that touch
+the Dockerfile, `docker/`, the script or either image build workflow.
+A failure turns the run red and leaves the required check `ci` alone.
+
+Both the script and the release workflow pass the commit time
+(`git log -1 --format=%ct`) as `SOURCE_DATE_EPOCH`. BuildKit uses it for the
+image history and caps file times at it with `rewrite-timestamp=true`. Python
+uses source hashes in bytecode. The backend stage uses the commit time as
+uv's cache key for the local package. The app stage keeps install logs and the
+inode cache of ldconfig on temporary mounts. npm's logs and cache stay in the
+build stages. The docs use a fixed seed for Mermaid flowcharts.
+
+The release workflow looks up `BWTIDY_STARS` once for both builds. Its value
+is a build argument in the provenance. Set it in the environment to check a
+particular count with the script. The script prints the value and uses it
+twice. An unset count leaves the stars out of the header.
+
+Keep the builder and `BWTIDY_KROKI_URL` the same. A later build can get a
+different renderer from Kroki or newer Debian packages from apt. The build
+logs show the package versions. The lock files and the base image digests
+change only with a commit. The comparison covers the image itself. The
+release adds its provenance and SBOM when it pushes.
 
 ## Scanning the published images
 

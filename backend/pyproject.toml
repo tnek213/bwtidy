@@ -142,6 +142,8 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "S"]
 "../scripts/e2e" = ["S603"]
 ## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
 "../scripts/fuzz" = ["S603", "S607"]
+## S603 runs Git and Docker without a shell. S607 finds them on the developer's PATH
+"../scripts/image-repeat" = ["S603", "S607"]
 ## S108 a fixed scratch path inside a throwaway dev container or smoke test, holds no secret. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
 "../scripts/image-smoke" = ["S108", "S603", "S607"]
 ## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line
