@@ -38,7 +38,7 @@ LOGIN_ID = "login-1"
 ## the fake worker's bw login fails for this password
 WRONG = "wrong-password"
 INDEX = """<!doctype html>
-<html>
+<html lang="en">
 <head><title>bwtidy</title></head>
 <body>
 <div id="root"></div>

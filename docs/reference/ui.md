@@ -897,7 +897,8 @@ The color mode button opens a menu with the choices System, Light and Dark.
 Its icon is a monitor, a sun or a moon to match the choice. System follows the
 browser's color scheme, also when it changes while the page is open. The
 choice is kept in this browser for every account. The login pages and the
-grid follow it too.
+grid follow it too. A border marks each text field even when it is empty
+and the focus is elsewhere.
 
 ### Log out
 

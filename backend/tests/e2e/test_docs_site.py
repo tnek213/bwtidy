@@ -7,7 +7,8 @@ from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from playwright.sync_api import BrowserContext, Locator, Page, Request, Response, expect
+from playwright.sync_api import BrowserContext, Page, Request, Response, expect
+from support.accessibility import contrast
 
 from bwtidy.version import semver
 
@@ -368,40 +369,8 @@ def test_the_header_shows_the_version_without_asking_github(page: Page):
     expect(source.locator(".md-source__fact--version")).to_have_text(VERSION)
 
 
-## the contrast of an element's color property (color or outlineColor) against the background it
-## stands on: the backgrounds of it and its ancestors laid over each other, down to the first opaque
-## one, and a see-through color laid over that background (WCAG 2.2, relative luminance)
-CONTRAST = """([element, property]) => {
-    const parse = (color) => {
-        const parts = color.match(/[\\d.]+/g).map(Number)
-        return [parts[0], parts[1], parts[2], parts.length > 3 ? parts[3] : 1]
-    }
-    const over = (top, bottom) =>
-        [0, 1, 2].map((i) => top[i] * top[3] + bottom[i] * (1 - top[3])).concat(1)
-    const layers = []
-    for (let node = element; node; node = node.parentElement) {
-        const color = parse(getComputedStyle(node).backgroundColor)
-        if (color[3] > 0) layers.unshift(color)
-        if (color[3] >= 1) break
-    }
-    const background = layers.reduce((below, color) => over(color, below), [255, 255, 255, 1])
-    const foreground = over(parse(getComputedStyle(element)[property]), background)
-    const luminance = (color) => {
-        const [r, g, b] = color.slice(0, 3).map((value) => {
-            const c = value / 255
-            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-        })
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
-    }
-    const [light, dark] = [luminance(foreground), luminance(background)].sort((a, b) => b - a)
-    return (light + 0.05) / (dark + 0.05)
-}"""
 ## the browser's color scheme and the theme's name for it
 SCHEMES: list[tuple[Literal["light", "dark"], str]] = [("light", "default"), ("dark", "slate")]
-
-
-def contrast(locator: Locator, prop: str = "color") -> float:
-    return locator.evaluate(f"element => ({CONTRAST})([element, {prop!r}])")
 
 
 def test_text_links_and_the_selected_page_are_readable_in_both_schemes(page: Page):

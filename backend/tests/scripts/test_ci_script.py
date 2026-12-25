@@ -263,6 +263,11 @@ def test_a_shared_change_selects_both_full_suites(path):
     assert selected.full_e2e
 
 
+def test_a_docs_change_selects_both_browser_checks():
+    selected = suite_scope.select(["overrides/main.html"])
+    assert selected.e2e == {"tests/e2e/test_docs_site.py", "tests/e2e/test_docs_accessibility.py"}
+
+
 def test_a_changed_browser_file_is_selected_on_its_own():
     path = "tests/e2e/test_grid.py"
     assert suite_scope.select([f"backend/{path}"]) == suite_scope.Selection(e2e={path})

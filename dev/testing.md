@@ -136,7 +136,7 @@ Changes to the gateway, dev stack or shared test support select both full
 suites. Backend changes outside the table also select both. A changed test
 file selects itself. A removed test or changes to its suite's fixtures or
 helpers select that full suite. Changes to the docs site select its browser
-test. Changes to `compose.yaml`, `compose.vault-only.yaml` or `vault-only/`
+tests. Changes to `compose.yaml`, `compose.vault-only.yaml` or `vault-only/`
 select `test_vault_only_compose.py`. Update the table when you add a test
 file or change the routes it covers. A repo test checks that the table names
 every file in both suites.
@@ -216,7 +216,7 @@ scripts/demo-stack test -k edge
 `-k NAME` runs one test of any of them. While you change code run only what
 fails (a file, `-k NAME`, `-x`, `--lf`), and the whole suite once at the end.
 
-The demo tests that check how a page of the demo looks (reflow, and later
+The demo tests that check how a page of the demo looks (reflow and
 contrast) load its HTML into Chromium with the helper in
 `demo/tests/browser.py`. `scripts/ci` installs the Chromium of the demo's own
 Playwright before the demo group runs.
@@ -721,8 +721,21 @@ scripts/e2e tests/e2e/test_accessibility.py -k pass_axe  # only the axe tests
   secret through the cell menu, the header menu, approve and reject proposals
   on the Queue, restore from the Change log, and that a menu or dialog takes
   the focus and gives it back on Escape.
+- In both modes the non-text contrast test measures the focus indicators on
+  More actions, Settings in its menu, Search and a grid cell. It also checks
+  the idle Search border and an unchecked merge box in Columns. Each must
+  reach 3:1 against its background.
+- The focus test tabs through the Vault without the demo banner. It checks
+  that the app bar, grid headers and pinned columns never cover the whole
+  focused control. It also moves from the header into the first row.
 
-axe-core comes from axe-playwright-python, a test dependency of the backend
+`test_docs_accessibility.py` runs the same axe rules on the docs home, one
+page per navigation section, search results and a missing page. The demo's
+`tests/test_accessibility.py` checks the start page with usage data and the
+banner over a stand-in for the app. Both run in light and dark modes. The
+demo checks the server's HTML without loading the chart scripts.
+
+axe-core comes from axe-playwright-python, a test dependency of both projects
 (MPL-2.0, like axe-core it bundles). Nothing of it ships, so
 `scripts/third-party` does not list it. A new view or dialog gets its scan in
 the test of its page. A new violation is fixed, or kept in `KEPT` for its
