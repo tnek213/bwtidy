@@ -312,11 +312,15 @@ def test_the_cards_and_boxes_draw_from_the_site_itself(page: Page):
     page.on("request", note)
     page.goto("/docs/contributing/")
     cards = page.locator("article .grid.cards > ul > li")
-    expect(cards).to_have_count(6)
+    expect(cards).to_have_count(7)
     expect(cards.first.locator("svg").first).to_be_visible()
     bug = cards.first.get_by_role("link", name="Report a bug")
     expect(bug).to_have_attribute(
         "href", "https://github.com/tnek213/bwtidy/issues/new?template=bug_report.yml"
+    )
+    barrier = cards.nth(1).get_by_role("link", name="Report a barrier")
+    expect(barrier).to_have_attribute(
+        "href", "https://github.com/tnek213/bwtidy/issues/new?template=accessibility.yml"
     )
     page.goto("/docs/restore/")
     warning = page.locator("article .admonition.warning")

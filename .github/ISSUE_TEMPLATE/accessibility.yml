@@ -1,0 +1,54 @@
+name: Accessibility barrier
+description: Something in bwtidy, its demo or its docs is hard or impossible to use with a disability or with assistive technology.
+labels: ["accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste vault contents, secrets, tokens or backups into this issue.** Describe them instead, for example "an item with three custom fields".
+
+        bwtidy is beta software and nobody promises a response time. The accessibility statement (ACCESSIBILITY.md) says what has been checked and what is known to fall short. A security issue does not belong here: see SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: As the About page shows it (About bwtidy in the More actions menu of the app bar). Leave it empty for the docs site.
+      placeholder: Version 0.1.0-alpha.1 (261117 4d7de55)
+    validations:
+      required: false
+  - type: input
+    id: page
+    attributes:
+      label: Page or docs address
+      description: The page of the web UI or the demo, or the address of the docs page.
+      placeholder: The Queue page, or https://bwtidy.example/docs/reference/ui/
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you tried to do
+    validations:
+      required: true
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What got in the way
+      description: What happened instead, and what a screen reader or another tool said if it said something.
+    validations:
+      required: true
+  - type: input
+    id: assistive-technology
+    attributes:
+      label: Assistive technology
+      description: Such as a screen reader, magnification, voice control or the keyboard only, with its version.
+      placeholder: NVDA 2026.1
+    validations:
+      required: false
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+      placeholder: Firefox 130 on Linux
+    validations:
+      required: false

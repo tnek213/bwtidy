@@ -15,6 +15,17 @@ how.
 
     [:lucide-arrow-right: Report a bug](https://github.com/tnek213/bwtidy/issues/new?template=bug_report.yml)
 
+- :lucide-accessibility:{ .lg .middle } **Accessibility barrier**
+
+    ---
+
+    Something in bwtidy, its demo or these docs is hard to use with a
+    disability or with assistive technology. The form asks for the page, what
+    you tried to do and what got in the way. The
+    [accessibility statement](accessibility.md) says what has been checked.
+
+    [:lucide-arrow-right: Report a barrier](https://github.com/tnek213/bwtidy/issues/new?template=accessibility.yml)
+
 - :lucide-lightbulb:{ .lg .middle } **Change request**
 
     ---
