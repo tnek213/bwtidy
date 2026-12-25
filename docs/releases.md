@@ -44,6 +44,10 @@ Changes on main that are not yet in a versioned Docker image.
 - See the edges of empty fields more clearly and read the result count and
   paths in the docs search in both color modes
   ([#647](https://github.com/tnek213/bwtidy/pull/647))
+- Read the [accessibility statement](accessibility.md) on the docs site. It
+  says what has been checked in the web UI, the demo and the docs. Report a
+  barrier with the new Accessibility barrier form
+  ([#648](https://github.com/tnek213/bwtidy/pull/648))
 
 ## 1.0.0-beta.17
 

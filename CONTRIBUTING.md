@@ -229,8 +229,9 @@ instead.
 
 ## Reporting an accessibility barrier
 
-A barrier for a keyboard or a screen reader user is a bug, so open a "Bug
-report" issue. [ACCESSIBILITY.md](ACCESSIBILITY.md) lists what is known.
+A barrier for a person with a disability is a bug. Open an issue with the
+"Accessibility barrier" form. [ACCESSIBILITY.md](ACCESSIBILITY.md) says what
+has been checked and lists what is known.
 
 ## Reporting a security issue
 

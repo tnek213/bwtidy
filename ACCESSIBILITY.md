@@ -1,8 +1,15 @@
 # Accessibility statement
 
-bwtidy's web interface is meant to be usable with a keyboard and a screen
-reader. bwtidy is beta software with one maintainer, so this statement says
-what has been checked, what has not and what is known to fall short.
+bwtidy aims to meet level AA of WCAG 2.2. It is beta software with one
+maintainer, so this statement says what has been checked, what has not and
+what is known to fall short. It describes those checks and claims no
+conformance to WCAG or any other standard.
+
+It was last reviewed on 2026-12-25 and covers these parts of bwtidy:
+
+- the web UI
+- the demo's start page with its usage stats, and the demo banner over the app
+- the docs site
 
 ## Commitment
 
@@ -14,20 +21,38 @@ There is no promise of a response time (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 No accessibility audit has been done, and no person has used bwtidy with a
 screen reader. The UI is built with MUI and AG Grid, which bring keyboard and
-screen reader support of their own, and the web UI was reviewed in November
-2026 with these tools:
+screen reader support of their own. The parts above were checked with these
+tools:
 
-- axe-core (WCAG 2.2 A and AA rules and axe's best practices) on every page,
-  menu and dialog, in the light and the dark color mode.
-- The browser's accessibility tree, checked page by page.
+- axe-core with the WCAG 2.2 A and AA rules and axe's best practices, in the
+  light and the dark color mode. It runs on every page, menu and dialog of the
+  web UI. On the docs site it runs on the home page and one page of each
+  section of the navigation. It also runs there on search results and a
+  missing page. On the demo it runs on the start page with usage data and on
+  the banner.
+- The browser's accessibility tree of the web UI, checked page by page.
 - Browser tests that press only keys: log in, find, edit, reveal and hide a
   value, the header and cell menus, every app bar menu and dialog, approve and
   reject on the Queue, restore from the Change log.
+- The skip link, which the first Tab shows on every page with the app bar. It
+  leads past the app bar to the page's content.
+- Reflow at a width of 320 pixels (the same as a 1280 pixel window at 400%
+  zoom). Every page of the web UI scrolls only up and down there, and its app
+  bar and toolbar controls stay inside the window. The banners of the demo and
+  the docs site wrap onto more lines.
+- Non-text contrast of at least 3:1 in both color modes. It is measured on
+  the focus ring of four controls, on the border of an empty field and on an
+  unchecked box.
+- Focus not obscured. A test tabs through the Vault page and checks that the
+  app bar, the grid headers and the pinned columns never hide the whole
+  focused control.
 
-These tests run in the project's checks. They find many barriers but not all,
-and no virtual or real screen reader was run. Treat everything below as the
-result of those checks, not as a claim of conformance to WCAG or any other
-standard.
+The pages of the web UI, four pages of the docs site and the demo's start
+page were also checked by hand in a window zoomed to 200%. The tests above run
+in Chromium in the project's checks.
+
+These tests find many barriers but not all, and no virtual or real screen
+reader was run. Treat everything below as the result of those checks.
 
 ## What works
 
@@ -49,6 +74,7 @@ standard.
 - Text and controls pass axe's contrast rules (4.5:1 for text) in the light
   and the dark color mode, except for the one case listed below.
 - A color mode menu offers System, Light and Dark.
+- A picture on the docs site that opens larger is named after the picture.
 
 ## Known limitations
 
@@ -67,6 +93,23 @@ standard.
   reach it.
 - Menus, popovers and tooltips sit outside the page's landmarks, as MUI places
   them.
+- The vault grid and the tables of the web UI scroll sideways in a narrow
+  window, as their rows need their columns side by side.
+
+## Known gaps
+
+These parts have not been checked:
+
+- Any screen reader, real or virtual.
+- Browsers other than Chromium.
+- The pages of the docs site beyond the ones named above.
+- The demo's charts, as its scan runs without their scripts.
+- Non-text contrast beyond the controls named above, such as icons and the
+  states of other controls.
+- Focus not obscured beyond the Vault page.
+- Text spacing, and content that shows on hover or focus beyond the tooltips
+  named above.
+- Every path through a page with the keyboard.
 
 ## Browsers
 
@@ -76,7 +119,7 @@ has not been checked with any screen reader.
 
 ## Report a barrier
 
-[Open an issue with the Bug report form](https://github.com/tnek213/bwtidy/issues/new?template=bug_report.yml).
-Say what you wanted to do, what happened, and the browser and assistive
-technology you use. Never paste vault contents, secrets or backups into an
-issue.
+[Open an issue with the Accessibility barrier form](https://github.com/tnek213/bwtidy/issues/new?template=accessibility.yml).
+It asks for the page, what you tried to do and what got in the way. It also
+asks for the browser and assistive technology you use. Never paste vault
+contents, secrets or backups into an issue.
