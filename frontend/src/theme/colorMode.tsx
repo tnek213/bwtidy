@@ -64,6 +64,11 @@ export function appTheme(mode: ColorMode, layout: Layout): Theme {
     },
     spacing: layout === 'compact' ? COMPACT_SPACING : 8,
     components: {
+      MuiOutlinedInput: {
+        styleOverrides: {
+          notchedOutline: { borderColor: mode === 'light' ? 'rgba(0, 0, 0, 0.45)' : 'rgba(255, 255, 255, 0.4)' },
+        },
+      },
       MuiDialogContentText: { styleOverrides: { root: { maxWidth: PROSE_WIDTH } } },
       // MUI marks keyboard focus with a faint tint only, too weak to see (WCAG 2.4.7 and 1.4.11).
       MuiButtonBase: { styleOverrides: { root: ({ theme }) => ({ '&.Mui-focusVisible': focusRing(theme, 2) }) } },

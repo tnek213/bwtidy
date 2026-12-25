@@ -134,6 +134,46 @@ docs/assets/stylesheets/theme.css. -#}
   {{ super() }}
   <script>
     (() => {
+      // Zensical adds the copy controls after the page scripts run.
+      document.querySelectorAll("article pre").forEach((block, index) => {
+        const label = () => {
+          const nav = block.querySelector(".md-code__nav");
+          if (nav) {
+            nav.setAttribute("aria-label", `Code block ${index + 1}`);
+            observer.disconnect();
+          }
+        };
+        const observer = new MutationObserver(label);
+        observer.observe(block, { childList: true });
+        label();
+      });
+      for (const link of document.querySelectorAll("a[id^='__codelineno-']")) {
+        const [, block, line] = link.id.split("-");
+        link.setAttribute("aria-label", `Code block ${Number(block) + 1}, line ${line}`);
+      }
+
+      // Zensical mounts search in its own shadow tree before it loads the index.
+      const search = [...document.body.children].find(child => child.shadowRoot)?.shadowRoot;
+      if (search) {
+        const style = document.createElement("style");
+        style.textContent = `
+          [role="status"], [role="option"] menu {
+            color: var(--md-default-fg-color--light);
+          }
+        `;
+        search.append(style);
+
+        // Let the whole visible result name the option, including its path and excerpt.
+        const nameResults = () => {
+          for (const result of search.querySelectorAll('[role="option"][aria-labelledby]')) {
+            result.removeAttribute("aria-labelledby");
+            result.removeAttribute("aria-describedby");
+          }
+        };
+        new MutationObserver(nameResults).observe(search, { childList: true, subtree: true });
+        nameResults();
+      }
+
       // A picture shown smaller than it is opens at its full size (or the window's) in a dialog,
       // on a click or on Enter or Space, and a click or Escape closes it.
       const dialog = document.createElement("dialog");

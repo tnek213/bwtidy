@@ -14,8 +14,16 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
-from axe_playwright_python.sync_playwright import Axe
 from playwright.sync_api import Locator, Page, expect
+from support.accessibility import (
+    KEPT,
+    SCHEMES,
+    SELECTION_HEADER,
+    SETTLED,
+    Axes,
+    app_scheme,
+    contrast,
+)
 from support.api import Api, rows_by_name
 from support.login import EMAIL, PASSWORD, SERVER, log_in, log_out_dialog, open_account, web_login
 from support.mcp import McpCall
@@ -35,45 +43,6 @@ from support.queue_page import APPROVE_TIMEOUT, enable_mcp, item_id, open_queue
 from support.vault_items import new_item_dialog, save_templates
 
 pytestmark = pytest.mark.usefixtures("file_put_back")
-
-SCHEMES = ("light", "dark")
-## the page's background in each, set once MUI has switched its theme
-BACKGROUNDS = {"light": "rgb(255, 255, 255)", "dark": "rgb(18, 18, 18)"}
-## WCAG 2.2 A and AA and axe's best practices (landmarks, headings, unique names)
-AXE_OPTIONS = {
-    "runOnly": {
-        "type": "tag",
-        "values": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
-    },
-    "resultTypes": ["violations"],
-}
-## (rule, selector of the element, why it stays): violations bwtidy keeps, for that element only
-KEPT = [
-    ## the build commit after the title is faint on purpose: it changes with every commit, and
-    ## the About page shows the version and the commit in full contrast
-    ("color-contrast", "header [data-shot-hide]"),
-    ## a menu, a popover and a tooltip are layers over the page that MUI puts at the end of the
-    ## body, outside the landmarks, and belong to the control that opened them
-    ("region", ".MuiPopover-root *, .MuiPopper-root, .MuiPopper-root *"),
-]
-## AG Grid 37's hidden header cell above its selection column, which no option can fill: the
-## grid makes that column itself and gives it no column group, so the cell stays empty
-SELECTION_HEADER = ("empty-table-header", '.ag-header-aria-cell[aria-colindex="1"]')
-## runs axe and answers its violations as lines, without the ones KEPT allows
-AXE_RUN = """async ([options, kept]) => {
-    const results = await axe.run(document, options)
-    const allowed = (rule, node) => kept.some(([id, selector]) => {
-        const element = document.querySelector(node.target[node.target.length - 1])
-        return id === rule && element !== null && element.matches(selector)
-    })
-    return results.violations.flatMap(violation => violation.nodes
-        .filter(node => !allowed(violation.id, node))
-        .map(node => `${violation.id} (${violation.help}) at ${node.target.join(' ')}: `
-            + node.failureSummary.replace(/\\s+/g, ' ')))
-}"""
-## true once no transition or finite animation runs (a menu that grows, a dialog that fades in)
-SETTLED = """() => document.getAnimations().every(animation =>
-    animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity)"""
 
 ## items no other test of this file touches
 EDITED = "Streaming video"
@@ -102,36 +71,6 @@ TEMPLATE: dict[str, Any] = {
         {"kind": "path", "path": "login.password"},
     ],
 }
-
-
-class Axes:
-    """Runs axe on views and keeps what it found, so one run names every violation."""
-
-    def __init__(self, page: Page) -> None:
-        self.page = page
-        self.axe = Axe()
-        self.found: list[str] = []
-        self.kept = KEPT
-
-    def scan(self, view: str) -> None:
-        """Run axe on the page as it is now, in the light and in the dark color mode."""
-        page = self.page
-        ## off every control, so no hover tint is in the colors axe measures
-        page.mouse.move(0, 0)
-        for scheme in SCHEMES:
-            page.emulate_media(color_scheme=scheme)
-            page.wait_for_function(
-                "color => getComputedStyle(document.body).backgroundColor === color",
-                arg=BACKGROUNDS[scheme],
-            )
-            page.wait_for_function(SETTLED)
-            page.evaluate(self.axe.axe_script)
-            lines = page.evaluate(AXE_RUN, [AXE_OPTIONS, self.kept])
-            self.found += [f"{view} ({scheme}): {line}" for line in lines]
-        page.emulate_media(color_scheme="light")
-
-    def check(self) -> None:
-        assert not self.found, "axe found violations:\n" + "\n".join(self.found)
 
 
 @pytest.fixture
@@ -515,6 +454,120 @@ def into_grid(page: Page) -> None:
     tab_to(page, page.locator(".ag-header-cell").first)
     press(page, "ArrowDown")
     expect(focused(page)).to_have_attribute("role", "gridcell")
+
+
+def test_non_text_contrast_in_both_modes(unlocked_page: Page) -> None:
+    page = unlocked_page
+    ratios = {}
+    for scheme in SCHEMES:
+        page.emulate_media(color_scheme=scheme)
+        app_scheme(page, scheme)
+        page.mouse.move(0, 0)
+        page.wait_for_function(SETTLED)
+        search_box = page.get_by_role("searchbox", name="Search")
+        expect(search_box).to_have_value("")
+        field = page.locator(".MuiOutlinedInput-root").filter(has=search_box).locator("fieldset")
+        expect(search_box).not_to_be_focused()
+        expect(field).to_have_css("border-top-style", "solid")
+        expect(field).to_have_css("border-top-width", "1px")
+        ratios[scheme, "empty field"] = contrast(field, "borderTopColor")
+
+        tab_to(page, page.get_by_role("button", name="More actions"))
+        expect(focused(page)).to_have_css("outline-style", "solid")
+        expect(focused(page)).to_have_css("outline-width", "2px")
+        ratios[scheme, "button focus"] = contrast(focused(page), "outlineColor")
+        page.keyboard.press("Enter")
+        item = menu_entry(page, "Settings")
+        expect(item).to_be_focused()
+        page.wait_for_function(SETTLED)
+        expect(item).to_have_css("outline-style", "solid")
+        expect(item).to_have_css("outline-width", "2px")
+        ratios[scheme, "menu item focus"] = contrast(item, "outlineColor")
+        close(page, page.get_by_role("menu"))
+
+        tab_to(page, search_box)
+        expect(field).to_have_css("border-top-width", "2px")
+        ratios[scheme, "field focus"] = contrast(field, "borderTopColor")
+        into_grid(page)
+        arrow_to_column(page, "login.username")
+        target = focused(page)
+        assert target.evaluate(
+            """e => {
+                const ring = getComputedStyle(e, '::before')
+                return ring.borderTopStyle === 'solid' && parseFloat(ring.borderTopWidth) > 0
+            }"""
+        )
+        ratios[scheme, "cell focus"] = contrast(target, "borderTopColor", "::before")
+
+        page.get_by_role("button", name="Columns", exact=True).click()
+        checkbox = page.get_by_role("checkbox", name="Select login.username for merge")
+        expect(checkbox).not_to_be_checked()
+        page.wait_for_function(SETTLED)
+        icon = page.locator(".MuiCheckbox-root").filter(has=checkbox).locator("svg path")
+        expect(icon).to_be_visible()
+        ratios[scheme, "unchecked box"] = contrast(icon, "fill")
+        close(page, checkbox)
+
+    failures = [
+        f"{scheme} {control} = {ratio:.3f}:1"
+        for (scheme, control), ratio in ratios.items()
+        if ratio < 3
+    ]
+    assert not failures, "\n".join(failures)
+
+
+## The skip link sits over the app bar, so overlapping rectangles alone do not mean
+## the bar covers the link. Check the paint order where the rectangles overlap.
+OBSCURED = """element => {
+    const box = element.getBoundingClientRect()
+    const left = Math.max(0, box.left)
+    const top = Math.max(0, box.top)
+    const right = Math.min(innerWidth, box.right)
+    const bottom = Math.min(innerHeight, box.bottom)
+    if (left >= right || top >= bottom) return 'outside the viewport'
+    const obstacles = document.querySelectorAll(
+        'header, .ag-header, .ag-pinned-left-header, .ag-pinned-right-header, ' +
+        '.ag-pinned-left-cols-container, .ag-pinned-right-cols-container'
+    )
+    for (const obstacle of obstacles) {
+        if (obstacle.contains(element)) continue
+        const rect = obstacle.getBoundingClientRect()
+        if (rect.left > left || rect.top > top || rect.right < right || rect.bottom < bottom)
+            continue
+        const front = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+        if (obstacle.contains(front)) return obstacle.className
+    }
+    return ''
+}"""
+
+
+def expect_unobscured(page: Page) -> None:
+    page.wait_for_function(SETTLED)
+    target = focused(page)
+    covering = target.evaluate(OBSCURED)
+    assert not covering, f"{target.evaluate('e => e.tagName + e.className')} under {covering}"
+
+
+def test_vault_focus_is_not_obscured(unlocked_page: Page) -> None:
+    page = unlocked_page
+    page.reload()
+    grid(page)
+    expect(page.locator("#demo-banner")).to_have_count(0)
+    reached_grid = False
+    for _ in range(60):
+        page.keyboard.press("Tab")
+        if page.evaluate("() => document.activeElement === document.body"):
+            break
+        expect_unobscured(page)
+        if focused(page).evaluate("e => e.matches('.ag-header-cell')"):
+            reached_grid = True
+            press(page, "ArrowDown")
+            expect_unobscured(page)
+            arrow_to_column(page, "login.username")
+            expect_unobscured(page)
+    else:
+        raise AssertionError("Tab did not leave the page")
+    assert reached_grid
 
 
 def test_log_in_with_the_keyboard(page: Page) -> None:

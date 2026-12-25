@@ -140,6 +140,13 @@ describe('appTheme', () => {
     }
   })
 
+  it('gives an idle field a contrasting border in both modes', () => {
+    const border = (mode: 'light' | 'dark') =>
+      appTheme(mode, 'normal').components?.MuiOutlinedInput?.styleOverrides?.notchedOutline
+    expect(border('light')).toEqual({ borderColor: 'rgba(0, 0, 0, 0.45)' })
+    expect(border('dark')).toEqual({ borderColor: 'rgba(255, 255, 255, 0.4)' })
+  })
+
   it('picks button text for AA contrast and a lighter red in the dark mode', () => {
     const dark = appTheme('dark', 'normal')
     expect(dark.palette.contrastThreshold).toBe(4.5)

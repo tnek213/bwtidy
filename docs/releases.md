@@ -41,6 +41,9 @@ Changes on main that are not yet in a versioned Docker image.
   app bar, the toolbars and the banners wrap onto more lines instead of
   running off the side. The Queue tabs stand in a column
   ([#644](https://github.com/tnek213/bwtidy/pull/644))
+- See the edges of empty fields more clearly and read the result count and
+  paths in the docs search in both color modes
+  ([#647](https://github.com/tnek213/bwtidy/pull/647))
 
 ## 1.0.0-beta.17
 
