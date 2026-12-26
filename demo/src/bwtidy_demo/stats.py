@@ -48,8 +48,8 @@ REASONS = {
 ## the names of bwtidy's OTHER operation by channel, and their notes
 UNRECOGNIZED = {UI: "Unrecognized API request", MCP: "Unrecognized MCP call"}
 UNRECOGNIZED_NOTES = {
-    UI: "A request to the web UI's API that this version of bwtidy has no route for.",
-    MCP: "An MCP request whose tool or method this version of bwtidy does not know.",
+    UI: "A web UI request the gateway could not match to a route.",
+    MCP: "An MCP call the gateway could not match to a tool or method.",
 }
 OPERATIONS_NOTE = (
     "Refused means bwtidy answered that it could not do what was asked,"

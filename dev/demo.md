@@ -1232,9 +1232,10 @@ HTML itself, so it works without JavaScript:
   refused and failed counts, and the errors: per operation the exception's
   type and how often, never its frames. Both tables show plain Web UI
   operation names with the route in the tooltip. MCP rows use tool or method
-  names. bwtidy's `other` (a Web UI request no worker route takes, or an MCP
-  call whose tool or method the worker does not know) shows as "Unrecognized
-  API request" or "Unrecognized MCP call".
+  names. An operation the gateway could not match to a route, tool or method
+  counts as `other`. This includes requests it had to count
+  [before it learned the names](../docs/architecture/gateway.md#usage-stats).
+  The table shows "Unrecognized API request" or "Unrecognized MCP call".
 - Failed counts the operation's events with a status of 500 or above, the
   unexpected errors that also show under Errors. Refused counts every other
   answer that was not OK (summary's failed count minus Failed, never below

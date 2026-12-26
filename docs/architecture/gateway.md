@@ -185,6 +185,13 @@ uid cannot write the gateway's file. What the file keeps is in
 - The file's schema moves up through the numbered steps of `MIGRATIONS` in
   `stats/db.py`, as its rolled up days and errors are kept for good.
 
+The gateway asks for the names in the background. Every five seconds the
+recorder writes the pending requests if it has the names. Without them it
+writes the batch when the oldest request has waited 30 seconds or the batch
+has at least 128 requests. It also writes the batch at shutdown. Operations
+that need the missing names count as `other`. Capacity samples and demo page
+views never wait for names.
+
 ## What the gateway may import
 
 The gateway imports only from the worker's Foundation tier

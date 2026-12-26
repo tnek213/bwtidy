@@ -1139,10 +1139,10 @@ def test_unrecognized_operations_are_named_by_channel_with_notes_in_table_order(
         ["Web UI", "Turn MCP on or off", "0", "13", "0"],
     ]
     assert notes(page) == [
-        ("1", "An MCP request whose tool or method this version of bwtidy does not know."),
+        ("1", "An MCP call the gateway could not match to a tool or method."),
         (
             "2",
-            "A request to the web UI&#x27;s API that this version of bwtidy has no route for."
+            "A web UI request the gateway could not match to a route."
             " 2 to a path that does not exist (404),"
             " 1 with a method the path does not take (405), 1 answered.",
         ),
@@ -1157,7 +1157,7 @@ def test_an_unrecognized_request_names_only_the_statuses_it_had(tmp_path: Path):
     assert notes(page) == [
         (
             "1",
-            "A request to the web UI&#x27;s API that this version of bwtidy has no route for."
+            "A web UI request the gateway could not match to a route."
             " 1 to a path that does not exist (404).",
         )
     ]
