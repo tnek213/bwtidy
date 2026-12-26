@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""demo-lock: lock demo/uv.lock with the backend's version of every package the two share.
+
+  scripts/demo-lock           write demo/uv.lock (uv lock in demo/, then the backend's versions)
+  scripts/demo-lock --check   write nothing, exit 1 naming the packages that differ
+
+Run it after a change to backend/uv.lock or to the demo's dependencies, in place of a plain
+uv lock in demo/, which keeps a version the demo locked earlier while it still fits the ranges.
+The demo image installs the demo's locked packages into the venv of the bwtidy image, so they
+must be the backend's (dev/demo.md). tests/repo/test_demo_lock.py fails while they differ.
+"""
+
+import sys
+
+from devlib.locks import lock_demo, uv_lock_drift
+
+
+def report(drift: list[tuple[str, str, str]]) -> str:
+    return "\n".join(f"  {name}: backend {b}, demo {d}" for name, b, d in drift)
+
+
+def main(argv: list[str]) -> int:
+    if argv not in ([], ["--check"]):
+        print(__doc__, file=sys.stderr)
+        return 2
+    drift = uv_lock_drift() if argv else lock_demo()
+    if not drift:
+        return 0
+    print("demo-lock: demo/uv.lock and backend/uv.lock lock other versions of:", file=sys.stderr)
+    print(report(drift), file=sys.stderr)
+    if argv:
+        print("Run scripts/demo-lock to write demo/uv.lock.", file=sys.stderr)
+    else:
+        print("The demo's ranges refuse the backend's version, widen them.", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -454,7 +454,7 @@ def encoded(text: str) -> str:
     ("files", "headline"),
     [
         ({LOCK: "l\n", LIST: "[]\n"}, "Refresh the demo's lock and the About page's list"),
-        ({LOCK: "l\n"}, "Record the backend's new ranges in the demo's lock"),
+        ({LOCK: "l\n"}, "Lock the demo at the backend's new versions"),
         ({LIST: "[]\n"}, "List the new versions on the About page"),
     ],
 )

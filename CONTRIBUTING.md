@@ -135,8 +135,8 @@ Add the thanks to your bullet yourself or leave it to the maintainer.
 
 Dependencies change only through the lock files:
 
-- `backend/uv.lock` and `demo/uv.lock`, with `uv lock` or `uv add` in
-  `backend/` or `demo/`
+- `backend/uv.lock`, with `uv lock` or `uv add` in `backend/`, and then
+  `demo/uv.lock` with `scripts/demo-lock`
 - `frontend/package-lock.json`, `docker/bitwarden-cli/package-lock.json` and
   `tools/markdownlint/package-lock.json`, with `npm install` in that folder
 

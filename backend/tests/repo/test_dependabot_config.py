@@ -10,7 +10,6 @@ from devlib.paths import ROOT
 # (package-ecosystem, directory) -> (default-days, semver-major-days or None)
 DAYS = {
     ("uv", "/backend"): (7, 14),
-    ("uv", "/demo"): (7, 14),
     ("npm", "/frontend"): (7, 14),
     ("npm", "/docker/bitwarden-cli"): (60, 60),
     ("npm", "/tools/markdownlint"): (7, 14),

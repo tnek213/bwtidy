@@ -1,5 +1,5 @@
 # Adds the commit that a Dependabot bump of the backend (uv) or the frontend (npm) needs to its pull
-# request: demo/uv.lock with the backend's new ranges and frontend/src/about/thirdParty.json with the
+# request: demo/uv.lock with the backend's new versions and frontend/src/about/thirdParty.json with the
 # new versions (dev/release.md, The refresh of Dependabot's pull requests). The job refresh runs the
 # scripts of the pull request once git shows that its commit changes only lock and manifest files,
 # with a token that can only read and no cache access. The job commit writes with a token that can,
@@ -140,7 +140,7 @@ jobs:
           enable-cache: false
       - name: Refresh the demo's lock and the About page's list
         run: |
-          uv lock --project demo --quiet
+          scripts/demo-lock
           scripts/third-party
       - name: Collect the changed files
         id: files
@@ -242,7 +242,7 @@ jobs:
           done
           case "${paths[*]}" in
             "demo/uv.lock frontend/src/about/thirdParty.json") headline="Refresh the demo's lock and the About page's list" ;;
-            demo/uv.lock) headline="Record the backend's new ranges in the demo's lock" ;;
+            demo/uv.lock) headline="Lock the demo at the backend's new versions" ;;
             frontend/src/about/thirdParty.json) headline="List the new versions on the About page" ;;
             *) echo "the refresh handed over no file" >&2; exit 1 ;;
           esac

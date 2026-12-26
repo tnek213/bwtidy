@@ -1063,9 +1063,11 @@ The image: `demo/Dockerfile` starts `FROM` the image `BWTIDY_IMAGE` names and
 installs `bwtidy_demo` into bwtidy's own venv with uv (the gateway starts
 each worker with the `bwtidy` script beside its own Python, so a second venv
 would not do): first the packages of `demo/uv.lock` at their locked
-versions and hashes, which the base already holds unless the two lock files
-drifted, then the project alone, both without resolving anything. The
-bwtidy in the demo image is the base's, never the checkout's sources.
+versions and hashes, then the project alone, both without resolving anything.
+`demo/uv.lock` locks every package at the version of `backend/uv.lock`
+(`scripts/demo-lock`), so a base built from the same commit already holds
+them all. The bwtidy in the demo image is the base's, never the checkout's
+sources.
 
 Without `BWTIDY_IMAGE` the default of the Dockerfile applies, the image
 `docker.io/tnek213/bwtidy:latest` pinned by its digest (`@sha256:`), so the
