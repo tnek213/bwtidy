@@ -184,6 +184,11 @@ What the file keeps:
 - The demo counts start page views per UTC day. A reload or a bot that
   receives the page adds one view. The count holds nothing about the viewer.
 
+The gateway learns the route and tool names from a worker. It holds the first
+requests in memory while it waits. A request counts as `other` if the gateway
+cannot match it to a route, tool or method. This can also happen if the
+[wait ends](../architecture/gateway.md#usage-stats) before the names arrive.
+
 In the demo's **Usage** section you can open **Extra** to see start page
 views and demos started. The weekly chart and its table show the same counts
 from Monday to Sunday in UTC.

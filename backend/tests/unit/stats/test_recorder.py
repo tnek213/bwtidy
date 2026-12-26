@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import sqlite3
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,14 @@ import pytest
 
 from bwtidy.mcp.texts import DISABLED
 from bwtidy.stats.parse import MCP, UI, Names
-from bwtidy.stats.recorder import MAX_PENDING, Capacity, Recorder, Seen
+from bwtidy.stats.recorder import (
+    MAX_PENDING,
+    MAX_WAITING_FOR_NAMES,
+    NAMES_WAIT,
+    Capacity,
+    Recorder,
+    Seen,
+)
 
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)
 NAMES = Names.from_report(
@@ -59,6 +67,84 @@ def seen(channel: str = UI, **fields: Any) -> Seen:
 def call(id: int) -> bytes:
     message = {"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {"name": "list_items"}}
     return json.dumps(message).encode()
+
+
+def test_a_request_flushed_before_the_names_arrive_counts_under_its_route(tmp_path: Path):
+    stats = recorder(tmp_path)
+    stats.seen(seen(path="/api/items/private-id"))
+    stats.sample()
+    stats.demo_view()
+    stats.flush()
+    assert read(tmp_path, "SELECT * FROM events") == []
+    assert read(tmp_path, "SELECT active FROM capacity") == [(2,)]
+    assert read(tmp_path, "SELECT count FROM demo_views") == [(1,)]
+
+    stats.names = NAMES
+    stats.flush()
+    stats.flush()
+    assert read(tmp_path, "SELECT operation, status FROM events") == [
+        ("PUT /api/items/{item_id}", 200)
+    ]
+    for file in tmp_path.glob("stats.db*"):
+        assert b"private-id" not in file.read_bytes()
+
+
+def test_an_mcp_call_waits_for_its_tool_name_and_keeps_its_outcome(tmp_path: Path):
+    stats = recorder(tmp_path)
+    stats.seen(
+        seen(
+            MCP,
+            method="POST",
+            path="/mcp",
+            request_body=(
+                b'{"id":"private-id","method":"tools/call","params":'
+                b'{"name":"list_items","arguments":{"search":"private-value"}}}'
+            ),
+            response_body=b'{"id":"private-id","result":{"isError":true}}',
+        )
+    )
+    stats.flush()
+    stats.names = NAMES
+    stats.flush()
+    assert read(tmp_path, "SELECT operation, ok, status FROM events") == [("list_items", 0, 200)]
+    for file in tmp_path.glob("stats.db*"):
+        assert b"private-" not in file.read_bytes()
+
+
+def test_the_first_request_sets_the_deadline_for_the_batch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    stats = recorder(tmp_path)
+    now = 100.0
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+    stats.seen(seen())
+    now += NAMES_WAIT - 1
+    stats.seen(seen(status=404))
+    stats.flush()
+    assert read(tmp_path, "SELECT * FROM events") == []
+    now += 1
+    stats.flush()
+    stats.seen(seen())
+    stats.flush()
+    assert read(tmp_path, "SELECT operation, status FROM events ORDER BY rowid") == [
+        ("other", 200),
+        ("other", 404),
+    ]
+
+
+def test_a_full_batch_counts_as_other_without_waiting_longer(tmp_path: Path):
+    stats = recorder(tmp_path)
+    for _ in range(MAX_WAITING_FOR_NAMES - 1):
+        stats.seen(seen())
+    stats.flush()
+    assert read(tmp_path, "SELECT * FROM events") == []
+    stats.seen(seen())
+    stats.flush()
+    stats.names = NAMES
+    stats.flush()
+    assert read(tmp_path, "SELECT operation, count(*) FROM events GROUP BY operation") == [
+        ("other", MAX_WAITING_FOR_NAMES)
+    ]
 
 
 def test_without_the_names_a_ui_request_counts_as_other(tmp_path: Path):
@@ -156,5 +242,6 @@ def test_more_than_the_pending_limit_is_dropped_with_one_line(
 def test_stop_writes_what_is_left_and_closes(tmp_path: Path):
     stats = recorder(tmp_path)
     stats.seen(seen())
+    stats.flush()
     asyncio.run(stats.stop(None))
-    assert read(tmp_path, "SELECT count(*) FROM events") == [(1,)]
+    assert read(tmp_path, "SELECT operation FROM events") == [("other",)]

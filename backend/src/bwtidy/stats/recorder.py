@@ -1,7 +1,7 @@
 """The gateway's recorder of the usage stats.
 
 The request path only hands a `Seen` to `Recorder.seen`, an append in RAM. Every FLUSH_EVERY
-seconds `run` turns what was seen into rows and writes them in one transaction in a thread,
+seconds `run` turns the requests ready to count into rows and writes them in a thread,
 takes a capacity sample every SAMPLE_EVERY seconds and rolls old events up once a day. A
 failing write is logged in one line and its rows are dropped, a request never waits for it.
 """
@@ -29,7 +29,9 @@ log = logging.getLogger(__name__)
 FLUSH_EVERY = 5.0
 SAMPLE_EVERY = 60.0
 RETENTION_EVERY = 24 * 3600.0
-## what is kept in RAM between two flushes at most, more is dropped
+NAMES_WAIT = 30.0
+MAX_WAITING_FOR_NAMES = 128
+## the hard limit even between flushes, more is dropped
 MAX_PENDING = 10_000
 ## an account's opaque id: this many hex characters of the HMAC of its key
 ACCOUNT_ID_LENGTH = 16
@@ -46,7 +48,7 @@ class Capacity:
 
 @dataclass(frozen=True)
 class Seen:
-    """One request that reached a worker, as the gateway saw it, in RAM until the next flush.
+    """One request that reached a worker, as the gateway saw it, in RAM until counted.
 
     The path and the bodies are what passed through the proxy: they become an operation and an
     outcome at the flush and are never written.
@@ -92,6 +94,7 @@ class Recorder:
         self._conn: sqlite3.Connection | None = None
         self._salt = b""
         self._seen: list[Seen] = []
+        self._names_deadline = 0.0
         self._samples: list[db.Sample] = []
         self._views: dict[str, int] = {}
         ## one writer at a time on the connection: the flush thread, the roll-up, the close
@@ -127,6 +130,8 @@ class Recorder:
                 log.warning("The usage stats dropped requests, more came than they can write")
                 self._dropped = True
             return
+        if not self._seen and self.names is None:
+            self._names_deadline = time.monotonic() + NAMES_WAIT
         self._seen.append(item)
 
     def sample(self) -> None:
@@ -154,16 +159,23 @@ class Recorder:
         day = self._now().astimezone(UTC).date().isoformat()
         self._views[day] = self._views.get(day, 0) + 1
 
-    def take(self) -> tuple[list[Seen], list[db.Sample], dict[str, int]]:
-        """What was seen and sampled since the last take, in the event loop's thread."""
-        seen, self._seen = self._seen, []
+    def take(self, *, final: bool = False) -> tuple[list[Seen], list[db.Sample], dict[str, int]]:
+        """Take what is ready to write in the event loop's thread. Only requests wait for names."""
+        seen: list[Seen] = []
+        if (
+            final
+            or self.names is not None
+            or len(self._seen) >= MAX_WAITING_FOR_NAMES
+            or time.monotonic() >= self._names_deadline
+        ):
+            seen, self._seen = self._seen, []
+            self._dropped = False
         samples, self._samples = self._samples, []
-        self._dropped = False
         views, self._views = self._views, {}
         return seen, samples, views
 
     def flush(self) -> None:
-        """Write what was seen and sampled, from the event loop's thread."""
+        """Write what is ready, from the event loop's thread."""
         self.write(*self.take())
 
     def write(self, seen: list[Seen], samples: list[db.Sample], views: dict[str, int]) -> None:
@@ -261,7 +273,7 @@ class Recorder:
             runner.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await runner
-        await asyncio.to_thread(self.write, *self.take())
+        await asyncio.to_thread(self.write, *self.take(final=True))
         with self._lock:
             if self._conn is not None:
                 self._conn.close()
