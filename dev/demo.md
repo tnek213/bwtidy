@@ -157,9 +157,11 @@ fewer than `DEMO_WARM` are ready. It uses the same method as a click
 (`Demo.prepare`), so a failed warming cleans up as a failed start does. A warm
 session takes a free worker slot inside `DEMO_MAX` and never more. With every
 slot taken the task warms nothing. After the controller's `free` or `full`
-answer, a gateway cap or a failed login it waits 10 seconds. Each further
-failure doubles the wait up to 5 minutes. A hand out or the end of a demo
-wakes the task at once.
+answer, a gateway cap or a failed login it waits 10 seconds. Each wait that
+times out doubles the next delay up to 5 minutes. Handing out a session or
+ending a demo wakes the task at once and resets the delay to 10 seconds.
+If the controller is still building the replacement vault, the task tries
+again after 10 seconds even if every slot was taken for a long time.
 
 A warm session is kept alive the way an open tab is. It gets a heartbeat
 (`POST /api/session/heartbeat`) every 30 seconds and `GET /api/session` every
@@ -1007,9 +1009,9 @@ checks:
   sessions besides the visitors.
 - The edge: a body of 2 MB gets 413, a burst on `/mcp` gets 429, a burst of
   starts gets the "full" note and takes no vault.
-- `DEMO_MAX=1`: the test starts the stack again with one vault, a second
-  start while the first runs gets the "free" note, and the end of the first
-  makes room.
+- The test restarts the stack with `DEMO_MAX=1` and one vault. A second
+  visitor gets the "full" note until the first demo ends. After the second
+  demo ends the wrapper warms another session.
 - The controller's user: `docker inspect` names `10100:10100` and every
   process in the container runs as uid and gid 10100 (from `/proc`). The
   secrets have the owners, groups and modes of Secrets.

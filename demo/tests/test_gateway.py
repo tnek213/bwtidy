@@ -1558,6 +1558,36 @@ def test_no_session_is_warmed_while_visitors_take_every_worker(tmp_path: Path):
         assert env.demo.counters.extra()["turned_away_full"] == 1
 
 
+def test_warming_retries_promptly_after_the_last_visitor_leaves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(demo_gateway, "WARM_RETRY", 0.05)
+    controller = FakeController(ready=[email("amber")])
+    with open_env(tmp_path, controller, demo={"warm": 1}, max_workers=1) as env:
+        wait_warm(env)
+        wake = env.demo._wake
+        wait = wake.wait
+        waits = 0
+
+        async def fast_forward():
+            nonlocal waits
+            waits += 1
+            ## Let ten retries time out while the visitor holds the only slot.
+            if waits <= 10:
+                raise TimeoutError
+            return await wait()
+
+        monkeypatch.setattr(wake, "wait", fast_forward)
+        cookies = env.start()
+        wait_for(lambda: waits == 11, "the long wait at capacity")
+        assert env.request("POST", "/demo/end", cookies).status_code == 303
+        ## The immediate attempt finds the controller still building the next vault.
+        wait_for(lambda: waits >= 12, "the retry after the release")
+        controller.ready.append(email("birch"))
+        wait_warm(env)
+        assert env.demo.ready[0].key.email == email("birch")
+
+
 def recording_calls(monkeypatch: pytest.MonkeyPatch, failing: set[str]) -> list[tuple]:
     """Every call to a worker as (email, method, url, cookie). A heartbeat for an email in
     failing answers 500."""

@@ -903,9 +903,11 @@ class Demo:
         return session is not None
 
     async def keep_warm(self) -> None:
-        """Keep settings.warm sessions ready, one warmed at a time, until cancelled. A failed
-        warming waits WARM_RETRY, then twice as long up to WARM_RETRY_MAX, and a hand out or the
-        end of a demo cuts the wait short."""
+        """Keep settings.warm sessions ready, one warmed at a time, until cancelled.
+
+        A timeout doubles the delay up to WARM_RETRY_MAX. Handing out a session or ending a
+        demo interrupts the wait and resets the delay to WARM_RETRY.
+        """
         retry = WARM_RETRY
         while True:
             self._wake.clear()
@@ -915,9 +917,12 @@ class Demo:
             if await self.warm_one():
                 retry = WARM_RETRY
                 continue
-            with contextlib.suppress(TimeoutError):
+            try:
                 await asyncio.wait_for(self._wake.wait(), retry)
-            retry = min(retry * 2, WARM_RETRY_MAX)
+            except TimeoutError:
+                retry = min(retry * 2, WARM_RETRY_MAX)
+            else:
+                retry = WARM_RETRY
 
     def _answer(self, outcome: Outcome) -> Response:
         """The answer every post of one start gets: the 303 of the note, or 303 to / with both
