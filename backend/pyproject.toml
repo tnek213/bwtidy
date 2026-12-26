@@ -115,6 +115,8 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "S"]
 ## S310 opens a fixed https or local URL of the repo own tooling, never a user supplied scheme
 "../scripts/devlib/health.py" = ["S310"]
 ## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/devlib/locks.py" = ["S603", "S607"]
+## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
 "../scripts/devlib/markdownlint.py" = ["S603", "S607"]
 ## S101 asserts only narrow a type for the checker, none validates outside input
 "../scripts/devlib/paths.py" = ["S101"]

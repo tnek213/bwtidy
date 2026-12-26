@@ -963,10 +963,11 @@ builds on (`demo/Dockerfile`) and never installs it from `../backend`.
 Each dependency is declared with a compatible range in npm's caret sense
 (AGENTS.md, Checks), which `tests/repo/test_dependency_ranges.py` checks for
 `backend/pyproject.toml`. `scripts/update-deps` updates everything within the
-ranges: `uv lock --upgrade` in `backend/` and `demo/`, `npm update` and `npm ci`
-in `frontend/`, `npm update --package-lock-only` in `docker/bitwarden-cli/`
-(only the image installs the CLI) and in `tools/markdownlint/` (`scripts/ci`
-installs it again once its lock file changed), the tag and the commit in
+ranges: `uv lock --upgrade` in `backend/` then `scripts/demo-lock`, `npm update`
+and `npm ci` in `frontend/`, `npm update --package-lock-only` in
+`docker/bitwarden-cli/` (only the image installs the CLI) and in
+`tools/markdownlint/` (`scripts/ci` installs it again once its lock file
+changed), the tag and the commit in
 `docker/bitwarden-cli/source.json` (`git ls-remote` of the tag `cli-vVERSION`
 for the version `package.json` pins, an error when Bitwarden has no such tag)
 and the version in the docs that state it, the digest of each image that the
@@ -1003,9 +1004,12 @@ list. `--cli-pin` and the workflow of Dependabot's pull requests change only
 the CLI's version, so they keep its overrides.
 
 After a change to the dependencies (`npm install` in `frontend/`, `uv add` or
-`uv lock` in `backend/`), run `scripts/third-party` and commit the
-`frontend/src/about/thirdParty.json` it writes: the About page lists every
-package from it, and `scripts/ci` fails while it differs from the lock files.
+`uv lock` in `backend/`), run `scripts/demo-lock` and `scripts/third-party`.
+Commit the `demo/uv.lock` and `frontend/src/about/thirdParty.json` they write.
+The demo image installs the demo's locked packages into the backend's venv, so
+`tests/repo/test_demo_lock.py` fails while a version differs from
+`backend/uv.lock`. The About page lists every package from
+`thirdParty.json`, and `scripts/ci` fails while it differs from the lock files.
 A package whose metadata names no license makes it stop with the package's
 name. Look the license up in the package's own repository and add it to
 `OVERRIDES` in the script, with where you checked it.

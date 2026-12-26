@@ -127,7 +127,8 @@ A new or renamed image keeps `scripts/docs-lint` passing:
 Dependencies change only through the lock files, as a dev step whose changed
 lock file goes into the commit:
 
-- `uv add` or `uv lock` in `backend/` or `demo/` (the demo's own project)
+- `uv add` or `uv lock` in `backend/`, then `scripts/demo-lock`, which locks
+  `demo/uv.lock` (the demo's own project) at the backend's versions
 - `npm install` in `frontend/`, `docker/bitwarden-cli/` (the image's Bitwarden
   CLI) or `tools/markdownlint/` (markdownlint-cli2, which lints the Markdown
   files)

@@ -16,8 +16,8 @@ in place of "Nothing yet." and only once. It reads only those data files below D
 nothing from it, so a workflow runs main's copy on the files of a pull request
 (.github/workflows/dependabot-cli-pin.yml).
 
-Backend and demo: uv lock --upgrade, within the ranges of backend/pyproject.toml and
-demo/pyproject.toml. Frontend: npm update
+Backend: uv lock --upgrade, within the ranges of backend/pyproject.toml. Demo: the backend's
+version of every package the two lock files share (scripts/demo-lock). Frontend: npm update
 within the ranges of frontend/package.json (an exact pin stays), then npm ci so node_modules
 match. The image's Bitwarden CLI (docker/bitwarden-cli): npm update --package-lock-only, as only
 the image installs it, and source.json gets the tag cli-vVERSION of the version package.json
@@ -47,7 +47,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from devlib import versions
+from devlib import locks, versions
 from devlib.paths import ROOT, SCRIPTS
 
 BACKEND = ROOT / "backend"
@@ -582,6 +582,22 @@ def update_uv(project: Path, dry_run: bool) -> list[Change]:
     return changes(before, uv_versions(lock.read_text()))
 
 
+def update_demo(dry_run: bool, backend_changes: list[Change]) -> list[Change]:
+    """demo/uv.lock with the backend's versions (scripts/demo-lock). A dry run shows the
+    backend's new version of each package the demo locks, as the update would write it."""
+    lock = DEMO / "uv.lock"
+    before = uv_versions(lock.read_text())
+    if dry_run:
+        backend = uv_versions((BACKEND / "uv.lock").read_text())
+        backend.update({name: new for name, _, new in backend_changes if new})
+        after = {name: backend.get(name, version) for name, version in before.items()}
+        return changes(before, after)
+    if drift := locks.lock_demo():
+        names = ", ".join(name for name, _, _ in drift)
+        raise SystemExit(f"update-deps: the demo's ranges refuse the backend's {names}")
+    return changes(before, uv_versions(lock.read_text()))
+
+
 def update_npm(project: Path, dry_run: bool, install: bool) -> list[Change]:
     """npm update within the ranges, in a copy for a dry run, and npm ci when INSTALL."""
     lock = project / "package-lock.json"
@@ -739,9 +755,10 @@ def main(args: list[str]) -> int:
         return 2
     outside: list[str] = []
     errors: list[str] = []
+    backend_changes = update_uv(BACKEND, dry_run)
     found = {
-        "backend (backend/uv.lock)": update_uv(BACKEND, dry_run),
-        "demo (demo/uv.lock)": update_uv(DEMO, dry_run),
+        "backend (backend/uv.lock)": backend_changes,
+        "demo (demo/uv.lock)": update_demo(dry_run, backend_changes),
         "frontend (frontend/package-lock.json)": update_npm(FRONTEND, dry_run, install=True),
         "Bitwarden CLI (docker/bitwarden-cli/package-lock.json)": update_npm(
             CLI, dry_run, install=False

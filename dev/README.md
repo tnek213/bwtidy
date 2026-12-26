@@ -78,6 +78,7 @@ Every script prints its usage with `--help`.
 | `scripts/docs-lint`      | checks the images, links and prose of every markdown file ([Testing](testing.md#docs-lint))                                                          |
 | `scripts/mcp-reference`  | writes `docs/reference/mcp-tools.md` from the MCP tools ([Testing](testing.md#the-mcp-reference))                                                    |
 | `scripts/fuzz`           | fuzzes the pattern engine with Atheris for a time budget ([Testing](testing.md#fuzzing))                                                             |
+| `scripts/demo-lock`      | locks the demo's shared packages at the backend's versions ([Testing](testing.md#dependencies))                                                      |
 | `scripts/third-party`    | writes the About page's list of packages ([Testing](testing.md#dependencies))                                                                        |
 | `scripts/update-deps`    | updates every dependency within its range, lists the rest ([Testing](testing.md#dependencies))                                                       |
 | `scripts/debian-patches` | checks that the base images still lack the Debian fixes the Dockerfiles add ([Dependency patches](patches.md#remove-a-patch))                        |

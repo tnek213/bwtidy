@@ -141,8 +141,8 @@ frontend (`dependabot/npm_and_yarn/frontend/`) change only the lock and
 manifest files. Either or both of two generated files can go stale with them,
 and `ci` fails on a stale one:
 
-- `demo/uv.lock`, which records the ranges of `backend/pyproject.toml` (the
-  demo installs the backend from its path)
+- `demo/uv.lock`, which locks every package at the version of
+  `backend/uv.lock` (`scripts/demo-lock`)
 - `frontend/src/about/thirdParty.json`, the About page's list of packages
   (`scripts/third-party`)
 
@@ -163,7 +163,7 @@ that apart from the token that can write:
   only `contents: read`. Before it runs anything, git must show that the
   commit changes since main only the lock and manifest files or the two
   generated files, a rename with both of its paths. So the scripts that run
-  are main's. It then runs `uv lock` in `demo/` and `scripts/third-party` with
+  are main's. It then runs `scripts/demo-lock` and `scripts/third-party` with
   `cache-mode: none`, as a run of `workflow_run` or `workflow_dispatch` has
   main's cache scope. It stops when anything else changed and hands the
   changed files to the next job as an artifact.
@@ -182,7 +182,7 @@ from the workflow's page ("Run workflow" with the pull request's number), or
 write the files in a checkout of the branch:
 
 ```sh
-uv lock --project demo
+scripts/demo-lock
 scripts/third-party
 ```
 

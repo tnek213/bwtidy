@@ -13,6 +13,8 @@
 # delays a security update.
 version: 2
 updates:
+  # demo/uv.lock has no entry of its own: it locks every package at the backend's version
+  # (scripts/demo-lock), which the refresh of this entry's pull requests writes
   - package-ecosystem: uv
     directory: /backend
     labels: [dependencies, "no release note"]
@@ -23,19 +25,6 @@ updates:
       interval: weekly
     groups:
       uv-minor-and-patch:
-        patterns: ["*"]
-        update-types: [minor, patch]
-
-  - package-ecosystem: uv
-    directory: /demo
-    labels: [dependencies, "no release note"]
-    cooldown:
-      default-days: 7
-      semver-major-days: 14
-    schedule:
-      interval: weekly
-    groups:
-      demo-uv-minor-and-patch:
         patterns: ["*"]
         update-types: [minor, patch]
 
