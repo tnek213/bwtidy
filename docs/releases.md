@@ -48,6 +48,9 @@ Changes on main that are not yet in a versioned Docker image.
   says what has been checked in the web UI, the demo and the docs. Report a
   barrier with the new Accessibility barrier form
   ([#648](https://github.com/tnek213/bwtidy/pull/648))
+- See requests answered right after the gateway starts under their operations
+  in the usage stats, not as unrecognized
+  ([#650](https://github.com/tnek213/bwtidy/pull/650))
 
 ## 1.0.0-beta.17
 
