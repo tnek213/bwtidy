@@ -582,13 +582,16 @@ def update_uv(project: Path, dry_run: bool) -> list[Change]:
     return changes(before, uv_versions(lock.read_text()))
 
 
-def update_demo(dry_run: bool) -> list[Change]:
-    """demo/uv.lock with the backend's versions (scripts/demo-lock). A dry run shows uv lock
-    --upgrade in demo/, which finds the same versions within the same ranges."""
-    if dry_run:
-        return update_uv(DEMO, dry_run)
+def update_demo(dry_run: bool, backend_changes: list[Change]) -> list[Change]:
+    """demo/uv.lock with the backend's versions (scripts/demo-lock). A dry run shows the
+    backend's new version of each package the demo locks, as the update would write it."""
     lock = DEMO / "uv.lock"
     before = uv_versions(lock.read_text())
+    if dry_run:
+        backend = uv_versions((BACKEND / "uv.lock").read_text())
+        backend.update({name: new for name, _, new in backend_changes if new})
+        after = {name: backend.get(name, version) for name, version in before.items()}
+        return changes(before, after)
     if drift := locks.lock_demo():
         names = ", ".join(name for name, _, _ in drift)
         raise SystemExit(f"update-deps: the demo's ranges refuse the backend's {names}")
@@ -752,9 +755,10 @@ def main(args: list[str]) -> int:
         return 2
     outside: list[str] = []
     errors: list[str] = []
+    backend_changes = update_uv(BACKEND, dry_run)
     found = {
-        "backend (backend/uv.lock)": update_uv(BACKEND, dry_run),
-        "demo (demo/uv.lock)": update_demo(dry_run),
+        "backend (backend/uv.lock)": backend_changes,
+        "demo (demo/uv.lock)": update_demo(dry_run, backend_changes),
         "frontend (frontend/package-lock.json)": update_npm(FRONTEND, dry_run, install=True),
         "Bitwarden CLI (docker/bitwarden-cli/package-lock.json)": update_npm(
             CLI, dry_run, install=False

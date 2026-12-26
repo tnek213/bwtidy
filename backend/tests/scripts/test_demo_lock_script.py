@@ -70,3 +70,38 @@ def test_check_exits_1_naming_the_drift(repo, monkeypatch, capsys, load_script):
 
     assert script.main(["--check"]) == 1
     assert "uvicorn: backend 0.58.0, demo 0.55.0" in capsys.readouterr().err
+
+
+def test_lock_demo_pins_again_what_a_pin_brought_in(repo, monkeypatch):
+    write(repo, lock(("fastapi", "0.168.1"), ("starlette", "1.2.0")), "")
+    demos = iter(
+        [
+            lock(("fastapi", "0.165.0")),
+            lock(("fastapi", "0.168.1"), ("starlette", "1.3.0")),
+            lock(("fastapi", "0.168.1"), ("starlette", "1.2.0")),
+        ]
+    )
+    calls: list[list[str]] = []
+
+    def run(command, cwd, check):
+        calls.append(command)
+        (cwd / "uv.lock").write_text(next(demos))
+
+    monkeypatch.setattr(locks.subprocess, "run", run)
+
+    assert locks.lock_demo(repo) == []
+    assert calls[1:] == [
+        ["uv", "lock", "--quiet", "--upgrade-package", "fastapi==0.168.1"],
+        ["uv", "lock", "--quiet", "--upgrade-package", "starlette==1.2.0"],
+    ]
+
+
+def test_lock_demo_stops_when_a_pin_changes_nothing(repo, monkeypatch):
+    write(repo, lock(("fastapi", "0.168.1")), "")
+
+    def run(command, cwd, check):
+        (cwd / "uv.lock").write_text(lock(("fastapi", "0.165.0")))
+
+    monkeypatch.setattr(locks.subprocess, "run", run)
+
+    assert locks.lock_demo(repo) == [("fastapi", "0.168.1", "0.165.0")]

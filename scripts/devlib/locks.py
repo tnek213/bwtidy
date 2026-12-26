@@ -97,16 +97,23 @@ def uv_lock_drift(root: Path = ROOT) -> list[tuple[str, str, str]]:
 
 
 def lock_demo(root: Path = ROOT) -> list[tuple[str, str, str]]:
-    """uv lock in demo/, then each package that drifted at the backend's version. Returns what
-    still differs, which only a backend version the demo's ranges refuse can leave."""
+    """uv lock in demo/, then each package that drifted at the backend's version, again while
+    that changes the drift (a pin can bring in a package the demo did not lock before). Returns
+    what still differs, which only a backend version the demo's ranges refuse can leave."""
     demo = root / "demo"
     subprocess.run(["uv", "lock", "--quiet"], cwd=demo, check=True)
-    pins = [
-        arg
-        for name, backend, _ in uv_lock_drift(root)
-        if ", " not in backend
-        for arg in ("--upgrade-package", f"{name}=={backend}")
-    ]
-    if pins:
+    drift = uv_lock_drift(root)
+    seen: list[list[tuple[str, str, str]]] = []
+    while drift and drift not in seen:
+        seen.append(drift)
+        pins = [
+            arg
+            for name, backend, _ in drift
+            if ", " not in backend
+            for arg in ("--upgrade-package", f"{name}=={backend}")
+        ]
+        if not pins:
+            break
         subprocess.run(["uv", "lock", "--quiet", *pins], cwd=demo, check=True)
-    return uv_lock_drift(root)
+        drift = uv_lock_drift(root)
+    return drift

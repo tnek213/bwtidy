@@ -379,6 +379,23 @@ def test_the_demo_is_a_uv_project_beside_the_backend(deps):
     assert (deps.DEMO / "pyproject.toml").is_file()
 
 
+def test_the_demo_dry_run_shows_the_backends_new_versions(deps, monkeypatch, tmp_path):
+    def lock(*packages):
+        return "version = 1\n" + "".join(
+            f'\n[[package]]\nname = "{n}"\nversion = "{v}"\n' for n, v in packages
+        )
+
+    (tmp_path / "backend").mkdir()
+    (tmp_path / "demo").mkdir()
+    (tmp_path / "backend" / "uv.lock").write_text(lock(("anyio", "4.15.1"), ("rich", "14.0.0")))
+    (tmp_path / "demo" / "uv.lock").write_text(lock(("anyio", "4.15.0"), ("pytest", "9.0.1")))
+    monkeypatch.setattr(deps, "BACKEND", tmp_path / "backend")
+    monkeypatch.setattr(deps, "DEMO", tmp_path / "demo")
+
+    backend_changes = [("anyio", "4.15.1", "4.16.0"), ("rich", "14.0.0", "14.1.0")]
+    assert deps.update_demo(True, backend_changes) == [("anyio", "4.15.0", "4.16.0")]
+
+
 def test_update_uv_upgrades_the_lock_of_the_project_it_is_given(deps, monkeypatch, tmp_path):
     lock = tmp_path / "uv.lock"
     lock.write_text('version = 1\n\n[[package]]\nname = "anyio"\nversion = "4.15.1"\n')
