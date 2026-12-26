@@ -911,6 +911,11 @@ header or the log), the three notes, End demo and Switch account, the
 release once and its retries, the hard maximum, the start sweep, the banner
 and the MCP token rewrite.
 
+The fake worker exits with `os._exit(0)` on SIGTERM without flushing a buffered
+response or running HTTP cleanup. A regression closes the client of such a
+response during the signal handler and checks that a broken pipe cannot leave
+the worker alive.
+
 `test_stats.py` runs the wrapper the same way with the usage stats on: the
 events carry the vault id, a sample holds the demo's numbers and the
 controller's counts, a visitor turned away counts under its reason,
