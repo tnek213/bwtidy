@@ -51,6 +51,9 @@ Changes on main that are not yet in a versioned Docker image.
 - See requests answered right after the gateway starts under their operations
   in the usage stats, not as unrecognized
   ([#650](https://github.com/tnek213/bwtidy/pull/650))
+- Get an instant start on the demo again soon after the last visitor's demo
+  ends while it was full
+  ([#661](https://github.com/tnek213/bwtidy/pull/661))
 
 ## 1.0.0-beta.17
 
