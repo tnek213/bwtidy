@@ -1,8 +1,9 @@
 """The safety of .github/workflows/dependabot-refresh.yml, which writes to Dependabot's pull
 requests with a token that can write (dev/release.md, The refresh of Dependabot's pull requests).
 
-Only the job refresh runs the pull request's scripts, with a token that can only read. The job that
-writes runs nothing and sends only the two files the refresh writes.
+Only the job refresh runs anything, main's scripts on the pull request's lock and manifest
+files, with a token that can only read. The job that writes runs nothing and sends only the two
+files the refresh writes.
 """
 
 import base64
@@ -89,13 +90,10 @@ def test_it_takes_only_the_branch_and_commit_from_the_triggering_run():
         assert "${{" not in step.get("run", "")
 
 
-def test_the_refresh_has_no_credentials_and_no_cache():
+def test_the_refresh_checks_out_main_without_credentials_and_has_no_cache():
     [checkout] = [s for s in REFRESH["steps"] if s.get("uses", "").startswith("actions/checkout@")]
-    assert checkout["with"] == {
-        "ref": "${{ needs.check.outputs.sha }}",
-        "persist-credentials": False,
-        "fetch-depth": 0,
-    }
+    ## no ref: the default branch, as the check lets a run by hand start only from main
+    assert checkout["with"] == {"persist-credentials": False, "fetch-depth": 0}
     ## the token's own cache access, which a package could use without setup-uv
     assert REFRESH["cache-mode"] == "none"
     [uv] = [s for s in REFRESH["steps"] if s.get("uses", "").startswith("astral-sh/setup-uv@")]
@@ -103,9 +101,21 @@ def test_the_refresh_has_no_credentials_and_no_cache():
     assert not [s for s in STEPS if s.get("uses", "").startswith("actions/cache@")]
 
 
-def test_the_refresh_checks_the_files_before_it_runs_anything():
+def test_the_refresh_takes_the_files_before_it_runs_anything():
     names = [step.get("name") or step["uses"].split("@")[0] for step in REFRESH["steps"]]
-    assert names[:3] == ["actions/checkout", "Check the changed files", "astral-sh/setup-uv"]
+    assert names[:3] == [
+        "actions/checkout",
+        "Take the lock and manifest files",
+        "astral-sh/setup-uv",
+    ]
+
+
+def test_only_the_take_step_sees_the_pull_requests_commit():
+    take = NAMED["Take the lock and manifest files"]
+    assert take["env"] == {"SHA": "${{ needs.check.outputs.sha }}"}
+    for step in REFRESH["steps"]:
+        if step is not take:
+            assert "needs.check" not in json.dumps(step)
 
 
 def test_the_commit_checks_out_nothing_and_runs_nothing_it_receives():
@@ -330,73 +340,165 @@ def checkout(tmp_path):
     return work
 
 
+GIT_USER = ["-c", "user.name=t", "-c", "user.email=t@bwtidy.example"]
+
+
 def commit_all(work: Path) -> None:
     git(work, "add", "-A")
-    git(work, "-c", "user.name=t", "-c", "user.email=t@bwtidy.example", "commit", "-qm", "y")
+    git(work, *GIT_USER, "commit", "-qm", "y")
 
 
 @pytest.fixture
-def branched(checkout):
-    """The checkout with main as origin/main and the pull request's branch checked out."""
-    (checkout / "backend").mkdir()
-    (checkout / "backend" / "uv.lock").write_text("backend 1\n")
-    (checkout / "scripts").mkdir()
-    (checkout / "scripts" / "third-party").write_text("main's\n")
-    commit_all(checkout)
-    git(checkout, "update-ref", "refs/remotes/origin/main", "HEAD")
-    git(checkout, "checkout", "-q", "-b", "pr")
-    return checkout
+def upstream(tmp_path):
+    """The repo on GitHub: main, and the pull request's branch pr checked out to commit on."""
+    repo = tmp_path / "upstream"
+    for path, text in {
+        LOCK: "lock 1\n",
+        LIST: "[1]\n",
+        "backend/uv.lock": "backend 1\n",
+        "scripts/third-party": "main's\n",
+    }.items():
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+    git(repo.parent, "init", "-q", "-b", "main", str(repo))
+    commit_all(repo)
+    git(repo, "checkout", "-q", "-b", "pr")
+    return repo
 
 
-def check_files(tmp_path: Path, work: Path) -> subprocess.CompletedProcess:
-    return run_step("Check the changed files", work, fake_bin(tmp_path, "exit 9"))
+def advance_main(repo: Path) -> None:
+    git(repo, "checkout", "-q", "main")
+    (repo / "scripts" / "third-party").write_text("main's newer\n")
+    (repo / "backend" / "uv.lock").write_text("backend on main\n")
+    commit_all(repo)
+    git(repo, "checkout", "-q", "pr")
 
 
-def test_the_files_check_passes_a_bump_and_the_refresh_commit(tmp_path, branched):
-    (branched / "backend" / "uv.lock").write_text("backend 2\n")
-    commit_all(branched)
-    (branched / LIST).write_text("[2]\n")
-    commit_all(branched)
-    answer = check_files(tmp_path, branched)
+def take_files(tmp_path: Path, upstream: Path) -> tuple[subprocess.CompletedProcess, Path, str]:
+    """Run the step in a checkout of main as refresh sees it, for the tip of pr."""
+    work = tmp_path / "work"
+    git(tmp_path, "clone", "-q", "-b", "main", str(upstream), str(work))
+    sha = git(upstream, "rev-parse", "pr").strip()
+    env = fake_bin(tmp_path, "exit 9")
+    env.update(SHA=sha, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    return run_step("Take the lock and manifest files", work, env), work, sha
+
+
+def tree(repo: Path, rev: str) -> dict[str, str]:
+    names = git(repo, "ls-tree", "-r", "--name-only", rev).splitlines()
+    return {name: git(repo, "show", f"{rev}:{name}") for name in names}
+
+
+def working_tree(work: Path) -> dict[str, str]:
+    files = [p for p in work.rglob("*") if ".git" not in p.relative_to(work).parts]
+    return {p.relative_to(work).as_posix(): p.read_text() for p in files if p.is_file()}
+
+
+def assert_holds_the_commit(work: Path, sha: str) -> None:
+    assert working_tree(work) == tree(work, sha)
+    assert git(work, "rev-parse", "HEAD").strip() == sha
+    assert git(work, "status", "--porcelain", "--untracked-files=all") == ""
+
+
+def assert_holds_main(work: Path) -> None:
+    assert working_tree(work) == tree(work, "origin/main")
+    assert git(work, "rev-parse", "HEAD") == git(work, "rev-parse", "origin/main")
+
+
+def test_the_take_passes_a_bump_and_the_refresh_commit(tmp_path, upstream):
+    (upstream / "backend" / "uv.lock").write_text("backend 2\n")
+    commit_all(upstream)
+    (upstream / LIST).write_text("[2]\n")
+    commit_all(upstream)
+    answer, work, sha = take_files(tmp_path, upstream)
     assert answer.returncode == 0, answer.stderr
+    assert_holds_the_commit(work, sha)
 
 
-def test_the_files_check_looks_only_at_the_branch_since_main(tmp_path, branched):
-    (branched / "backend" / "uv.lock").write_text("backend 2\n")
-    commit_all(branched)
-    git(branched, "checkout", "-q", "-B", "main", "origin/main")
-    (branched / "scripts" / "third-party").write_text("main's newer\n")
-    commit_all(branched)
-    git(branched, "update-ref", "refs/remotes/origin/main", "HEAD")
-    git(branched, "checkout", "-q", "pr")
-    answer = check_files(tmp_path, branched)
+def test_the_take_builds_the_tree_of_a_branch_behind_main_as_the_commit_has_it(tmp_path, upstream):
+    (upstream / "backend" / "uv.lock").write_text("backend 2\n")
+    commit_all(upstream)
+    advance_main(upstream)
+    answer, work, sha = take_files(tmp_path, upstream)
     assert answer.returncode == 0, answer.stderr
+    ## the files and scripts of the commit where the branch left main, as a checkout of the
+    ## pull request's commit had them, and none of main's newer ones
+    assert_holds_the_commit(work, sha)
+    assert (work / "scripts" / "third-party").read_text() == "main's\n"
+    assert (work / "backend" / "uv.lock").read_text() == "backend 2\n"
+
+
+def test_the_take_writes_only_the_changed_files_from_the_commit(tmp_path, upstream):
+    (upstream / LIST).write_text("[2]\n")
+    commit_all(upstream)
+    answer, work, _ = take_files(tmp_path, upstream)
+    assert answer.returncode == 0, answer.stderr
+    restores = [
+        line
+        for line in NAMED["Take the lock and manifest files"]["run"].splitlines()
+        if '"$SHA"' in line and "restore" in line
+    ]
+    assert restores == ['git restore --source "$SHA" --worktree -- "${files[@]}"']
+    assert (work / LIST).read_text() == "[2]\n"
 
 
 @pytest.mark.parametrize("path", ["scripts/third-party", ".github/workflows/ci.yml"])
-def test_the_files_check_refuses_any_other_file(tmp_path, branched, path):
-    (branched / path).parent.mkdir(parents=True, exist_ok=True)
-    (branched / path).write_text("changed\n")
-    commit_all(branched)
-    answer = check_files(tmp_path, branched)
+def test_the_take_refuses_any_other_file(tmp_path, upstream, path):
+    (upstream / LIST).write_text("[2]\n")
+    (upstream / path).parent.mkdir(parents=True, exist_ok=True)
+    (upstream / path).write_text("changed\n")
+    commit_all(upstream)
+    answer, work, _ = take_files(tmp_path, upstream)
     assert answer.returncode == 1
     assert f"changes {path}, which is not a lock or manifest file" in answer.stderr
+    assert_holds_main(work)
 
 
-def test_the_files_check_counts_both_paths_of_a_rename(tmp_path, branched):
-    git(branched, "mv", "scripts/third-party", "backend/uv.lock.new")
-    git(branched, "rm", "-q", "backend/uv.lock")
-    git(branched, "mv", "backend/uv.lock.new", "backend/uv.lock")
-    commit_all(branched)
-    answer = check_files(tmp_path, branched)
+def test_the_take_counts_both_paths_of_a_rename(tmp_path, upstream):
+    git(upstream, "mv", "scripts/third-party", "backend/uv.lock.new")
+    git(upstream, "rm", "-q", "backend/uv.lock")
+    git(upstream, "mv", "backend/uv.lock.new", "backend/uv.lock")
+    commit_all(upstream)
+    answer, work, _ = take_files(tmp_path, upstream)
     assert answer.returncode == 1
     assert "changes scripts/third-party" in answer.stderr
+    assert_holds_main(work)
 
 
-def test_the_files_check_refuses_a_commit_that_changes_nothing(tmp_path, branched):
-    answer = check_files(tmp_path, branched)
+def test_the_take_refuses_a_symbolic_link(tmp_path, upstream):
+    (upstream / LOCK).unlink()
+    (upstream / LOCK).symlink_to("../scripts/third-party")
+    commit_all(upstream)
+    answer, work, _ = take_files(tmp_path, upstream)
+    assert answer.returncode == 1
+    assert f"leaves {LOCK} as mode '120000', not a plain file" in answer.stderr
+    assert_holds_main(work)
+
+
+def test_the_take_refuses_an_executable(tmp_path, upstream):
+    (upstream / LOCK).write_text("lock 2\n")
+    (upstream / LOCK).chmod(0o755)
+    commit_all(upstream)
+    answer, work, _ = take_files(tmp_path, upstream)
+    assert answer.returncode == 1
+    assert f"leaves {LOCK} as mode '100755', not a plain file" in answer.stderr
+    assert_holds_main(work)
+
+
+def test_the_take_refuses_a_deleted_file(tmp_path, upstream):
+    git(upstream, "rm", "-q", LOCK)
+    commit_all(upstream)
+    answer, work, _ = take_files(tmp_path, upstream)
+    assert answer.returncode == 1
+    assert f"leaves {LOCK} as mode '', not a plain file" in answer.stderr
+    assert_holds_main(work)
+
+
+def test_the_take_refuses_a_commit_that_changes_nothing(tmp_path, upstream):
+    answer, work, _ = take_files(tmp_path, upstream)
     assert answer.returncode == 1
     assert "changes no file" in answer.stderr
+    assert_holds_main(work)
 
 
 def collect(tmp_path: Path, work: Path) -> subprocess.CompletedProcess:

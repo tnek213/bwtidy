@@ -154,16 +154,20 @@ versions on the About page".
 
 It differs from the CLI pin in what it runs. `scripts/third-party` reads the
 licenses from the installed packages, so the refresh installs the pull
-request's locked packages and runs the pull request's scripts. Three jobs keep
-that apart from the token that can write:
+request's locked packages and runs the scripts on them. Three jobs keep that
+apart from the token that can write:
 
 - `check` reads the pull request with only `pull-requests: read`, as the CLI
   pin does.
-- `refresh` checks out the pull request's commit without credentials and with
-  only `contents: read`. Before it runs anything, git must show that the
-  commit changes since main only the lock and manifest files or the two
-  generated files, a rename with both of its paths. So the scripts that run
-  are main's. It then runs `scripts/demo-lock` and `scripts/third-party` with
+- `refresh` checks out main, not the pull request, without credentials and
+  with only `contents: read`. It then fetches the pull request's commit as
+  data. Git must show that the commit changes since main only the lock and
+  manifest files or the two generated files, a rename with both of its paths,
+  each a plain file (no symbolic link, no executable, no deletion). Only then
+  does it build the pull request's tree: the commit where the branch left main,
+  with just those files written from the pull request's commit. So the tree is
+  the commit's own, also for a branch behind main, and every script that runs
+  is main's. It then runs `scripts/demo-lock` and `scripts/third-party` with
   `cache-mode: none`, as a run of `workflow_run` or `workflow_dispatch` has
   main's cache scope. It stops when anything else changed and hands the
   changed files to the next job as an artifact.

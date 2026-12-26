@@ -1,11 +1,11 @@
 # Adds the commit that a Dependabot bump of the backend (uv) or the frontend (npm) needs to its pull
 # request: demo/uv.lock with the backend's new versions and frontend/src/about/thirdParty.json with the
-# new versions (dev/release.md, The refresh of Dependabot's pull requests). The job refresh runs the
-# scripts of the pull request once git shows that its commit changes only lock and manifest files,
-# with a token that can only read and no cache access. The job commit writes with a token that can,
-# and runs nothing: it sends only the allowed files that refresh hands over. It starts when "Dependabot
-# CLI pin trigger" completes on the pull request, as GitHub blocks pull_request_target on public
-# repos by default. By hand it takes the number of such a pull request.
+# new versions (dev/release.md, The refresh of Dependabot's pull requests). The job refresh checks out
+# main, takes from the pull request's commit only its lock and manifest files and runs main's
+# scripts on them, with a token that can only read and no cache access. The job commit writes with a
+# token that can, and runs nothing: it sends only the allowed files that refresh hands over. It
+# starts when "Dependabot CLI pin trigger" completes on the pull request, as GitHub blocks
+# pull_request_target on public repos by default. By hand it takes the number of such a pull request.
 name: Dependabot refresh
 
 on:
@@ -101,7 +101,7 @@ jobs:
     # no outputs: the check found the head commit is not Dependabot's
     if: ${{ needs.check.outputs.sha != '' }}
     runs-on: ubuntu-latest
-    # contents to check out the pull request's commit, nothing more
+    # contents to check out main and fetch the pull request's commit, nothing more
     permissions:
       contents: read
     # the run has main's cache scope, which a package of the pull request must neither read nor write
@@ -109,30 +109,45 @@ jobs:
     outputs:
       changed: ${{ steps.files.outputs.changed }}
     steps:
+      # main and not the pull request's commit, which comes only as data in the next step
       # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ needs.check.outputs.sha }}
           persist-credentials: false
-          # main too, for the files the commit changes since it left main
+          # the whole history, for the commit where the pull request left main
           fetch-depth: 0
-      # git and not the API, so the files checked are those of the commit that runs. Renames count
-      # with both of their paths. The scripts that run are then main's own
-      - name: Check the changed files
+      # git and not the API, so the files checked are those of the commit. Renames count with both
+      # of their paths. The tree is then the pull request's, built from the commit where it left
+      # main and the files it changes, so every file that runs is main's
+      - name: Take the lock and manifest files
+        env:
+          SHA: ${{ needs.check.outputs.sha }}
         run: |
           allowed='^(backend/pyproject\.toml|backend/uv\.lock|frontend/package\.json|frontend/package-lock\.json|demo/uv\.lock|frontend/src/about/thirdParty\.json)$'
-          base=$(git merge-base origin/main HEAD)
-          changed=$(git diff --name-only --no-renames "$base" HEAD)
+          git fetch --quiet --no-tags origin "$SHA"
+          base=$(git merge-base HEAD "$SHA")
+          changed=$(git diff --name-only --no-renames "$base" "$SHA")
           if [ -z "$changed" ]; then
             echo "the pull request's commit changes no file" >&2
             exit 1
           fi
-          while IFS= read -r file; do
+          mapfile -t files <<<"$changed"
+          for file in "${files[@]}"; do
             if [[ ! "$file" =~ $allowed ]]; then
               echo "the pull request changes $file, which is not a lock or manifest file" >&2
               exit 1
             fi
-          done <<<"$changed"
+            mode=$(git ls-tree "$SHA" -- "$file" | cut -d' ' -f1)
+            if [ "$mode" != 100644 ]; then
+              echo "the pull request leaves $file as mode '$mode', not a plain file" >&2
+              exit 1
+            fi
+          done
+          git switch --quiet --detach "$base"
+          git restore --source "$SHA" --worktree -- "${files[@]}"
+          # HEAD and the index move to the commit, whose tree the working tree now holds, so the
+          # refresh's own changes are all that git status shows
+          git reset --quiet "$SHA"
       # setup-uv publishes no major version tag, only full versions
       # v10.4.0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
