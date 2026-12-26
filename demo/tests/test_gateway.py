@@ -4,7 +4,10 @@ import json
 import logging
 import re
 import shutil
+import signal
+import socket
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -54,11 +57,23 @@ DOCS_PAGE = """<!doctype html>
 ## running once, then exits with 1 for WRONG and 0 for any other password), and an echo of every
 ## other request. Every request but the health polls is appended to the file seen.
 FAKE_WORKER = f"""#!{sys.executable}
-import json, os, signal, sys
+import json, os, signal, time
 from http.server import BaseHTTPRequestHandler
 from socketserver import UnixStreamServer
 
-signal.signal(signal.SIGTERM, lambda *args: sys.exit(0))
+def terminate(*args):
+    marker = os.environ.get("BWTIDY_TEST_SIGTERM_MARKER")
+    if marker:
+        with open(marker, "w"):
+            pass
+        release = os.environ["BWTIDY_TEST_SIGTERM_RELEASE"]
+        while not os.path.exists(release):
+            time.sleep(0.001)
+    ## closing a response can replace SystemExit with BrokenPipeError during request cleanup
+    os._exit(0)
+
+
+signal.signal(signal.SIGTERM, terminate)
 state = {{"password": None, "polls": 0}}
 
 
@@ -104,6 +119,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
+        if self.path == "/test/buffered":
+            with open(os.environ["BWTIDY_TEST_RESPONSE_MARKER"], "w"):
+                pass
+            while not os.path.exists(os.environ["BWTIDY_TEST_SIGTERM_RELEASE"]):
+                time.sleep(0.001)
 
     def address_string(self):
         return "unix"
@@ -900,6 +920,53 @@ def test_a_start_over_the_worker_cap_shows_the_full_note_and_releases_its_vault(
         retry = env.request("POST", "/demo/start", data={"retry": "1"})
         assert retry.headers["location"] == "/demo?note=full"
         assert env.demo.counters.extra()["turned_away_full"] == 0
+
+
+def test_the_fake_worker_exits_during_a_response(tmp_path: Path):
+    worker = tmp_path / "worker"
+    worker.write_text(FAKE_WORKER)
+    worker.chmod(0o755)
+    socket_path = tmp_path / "app.sock"
+    responding = tmp_path / "responding"
+    terminating = tmp_path / "terminating"
+    release = tmp_path / "release"
+    log_path = tmp_path / "isolated-worker.log"
+    with log_path.open("w") as log:
+        proc = subprocess.Popen(
+            [str(worker)],
+            cwd=tmp_path,
+            env={
+                "BWTIDY_SOCKET": str(socket_path),
+                "BWTIDY_TEST_RESPONSE_MARKER": str(responding),
+                "BWTIDY_TEST_SIGTERM_MARKER": str(terminating),
+                "BWTIDY_TEST_SIGTERM_RELEASE": str(release),
+            },
+            stdout=log,
+            stderr=log,
+        )
+    client: socket.socket | None = None
+    try:
+        wait_for(socket_path.exists, "the fake worker's socket", timeout=2.0)
+        client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        client.settimeout(2.0)
+        client.connect(str(socket_path))
+        client.sendall(b"GET /test/buffered HTTP/1.1\r\nHost: worker\r\n\r\n")
+        wait_for(responding.exists, "the fake worker's buffered response", timeout=2.0)
+        proc.send_signal(signal.SIGTERM)
+        wait_for(terminating.exists, "the fake worker's signal handler", timeout=2.0)
+        client.close()
+        client = None
+        release.touch()
+        try:
+            assert proc.wait(timeout=2.0) == 0
+        except subprocess.TimeoutExpired:
+            pytest.fail(f"The fake worker survived SIGTERM\n{log_path.read_text()}")
+    finally:
+        if client is not None:
+            client.close()
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait(timeout=2.0)
 
 
 def test_a_failed_login_leaves_nothing_behind(tmp_path: Path):
