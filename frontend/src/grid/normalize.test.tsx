@@ -279,6 +279,9 @@ test('the grid works without near-duplicate hints when they cannot load', async 
   expect(document.querySelector('[data-testid="near-duplicate-marker"]')).toBeNull()
 })
 
+// jsdom 30 omits the space before the type. The browser test requires it.
+const codeForgeOptionName = /^Code forge ?Login$/
+
 test('merge into item posts mergeItems with the mapping from target to source', async () => {
   const { fetchMock } = renderGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
@@ -290,9 +293,9 @@ test('merge into item posts mergeItems with the mapping from target to source', 
   const dialog = await screen.findByRole('dialog', { name: 'Merge Code forge recovery codes into another item' })
   const target = within(dialog).getByRole('combobox', { name: 'Target item' })
   fireEvent.change(target, { target: { value: 'Code f' } })
-  const options = await screen.findAllByRole('option')
-  expect(options.map((option) => option.textContent)).toEqual(['Code forgeLogin'])
-  fireEvent.click(options[0])
+  const option = await screen.findByRole('option')
+  expect(option).toHaveAccessibleName(codeForgeOptionName)
+  fireEvent.click(option)
 
   const mapping = await within(dialog).findByRole('table', { name: 'Mapping' })
   expect(within(mapping).getByRole('combobox', { name: 'Target for notes' })).toHaveTextContent('notes')
@@ -319,20 +322,19 @@ test('merge into item posts mergeItems with the mapping from target to source', 
   })
 })
 
-// option is the target's accessible name in the list: its name and type.
-async function openMergeItems(source: string, sourceName: string, search: string, option: string): Promise<HTMLElement> {
+async function openMergeItems(source: string, sourceName: string): Promise<HTMLElement> {
   fireEvent.contextMenu(cell(source, 'name'), { clientX: 10, clientY: 10 })
   fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Merge into item…' }))
   const dialog = await screen.findByRole('dialog', { name: `Merge ${sourceName} into another item` })
-  fireEvent.change(within(dialog).getByRole('combobox', { name: 'Target item' }), { target: { value: search } })
-  fireEvent.click(await screen.findByRole('option', { name: option }))
+  fireEvent.change(within(dialog).getByRole('combobox', { name: 'Target item' }), { target: { value: 'Code f' } })
+  fireEvent.click(await screen.findByRole('option', { name: codeForgeOptionName }))
   return dialog
 }
 
 test("merge into item shows the target's value of the chosen column, masked for a secret", async () => {
   renderGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
-  const dialog = await openMergeItems('item-4', 'Code forge recovery codes', 'Code f', 'Code forgeLogin')
+  const dialog = await openMergeItems('item-4', 'Code forge recovery codes')
 
   const mapping = await within(dialog).findByRole('table', { name: 'Mapping' })
   expect(within(mapping).getByRole('columnheader', { name: 'Code forge has' })).toBeInTheDocument()
@@ -355,7 +357,7 @@ test("merge into item shows the target's value of the chosen column, masked for 
 test('a list into a list the target has defaults to adding to it and posts append', async () => {
   const { fetchMock } = renderGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
-  const dialog = await openMergeItems('item-5', 'Git mirror', 'Code f', 'Code forgeLogin')
+  const dialog = await openMergeItems('item-5', 'Git mirror')
 
   const mapping = await within(dialog).findByRole('table', { name: 'Mapping' })
   expect(within(mapping).getByRole('combobox', { name: 'Target for login.uris' })).toHaveTextContent('login.uris')
@@ -383,7 +385,7 @@ test('a list into a list the target has defaults to adding to it and posts appen
 test('Replace sends the list without append', async () => {
   const { fetchMock } = renderGrid(grid, { routes: routes() })
   await screen.findByText('Code forge')
-  const dialog = await openMergeItems('item-5', 'Git mirror', 'Code f', 'Code forgeLogin')
+  const dialog = await openMergeItems('item-5', 'Git mirror')
 
   const mapping = await within(dialog).findByRole('table', { name: 'Mapping' })
   fireEvent.click(within(mapping).getByRole('radio', { name: 'Replace' }))
@@ -465,6 +467,5 @@ test('the normalize dialogs leave the tool note out', async () => {
   fireEvent.click(within(menu).getByRole('menuitem', { name: 'Merge into item…' }))
   const merge = await screen.findByRole('dialog', { name: 'Merge Code forge recovery codes into another item' })
   fireEvent.change(within(merge).getByRole('combobox', { name: 'Target item' }), { target: { value: 'Code f' } })
-  const options = await screen.findAllByRole('option')
-  expect(options.map((option) => option.textContent)).toEqual(['Code forgeLogin'])
+  expect(await screen.findByRole('option')).toHaveAccessibleName(codeForgeOptionName)
 })
