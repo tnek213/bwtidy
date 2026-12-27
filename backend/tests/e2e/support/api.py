@@ -67,6 +67,17 @@ def last_entry_id(api: Api) -> int:
     return max((entry["id"] for entry in api.get("/api/queue")), default=0)
 
 
+def discard_entries(api: Api, ids: list[int]) -> None:
+    """Dismiss this test's failed entries and reject any it left pending."""
+    if not ids:
+        return
+    ## Dismiss waits for a running approval and ignores ids that did not fail.
+    api.post("/api/queue/dismiss", {"ids": ids})
+    pending = [e["id"] for e in api.get("/api/queue?status=pending") if e["id"] in ids]
+    if pending:
+        api.post("/api/queue/reject", {"ids": pending})
+
+
 def commit_new_entries(api: Api, after: int, count: int = 1) -> None:
     """Wait for count queue entries newer than after, commit them now and wait until applied.
 

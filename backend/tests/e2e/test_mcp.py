@@ -1,6 +1,6 @@
 """MCP: the switch, proposals and the queue, a guessed secret.
 
-Every test proposes on items of its own and rejects what it left pending, so Approve all in
+Every test dismisses its failed proposals and rejects what it left pending, so Approve all in
 another test never applies it. An MCP answer can echo a value the agent sent (a guessed
 password in a rename summary), so no assert message shows an answer. What the approved
 proposals wrote is put back at the end of the file (file_put_back).
@@ -14,7 +14,14 @@ from typing import Any
 
 import pytest
 from playwright.sync_api import FloatRect, Locator, Page, expect
-from support.api import Api, commit_new_entries, last_entry_id, rows_by_name, secret_is
+from support.api import (
+    Api,
+    commit_new_entries,
+    discard_entries,
+    last_entry_id,
+    rows_by_name,
+    secret_is,
+)
 from support.login import unlock
 from support.mcp import McpCall, create_mcp_token, mcp_caller
 from support.pages import UNLOCK_TIMEOUT, cell, grid, item_cell
@@ -56,7 +63,7 @@ def mcp_page(unlocked_page: Page, mcp_token: str) -> Page:
 
 @pytest.fixture
 def propose(mcp_page: Page, mcp_call: McpCall, api: Api) -> Iterator[Propose]:
-    """Call a propose tool and answer its parsed answer, rejecting what is left pending after."""
+    """Call a propose tool and clean up its proposals after the test."""
     ids: list[int] = []
 
     def run(tool: str, **arguments: Any) -> dict[str, Any]:
@@ -65,10 +72,7 @@ def propose(mcp_page: Page, mcp_call: McpCall, api: Api) -> Iterator[Propose]:
         return answer
 
     yield run
-    pending = {entry["id"] for entry in api.get("/api/queue?status=pending")}
-    left = [entry_id for entry_id in ids if entry_id in pending]
-    if left:
-        api.post("/api/queue/reject", {"ids": left})
+    discard_entries(api, ids)
 
 
 def statuses(api: Api, *entry_ids: int) -> list[str]:
