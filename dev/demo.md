@@ -158,8 +158,12 @@ fewer than `DEMO_WARM` are ready. It uses the same method as a click
 session takes a free worker slot inside `DEMO_MAX` and never more. With every
 slot taken the task warms nothing. After the controller's `free` or `full`
 answer, a gateway cap or a failed login it waits 10 seconds. Each wait that
-times out doubles the next delay up to 5 minutes. Handing out a session or
-ending a demo wakes the task at once and resets the delay to 10 seconds.
+times out doubles the next delay up to 5 minutes. Stopping the worker of a
+failed login leaves that wait in place.
+
+Handing out a session or ending a demo wakes the task at once and resets the
+delay to 10 seconds. So does the exit of a ready session's worker. These
+events count even while the task is warming another session.
 If the controller is still building the replacement vault, the task tries
 again after 10 seconds even if every slot was taken for a long time.
 
