@@ -1,3 +1,4 @@
+import re
 import socket
 import subprocess
 from pathlib import Path
@@ -28,6 +29,23 @@ def test_project_name_is_per_worktree_and_compose_safe():
     assert stacks.project_name(Path("/x/bwtidy-worktrees/1108")) == "bwtidy-1108"
     assert stacks.project_name(Path("/x/My Tree.v2")) == "bwtidy-my-tree-v2"
     assert stacks.project_name(Path("/x/...")) == "bwtidy-root"
+
+
+@pytest.mark.parametrize(
+    ("folder", "name"),
+    [
+        ("wt-_ab", "bwtidy-wt-ab"),
+        ("a_-b", "bwtidy-a-b"),
+        ("a___b", "bwtidy-a-b"),
+        ("a_b", "bwtidy-a_b"),
+        ("a__b", "bwtidy-a__b"),
+        ("1108", "bwtidy-1108"),
+        ("My Tree.v2", "bwtidy-my-tree-v2"),
+    ],
+)
+def test_project_name_matches_an_image_name_part(folder, name):
+    assert stacks.project_name(Path("/x", folder)) == name
+    assert re.fullmatch(r"[a-z0-9]+(?:(?:[.]|_{1,2}|-+)[a-z0-9]+)*", name)
 
 
 def test_write_env_round_trips(tmp_path):

@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from devlib.names import worktree_slug
 from devlib.paths import DEV_VAULT, ROOT
 
 ## which of the worktree's stacks every command works on, 1 when unset
@@ -48,8 +49,8 @@ def tls_dir(root: Path, stack: int) -> Path:
 
 
 def project_name(root: Path, stack: int = 1) -> str:
-    """bwtidy-<worktree dir name>, reduced to what compose accepts, -K for stack K from 2 up."""
-    slug = re.sub(r"[^a-z0-9_-]+", "-", root.name.lower()).strip("-_")
+    """The worktree's compose project name and image name base, -K for stack K from 2 up."""
+    slug = worktree_slug(root)
     return f"bwtidy-{slug or 'root'}{stack_suffix(stack)}"
 
 

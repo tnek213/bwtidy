@@ -19,6 +19,23 @@ def test_the_project_and_the_images_are_the_worktrees_own():
     assert demo.project_name(Path("/a/tree")) != demo.project_name(Path("/b/other"))
 
 
+@pytest.mark.parametrize(
+    ("folder", "slug"),
+    [
+        ("wt-_ab", "wt-ab"),
+        ("a_-b", "a-b"),
+        ("a___b", "a-b"),
+        ("a_b", "a_b"),
+        ("a__b", "a__b"),
+        ("1108", "1108"),
+        ("My Tree.v2", "my-tree-v2"),
+    ],
+)
+def test_demo_slug_matches_an_image_name_part(folder, slug):
+    assert demo.slug(Path("/x", folder)) == slug
+    assert re.fullmatch(r"[a-z0-9]+(?:(?:[.]|_{1,2}|-+)[a-z0-9]+)*", slug)
+
+
 @pytest.mark.parametrize("suffix", ["base", "edge", "demo"])
 def test_the_images_differ_from_those_of_a_worktree_named_with_a_role_suffix(suffix):
     trees = [Path("/work/demo-check"), Path(f"/work/demo-check-{suffix}")]
