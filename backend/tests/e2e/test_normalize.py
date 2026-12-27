@@ -195,13 +195,13 @@ def test_merge_these_merges_the_near_duplicates(unlocked_page: Page, api: Api, f
     assert kept, f"{target} of ThinkPad X1 changed"
 
 
-def open_merge_items(page: Page, source: str, target: str) -> Locator:
+def open_merge_items(page: Page, source: str, target: str, details: str) -> Locator:
     """Open Merge into item… on the source's row and pick the target, answer the dialog."""
     cell(page, source, "name").click(button="right")
     page.get_by_role("menuitem", name="Merge into item…").click()
     dialog = page.get_by_role("dialog", name=f"Merge {source} into another item")
     dialog.get_by_label("Target item").fill(target)
-    page.get_by_role("option", name=target).click()
+    page.get_by_role("option", name=f"{target} {details}", exact=True).click()
     expect(dialog.get_by_role("table", name="Mapping")).to_be_visible()
     return dialog
 
@@ -214,7 +214,7 @@ def mapping_row(dialog: Locator, column: str) -> Locator:
 
 def test_merge_items_shows_the_targets_values(unlocked_page: Page, fixture_items):
     page = unlocked_page
-    dialog = open_merge_items(page, "Hardware store", "Pharmacy")
+    dialog = open_merge_items(page, "Hardware store", "Pharmacy", "Login, Home")
     expect(dialog.get_by_role("columnheader", name="Pharmacy has")).to_be_visible()
     has = mapping_row(dialog, "login.uris").get_by_role("cell").nth(3)
     expect(has).not_to_be_empty()
@@ -225,7 +225,7 @@ def test_merge_items_shows_the_targets_values(unlocked_page: Page, fixture_items
 
 def test_merge_items_offers_dont_move(unlocked_page: Page):
     page = unlocked_page
-    dialog = open_merge_items(page, "Hardware store", "Pharmacy")
+    dialog = open_merge_items(page, "Hardware store", "Pharmacy", "Login, Home")
     dialog.get_by_role("combobox", name="Target for login.username").click()
     expect(page.get_by_role("option", name="Don't move", exact=True)).to_be_visible()
     expect(page.get_by_role("option", name="Leave it")).to_have_count(0)
@@ -235,7 +235,7 @@ def test_merge_items_offers_dont_move(unlocked_page: Page):
 
 def test_merge_items_adds_uris_by_default(unlocked_page: Page):
     page = unlocked_page
-    dialog = open_merge_items(page, "Hardware store", "Pharmacy")
+    dialog = open_merge_items(page, "Hardware store", "Pharmacy", "Login, Home")
     expect(dialog.get_by_role("combobox", name="Target for login.uris")).to_have_text("login.uris")
     choice = dialog.get_by_role("radiogroup", name="List login.uris")
     expect(choice.get_by_role("radio", name="Add to the list")).to_be_checked()
@@ -271,7 +271,7 @@ def test_merge_items_moves_the_values_and_trashes_the_source(
     page.reload()
     expect(page.locator(".ag-row").first).to_be_visible()
 
-    dialog = open_merge_items(page, "Shoe shop", "Photo sharing")
+    dialog = open_merge_items(page, "Shoe shop", "Photo sharing", "Login")
     after = last_entry_id(api)
     dialog.get_by_role("button", name="Merge", exact=True).click()
     expect(dialog).to_be_hidden()

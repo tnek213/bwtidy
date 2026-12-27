@@ -332,6 +332,11 @@ The backend gateway tests wait up to 60 s for a worker to exit.
 A frontend test is a `*.test.tsx` next to the code it covers, and takes its
 render and fetch helpers from `src/test-utils.tsx`.
 
+In the merge dialog each Target item option shows the type beside the name.
+Whether jsdom puts a space between them in the accessible name depends on how
+it computes the display of a flex item. The frontend test accepts either
+spacing. The Playwright test checks the exact name in Chromium.
+
 Frontend tests time out at 10 s (`testTimeout` in `frontend/vite.config.ts`),
 Testing Library's `findBy` and `waitFor` at 5 s. A test that waits on a poll
 or a delay (the auto-commit's 1 s poll, the Bitwarden login's 500 ms, a
