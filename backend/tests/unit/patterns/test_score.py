@@ -385,7 +385,12 @@ def test_the_slowest_pattern_stays_within_the_bound(
 
 def test_an_evil_pattern_is_no_slower_than_any_other() -> None:
     compiled = compile_pattern("(a+)+(a*)*(a|a)*b")
-    started = time.perf_counter()
-    result = compiled.score("a" * LIMITS.max_value_len)
-    assert time.perf_counter() - started < SLOWEST_BOUND_SECONDS
+    best = float("inf")
+    for _ in range(3):
+        started = time.perf_counter()
+        result = compiled.score("a" * LIMITS.max_value_len)
+        best = min(best, time.perf_counter() - started)
+    assert best < SLOWEST_BOUND_SECONDS
+    ## the same bound without a clock: at most 3 sweeps over the states per position
+    assert result.steps <= 3 * compiled.states * (LIMITS.max_value_len + 1)
     assert result.distance == 1
