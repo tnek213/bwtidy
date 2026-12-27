@@ -9,6 +9,7 @@ import os
 import re
 import signal
 import stat
+import subprocess
 import sys
 import time
 from collections.abc import Iterator
@@ -45,7 +46,7 @@ from tests.support.gateway_env import (
 )
 
 ## a worker that never answers
-SLEEPING_WORKER = f"""#!{sys.executable}
+SLEEPING_WORKER = """
 import time
 time.sleep(3600)
 """
@@ -53,7 +54,7 @@ time.sleep(3600)
 
 ## a worker that never answers and has a child in its process group, as bw serve is, whose pid
 ## it writes to the file at CHILD_PID (outside the account directory, which goes with the worker)
-SLEEPING_WITH_CHILD_WORKER = f"""#!{sys.executable}
+SLEEPING_WITH_CHILD_WORKER = """
 import subprocess, time
 child = subprocess.Popen(["sleep", "3600"])
 with open("CHILD_PID", "w") as file:
@@ -225,6 +226,33 @@ def process_gone(pid: int) -> bool:
     return state == "Z"
 
 
+def test_the_fake_worker_exits_when_the_gateway_is_killed(tmp_path: Path):
+    gateway = """
+import os, signal, sys
+from pathlib import Path
+from tests.support.gateway_env import make_env
+
+for env in make_env(Path(sys.argv[1])):
+    env.started()
+    [pid] = env.worker_pids()
+    print(pid, flush=True)
+    os.kill(os.getpid(), signal.SIGKILL)
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", gateway, str(tmp_path)],
+        cwd=Path(__file__).resolve().parents[3],
+        stdout=subprocess.PIPE,
+        timeout=60,
+    )
+    assert result.returncode == -signal.SIGKILL
+    pid = int(result.stdout)
+    try:
+        wait_for(lambda: process_gone(pid), "the orphaned fake worker to exit", timeout=5)
+    finally:
+        if not process_gone(pid):
+            os.kill(pid, signal.SIGKILL)
+
+
 class Spawned:
     """Every worker process the gateway spawns, and the pid of each one whose kill() ran."""
 
@@ -298,7 +326,7 @@ def test_the_kill_falls_back_to_the_pid_when_its_group_is_gone(
 
 
 ## a worker that fails at its start, as one that cannot import bwtidy does
-FAILING_WORKER = f"""#!{sys.executable}
+FAILING_WORKER = """
 import sys
 print("Traceback (most recent call last):", file=sys.stderr)
 print("ModuleNotFoundError: No module named 'bwtidy'\\x1b[2J", file=sys.stderr)

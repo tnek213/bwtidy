@@ -3,7 +3,6 @@ gateway/stats.py and the recorder: the worker, the marker that must never reach 
 the helpers to flush and read the file."""
 
 import sqlite3
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -35,7 +34,7 @@ FAILING_TOOL = "propose_rename_item"
 ## result that holds the marker and the sha256 of the body it got, or with an error for
 ## FAILING_TOOL, a batch of notifications with 202.
 ## Every other request echoes its body and path.
-STATS_WORKER = f"""#!{sys.executable}
+STATS_WORKER = f"""
 import hashlib, json, os, signal, sys
 from http.server import BaseHTTPRequestHandler
 from socketserver import UnixStreamServer
