@@ -990,8 +990,14 @@ checks:
   `https://vaultwarden` with a four word id, the grid and MCP's
   `list_items` (with a token capped to one day) list the fixture's items.
   The grid shows the attachments of `dev/fixture-personal-extras.json` on
-  their items and none of its trash items. A vault taken from the pool has
-  those items in its trash.
+  their items and none of its trash items.
+- The trash check takes a vault from the pool and releases it even if the
+  check fails. It runs `bw list items --trash` as the controller's user in
+  the `demo` container and checks the exact names. Only those names leave
+  the stack. Taking a vault can start a refill, so the controller needs its
+  memory for the builder's copy of bw. The test checks for failed builds
+  and reads `oom_kill` in the controller's `/sys/fs/cgroup/memory.events`
+  before the one-vault test replaces the controller.
 - The usage stats: `/demo/stats.json` shows the vault start, the grid and
   `list_items` without the vault's id. `bwtidy stats` in the `demo`
   container lists the grid. A dump of the stats database holds no password

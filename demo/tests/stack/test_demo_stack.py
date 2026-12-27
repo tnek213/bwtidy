@@ -102,17 +102,17 @@ request = urllib.request.Request(
 print(urllib.request.urlopen(request, timeout=10).read().decode())
 """
 
-## runs in the controller: the names of the trash of a vault taken from the pool, read with the
-## controller's own bw, and the vault released again. The web UI lists no trash.
+## Taking a vault can start a refill. Run this second bw in the demo container so the
+## controller only needs memory for the builder's bw.
 TRASH = """
-import asyncio, json, urllib.request
+import asyncio, json, os, urllib.request
 from pathlib import Path
 from bwtidy_demo.controller import BwCli
 
 def call(path, body=None):
     token = open("/secrets/controller-token").read().strip()
     request = urllib.request.Request(
-        "http://127.0.0.1:8100" + path,
+        os.environ["DEMO_CONTROLLER_URL"] + path,
         data=json.dumps(body or {}).encode(),
         headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
         method="POST",
@@ -650,12 +650,11 @@ def test_the_seeded_items_have_their_attachments(first: Visitor):
 
 
 def test_a_seeded_vault_has_the_fixtures_trash(first: Visitor):
-    ## a vault of the same seed as the visitor's, taken from the pool and released again
-    assert json.loads(python_in("controller", TRASH)) == [
-        "Expired license key",
-        "Old forum account",
-    ]
-    wait_status(lambda counts: counts["ready"] >= 1 and counts["building"] == 0)
+    as_controller = ["setpriv", f"--reuid={CONTROLLER}", f"--regid={CONTROLLER}", "--clear-groups"]
+    names = in_container("demo", *as_controller, "python3", "-c", TRASH).stdout
+    assert json.loads(names) == ["Expired license key", "Old forum account"]
+    counts = wait_status(lambda counts: counts["ready"] >= 1 and counts["building"] == 0)
+    assert counts["failed"] == 0
 
 
 def mcp_items(token: str) -> list[dict]:
@@ -952,6 +951,12 @@ def test_the_edge_limits_starts_per_address_and_takes_no_vault():
     assert NOTES["full"] in page.text
     assert status() == before
     assert account_dirs() == accounts
+
+
+def test_no_controller_process_was_killed_for_memory():
+    ## one_vault replaces the controller, and Docker can miss a kill of just its bw child
+    events = in_container("controller", "cat", "/sys/fs/cgroup/memory.events").stdout
+    assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0"
 
 
 ## --- DEMO_MAX
