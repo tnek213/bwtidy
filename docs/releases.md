@@ -8,10 +8,17 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.18
+
+2026-12-27 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.18)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.17...v1.0.0-beta.18)
+
 - Make the demo's Start demo button stand out
   ([#616](https://github.com/tnek213/bwtidy/pull/616))
-- See on the demo's start page why operations were refused or failed, and which
-  requests it did not recognize
+- Read on the demo's start page what refused and failed operations mean, and
+  see its requests that bwtidy did not recognize grouped by channel and status
   ([#617](https://github.com/tnek213/bwtidy/pull/617))
 - See the demo charts' legends stay on the same lines while you hover over
   them ([#618](https://github.com/tnek213/bwtidy/pull/618))
