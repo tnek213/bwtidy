@@ -664,6 +664,8 @@ The plain helpers to import, one module of `support` for each theme:
   compares a secret cell without showing it. `last_entry_id(api)` before a UI
   edit and `commit_new_entries(api, after)` after it commit the edit at once
   instead of waiting for the auto-commit, and fail when it is not applied.
+  `discard_entries(api, ids)` dismisses failed entries and rejects pending
+  ones among those ids.
 - `support.elsewhere`, the bw helpers of another device:
   `elsewhere(script, *args)` runs a shell script with `bw` as another device
   (a second CLI state in the app container, see
@@ -690,6 +692,15 @@ back, and the tool note keeps a section a test saved and emptied again (an
 empty list, or the generator's built-in default stored where none was).
 Within a file a test must not depend on what another test wrote: pick items
 no other test touches.
+
+A test that makes a save or proposal fail dismisses its own failed entries
+in teardown, even when an assertion fails. Keep the entry ids so the cleanup
+leaves other entries alone. Reject an edit or proposal still pending if the
+test stopped before the commit or approval.
+
+Restoring the items does not clear the queue. Each fresh browser context
+reports a failed UI edit again and its alert can cover controls on any page.
+See `conflicting_edit` in `test_auto_commit.py`.
 
 `test_dismiss.py` makes a grid edit fail with a conflict: it changes the
 item through the second CLI state of
@@ -771,9 +782,6 @@ ring (`colorMode.test.tsx`).
   `show_columns_of` in `test_normalize.py` waits until it has settled.
 - A failure message must not show a secret: compare a revealed value as a
   bool, never with `expect`, and never assert on a dict that holds an item.
-- A UI entry that failed at a commit (`test_auto_commit.py` does that on
-  purpose) shows its snackbar in every later test's fresh browser context, so
-  look for an alert by its text.
 - AG Grid keeps a fading cell tooltip in the page with the class
   `ag-tooltip-hiding` until its animation ends, so read `shown_tooltip(page)`,
   never every `.ag-tooltip`. `hover_tooltip(page, target)` points the mouse at

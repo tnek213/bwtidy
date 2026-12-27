@@ -5,14 +5,15 @@ ones back, also when it logged out on the way. The file puts the items back as i
 its end (file_put_back).
 """
 
+import contextlib
 import re
 import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 
 import pytest
 from playwright.sync_api import Page, expect
-from support.api import COMMIT_TIMEOUT, Api, rows_by_name
+from support.api import COMMIT_TIMEOUT, Api, discard_entries, last_entry_id, rows_by_name
 from support.elsewhere import edit_notes_elsewhere, put_notes_back_elsewhere
 from support.login import PASSWORD, log_out, unlock
 from support.pages import MASK, QUEUED, UNLOCK_TIMEOUT, grid, item_cell, row, search, type_into
@@ -154,18 +155,37 @@ def test_a_hidden_value_stays_masked_until_saved_and_reveals_after(unlocked_page
     assert value not in applied, "the queue answers the hidden value"
 
 
+@contextlib.contextmanager
+def conflicting_edit(page: Page, api: Api, name: str) -> Generator[tuple[str, str]]:
+    item = rows_by_name(api)[name]
+    item_id = item["id"]
+    search(page, name)
+    after = last_entry_id(api)
+    notes = f"Edited on another device {uuid.uuid4().hex[:8]}"
+    try:
+        type_into(page, item_id, "login.username", "relay-e2e")
+        edit_notes_elsewhere(item_id, notes)
+        yield item_id, notes
+    finally:
+        try:
+            ids = [
+                entry["id"]
+                for entry in api.get("/api/queue")
+                if entry["id"] > after
+                and entry["source"] == "ui"
+                and entry["operation"].get("itemId") == item_id
+            ]
+            discard_entries(api, ids)
+        finally:
+            put_notes_back_elsewhere(item_id, item["cells"].get("notes"))
+
+
 def test_a_change_elsewhere_fails_the_commit_and_marks_the_item(
     unlocked_page: Page, api: Api, auto_commit
 ):
     page = unlocked_page
     auto_commit(NEVER)
-    relay = rows_by_name(api)["Mail relay"]
-    item_id = relay["id"]
-    search(page, "Mail relay")
-    type_into(page, item_id, "login.username", "relay-e2e")
-    notes = f"Edited on another device {uuid.uuid4().hex[:8]}"
-    edit_notes_elsewhere(item_id, notes)
-    try:
+    with conflicting_edit(page, api, "Mail relay") as (item_id, notes):
         page.get_by_role("button", name="Commit now").click()
         failure = page.get_by_role("alert").filter(has_text="Could not save")
         expect(failure).to_contain_text("Mail relay", timeout=COMMIT_MS)
@@ -176,8 +196,24 @@ def test_a_change_elsewhere_fails_the_commit_and_marks_the_item(
         page.get_by_role("button", name=re.compile(r"^Queue")).click()
         page.get_by_role("tab", name="Failed").click()
         expect(page.get_by_text('Set login.username of "Mail relay"').first).to_be_visible()
-    finally:
-        put_notes_back_elsewhere(item_id, relay["cells"].get("notes"))
+
+
+@pytest.mark.parametrize("commit", [False, True], ids=["pending", "failed"])
+def test_an_interrupted_conflict_test_leaves_no_unsaved_edit(
+    unlocked_page: Page, api: Api, auto_commit, commit: bool
+):
+    auto_commit(NEVER)
+    with (
+        pytest.raises(AssertionError, match="stop the test"),
+        conflicting_edit(unlocked_page, api, "Wiki"),
+    ):
+        [entry_id] = [e["id"] for e in api.get("/api/queue?status=pending")]
+        if commit:
+            assert api.post("/api/queue/commit", timeout=COMMIT_MS)["failed"] == [entry_id]
+        raise AssertionError("stop the test")
+
+    for status in ("pending", "failed"):
+        assert entry_id not in [e["id"] for e in api.get(f"/api/queue?status={status}")]
 
 
 def test_log_out_saves_the_unsaved_edits(unlocked_page: Page, api: Api, auto_commit):
