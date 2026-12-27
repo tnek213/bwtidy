@@ -58,7 +58,7 @@ def test_group_headers_carry_the_coordinate_prefix(unlocked_page: Page):
     expect(groups).to_have_text(
         [
             "Item",
-            "Item",
+            "Item fields",
             "Login (login)",
             "Card (card)",
             "Identity (identity)",
@@ -67,6 +67,12 @@ def test_group_headers_carry_the_coordinate_prefix(unlocked_page: Page):
             "Rare",
         ]
     )
+    pinned = groups.nth(0)
+    fields = groups.nth(1)
+    expect(pinned).to_have_attribute("role", "columnheader")
+    expect(pinned).to_have_accessible_name("Item")
+    expect(fields).to_have_attribute("role", "columnheader")
+    expect(fields).to_have_accessible_name("Item fields")
 
 
 @pytest.mark.parametrize(
