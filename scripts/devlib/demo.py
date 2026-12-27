@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from devlib import git, stacks
+from devlib.names import worktree_slug
 from devlib.paths import ROOT
 
 COMPOSE_FILE = "compose.demo.yaml"
@@ -34,7 +35,7 @@ OWN = (
 
 def slug(root: Path) -> str:
     """The worktree's directory name, reduced to what compose and an image name accept."""
-    return re.sub(r"[^a-z0-9_-]+", "-", root.name.lower()).strip("-_") or "root"
+    return worktree_slug(root)
 
 
 def project_name(root: Path = ROOT) -> str:
