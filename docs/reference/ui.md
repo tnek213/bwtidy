@@ -21,7 +21,8 @@ are not archived, and the trash is left out as before. Archived items stay in
 the backups. Each column is a coordinate, which is a place a value can be such
 as `login.username` or `fields.PIN`. The columns sit under the groups Item and
 Custom fields and under a group for each item type that has fields of its own.
-`name` and `template` stay pinned on the left under a group Item of their own.
+`name` and `template` stay pinned on the left under the Item group. The other
+item columns sit under the Item fields group.
 A header's tooltip gives the full coordinate and how many items have a value
 in it.
 
@@ -40,7 +41,8 @@ The built-in values have these columns.
 
 | Group | Columns |
 | --- | --- |
-| Item | `name` `type` `folder` `organization` `collections` `notes` `favorite` `reprompt` `attachments` `passkeys` `revisionDate` |
+| Item | `name` `template` |
+| Item fields | `type` `folder` `organization` `collections` `notes` `favorite` `reprompt` `attachments` `passkeys` `revisionDate` |
 | Login | `login.username` `login.password` `login.totp` `login.uris` |
 | Card | `card.cardholderName` `card.brand` `card.number` `card.expMonth` `card.expYear` `card.code` |
 | Identity | `identity.` followed by `title` `firstName` `middleName` `lastName` `address1` `address2` `address3` `city` `state` `postalCode` `country` `company` `email` `phone` `ssn` `username` `passportNumber` or `licenseNumber` |

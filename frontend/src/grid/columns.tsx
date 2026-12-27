@@ -294,7 +294,11 @@ export function buildColumnDefs(
       .filter((column) => column.group === group && column.id !== NAME_COLUMN)
       .map((column) => columnDef(column, isHidden(column.id), marks, queuedOnly.has(column.id), counts))
     if (children.length > 0) {
-      defs.push({ groupId: group, headerName: groupHeaderLabel(group), children })
+      defs.push({
+        groupId: group,
+        headerName: group === 'item' ? 'Item fields' : groupHeaderLabel(group),
+        children,
+      })
     }
   }
   defs.push({ groupId: 'rare', headerName: 'Rare', children: [rareFieldsColumn] })
