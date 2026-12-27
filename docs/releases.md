@@ -17,8 +17,8 @@ Nothing yet.
 
 - Make the demo's Start demo button stand out
   ([#616](https://github.com/tnek213/bwtidy/pull/616))
-- See on the demo's start page why operations were refused or failed, and which
-  requests it did not recognize
+- Read on the demo's start page what refused and failed operations mean, and
+  see its requests that bwtidy did not recognize grouped by channel and status
   ([#617](https://github.com/tnek213/bwtidy/pull/617))
 - See the demo charts' legends stay on the same lines while you hover over
   them ([#618](https://github.com/tnek213/bwtidy/pull/618))
