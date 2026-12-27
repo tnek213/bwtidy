@@ -1,6 +1,7 @@
 """The test environment of the gateway: the settings, the fake workers, the app and the helpers
 the tests of its modules share."""
 
+import os
 import sys
 import time
 from collections.abc import Iterator
@@ -31,7 +32,7 @@ LOGIN = "/api/bw-login"
 ## serves /api/health and echoes what it gets on /api/session, exits on SIGTERM. With a file
 ## EXITING in its directory its health answers 503 once (the file goes) and it exits a tenth of
 ## a second later. Every other request is written to the file SEEN.
-FAKE_WORKER = f"""#!{sys.executable}
+FAKE_WORKER = f"""
 import json, os, signal, sys, threading
 from http.server import BaseHTTPRequestHandler
 from socketserver import UnixStreamServer
@@ -121,7 +122,21 @@ UnixStreamServer(path, Handler).serve_forever()
 
 
 def write_script(path: Path, text: str) -> Path:
-    path.write_text(text)
+    ## The gateway can die before the script starts, so record its pid here. Each worker
+    ## leads its own process group, including the sleeping worker's child.
+    start = f"""#!{sys.executable}
+import os, signal, threading, time
+
+
+def watch_gateway():
+    while os.getppid() == {os.getpid()}:
+        time.sleep(0.1)
+    os.killpg(os.getpid(), signal.SIGKILL)
+
+
+threading.Thread(target=watch_gateway, daemon=True).start()
+"""
+    path.write_text(start + text)
     path.chmod(0o755)
     return path
 
@@ -278,7 +293,7 @@ ADDRESSES = {
 ## keeps a connection open after an answer (HTTP/1.1) but closes it unanswered when another
 ## request comes on it: uvicorn does that when its keep-alive timeout ends just as the request
 ## arrives. DROP is never answered. Every request but its health polls is written to SEEN.
-KEEP_ALIVE_WORKER = f"""#!{sys.executable}
+KEEP_ALIVE_WORKER = f"""
 import json, os, signal, sys
 from http.server import BaseHTTPRequestHandler
 from socketserver import ThreadingUnixStreamServer

@@ -325,7 +325,10 @@ pytest-testmon is in the dev group for local runs only. `uv run --locked pytest
 records which code each test runs in `backend/.testmondata`, later runs pick
 from it). `scripts/ci` never uses it, a landing runs every test.
 
-The backend gateway tests wait up to 60 s for a worker to exit.
+The gateway tests run the app in a `TestClient` context so shutdown stops its
+workers even if a test fails. Write fake workers with `gateway_env.write_script`.
+It makes each worker stop its process group if the test process dies before
+shutdown. The gateway tests wait up to 60 s for a worker to exit.
 
 ## Frontend tests
 
