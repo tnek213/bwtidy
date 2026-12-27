@@ -1558,6 +1558,73 @@ def test_no_session_is_warmed_while_visitors_take_every_worker(tmp_path: Path):
         assert env.demo.counters.extra()["turned_away_full"] == 1
 
 
+def test_a_failed_warm_login_waits_before_taking_the_next_vault(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    first, second = email("amber"), email("birch")
+    controller = FakeController(ready=[first, second])
+    controller.passwords[first] = WRONG
+    keep_warm = demo_gateway.Demo.keep_warm
+    timed_out = []
+
+    async def controlled(demo: demo_gateway.Demo) -> None:
+        wake = demo._wake
+        wait = wake.wait
+
+        async def fast_forward():
+            if not wake.is_set() and controller.taken == [first]:
+                timed_out.append(first)
+                raise TimeoutError
+            return await wait()
+
+        monkeypatch.setattr(wake, "wait", fast_forward)
+        await keep_warm(demo)
+
+    monkeypatch.setattr(demo_gateway.Demo, "keep_warm", controlled)
+    with open_env(tmp_path, controller, demo={"warm": 1}, max_workers=1) as env:
+        wait_warm(env)
+        assert timed_out == [first]
+        assert controller.released == [first]
+        assert not env.directory(first).exists()
+        assert env.demo.ready[0].key.email == second
+
+
+def test_a_visitor_wakes_the_retry_after_a_failed_warm_login(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(demo_gateway, "WARM_RETRY", 300)
+    first, visitor, next_warm = email("amber"), email("birch"), email("cedar")
+    controller = FakeController(ready=[first, visitor, next_warm])
+    controller.passwords[first] = WRONG
+    with open_env(tmp_path, controller, demo={"warm": 1}, max_workers=2) as env:
+        wait_for(lambda: controller.released == [first] and not env.demo.warming, "the retry wait")
+        assert controller.taken == [first]
+        assert routed(env, env.request("POST", "/demo/start")) == visitor
+        wait_warm(env)
+        assert env.demo.ready[0].key.email == next_warm
+
+
+def test_a_ready_worker_exit_during_a_failed_warming_wakes_the_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(demo_gateway, "WARM_RETRY", 300)
+    controller = FakeController()
+    first, second, third, fourth = controller.ready[:4]
+    controller.passwords[second] = WRONG
+    take = demo_gateway.Demo.take
+
+    async def stop_ready_worker(demo: demo_gateway.Demo):
+        if controller.taken == [first]:
+            await demo.gateway.workers.stop(demo.ready[0].worker)
+        return await take(demo)
+
+    monkeypatch.setattr(demo_gateway.Demo, "take", stop_ready_worker)
+    with open_env(tmp_path, controller, demo={"warm": 2}, max_workers=2) as env:
+        wait_warm(env, 2)
+        assert controller.released == [first, second]
+        assert [session.key.email for session in env.demo.ready] == [third, fourth]
+
+
 def test_warming_retries_promptly_after_the_last_visitor_leaves(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):

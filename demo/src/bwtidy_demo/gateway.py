@@ -552,6 +552,7 @@ class Demo:
         self.ready: list[Session] = []
         ## whether a session is being warmed, and the future of the one click that claimed it
         self.warming = False
+        self._warming_worker: Worker | None = None
         self._claim: asyncio.Future[Session | None] | None = None
         ## set when a warm session may be missing: one was handed out or a demo ended
         self._wake = asyncio.Event()
@@ -692,7 +693,9 @@ class Demo:
                 session.keeper.cancel()
             log.warning("The worker of a warm demo session exited")
         await self.end_account(worker.key)
-        self._wake.set()
+        ## Stopping a failed login must not wake its own retry.
+        if worker is not self._warming_worker:
+            self._wake.set()
 
     async def end(self, token: str | None) -> None:
         """End the demo of this routing cookie: stop its worker, whose exit hook cleans up."""
@@ -716,13 +719,14 @@ class Demo:
         else:
             await self.release(email)
 
-    async def prepare(self, what: str) -> Session:
+    async def prepare(self, *, warming: bool = False) -> Session:
         """Take a ready vault and log its worker in server side (dev/demo.md, Start flow), the
         one copy of the steps a click and the warming share.
 
         It raises DemoFull or NoVault for the controller's answer, LimitError for a cap of the
         gateway and StartFailed for any other failure. A failure leaves nothing behind.
         """
+        what = "Warming a demo session" if warming else "The demo start"
         try:
             vault = await self.take()
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
@@ -739,6 +743,8 @@ class Demo:
             worker = await self.gateway.open(key, create=True)
             if worker is None:
                 raise WorkerStartError("The worker did not start.")
+            if warming:
+                self._warming_worker = worker
             cookie = await log_in(worker, vault)
         except LimitError:
             log.info("%s for %s reached a cap", what, vault.email)
@@ -811,7 +817,7 @@ class Demo:
             return self.hand_out(session, began, counted, retry, warm=True)
         count_refusal = counted and not retry
         try:
-            session = await self.prepare("The demo start")
+            session = await self.prepare()
         except DemoFull:
             log.info("A demo start found every demo vault handed out")
             if count_refusal:
@@ -889,11 +895,12 @@ class Demo:
         self._claim = None
         session: Session | None = None
         try:
-            session = await self.prepare("Warming a demo session")
+            session = await self.prepare(warming=True)
         except (DemoFull, NoVault, LimitError, StartFailed):
             pass
         finally:
             self.warming = False
+            self._warming_worker = None
             claim, self._claim = self._claim, None
             if claim is not None and not claim.done():
                 claim.set_result(session)
