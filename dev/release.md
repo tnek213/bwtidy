@@ -499,7 +499,7 @@ The runs of a pull request never cancel each other. GitHub judges the required
 check `ci` by the newest run of the commit, and a cancelled run there would
 block the merge.
 
-## Removing the betas and release candidates
+## After 1.0.0: removing the betas and release candidates
 
 Once 1.0.0 is released, its betas and release candidates are removed to
 declutter the repository and Docker Hub. This holds only for the pre-releases
