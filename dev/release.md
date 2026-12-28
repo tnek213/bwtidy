@@ -499,6 +499,31 @@ The runs of a pull request never cancel each other. GitHub judges the required
 check `ci` by the newest run of the commit, and a cancelled run there would
 block the merge.
 
+## Removing the betas and release candidates
+
+Once 1.0.0 is released, its betas and release candidates are removed to
+declutter the repository and Docker Hub. This holds only for the pre-releases
+before 1.0.0. How later pre-releases are handled is decided after 1.0.0.
+
+The release pull request of 1.0.0 copies every bullet of the betas and release
+candidates into the entry of 1.0.0 with their thanks to contributors. Until the
+betas and release candidates are removed, their bullets appear twice in the
+release notes.
+
+Each beta and release candidate is removed when it is 60 days old, counted from
+the date of its entry. One that is already older when 1.0.0 is released is
+removed at once. Remove the ones that are due in this order:
+
+1. In one pull request, delete their entries from `docs/releases.md`. Point the
+   All changes link of the entry above each removed one to the next older
+   version that is left, or drop the link when none is left. The check
+   "versions" then no longer looks for their tags.
+2. After the merge, run `gh release delete vVERSION --cleanup-tag --yes` for
+   each one. It deletes the GitHub release and the tag `vVERSION` on GitHub.
+   Delete the tag in your clone too with `git tag --delete vVERSION`.
+3. Delete each one's tag on Docker Hub by hand. Docker Hub keeps the image of a
+   deleted tag, so delete that untagged image too.
+
 ## The documentation site
 
 ```sh
