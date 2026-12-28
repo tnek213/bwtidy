@@ -19,6 +19,7 @@ SOURCE = TESTS.parent / "src" / "bwtidy"
 ## unit tests of a module of tests/support, which no module of bwtidy is named after
 SUPPORT_TESTS = {
     "test_passphrase_standin.py": "the scrypt stand-in of tests/support/passphrase_stand_in.py",
+    "test_support_master_password.py": "the requests of tests/support/master_password.py",
     "test_support_quiet.py": "the assertions of tests/support/quiet.py",
 }
 

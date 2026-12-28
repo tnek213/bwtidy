@@ -39,9 +39,9 @@ VAULTWARDEN_CONFIG = {
 BITWARDEN_CONFIG = {"version": "2026.6.0", "server": None}
 
 
-def test_the_thresholds_are_none_and_1_37_5():
+def test_the_thresholds_are_none_and_1_38_0():
     assert MINIMUM is None
-    assert TESTED == (1, 37, 5)
+    assert TESTED == (1, 38, 0)
 
 
 @pytest.mark.parametrize(
@@ -66,13 +66,13 @@ def test_parse_release(text: str | None, release: tuple[int, int, int] | None):
 
 
 def test_releases_compare_by_number_not_by_text():
-    release = parse_release("1.37.10")
+    release = parse_release("1.38.10")
     assert release is not None
-    assert release > (1, 37, 5)
+    assert release > (1, 38, 0)
     assert warning(ServerVersion(vaultwarden=True, release=release)) is None
 
 
-@pytest.mark.parametrize("release", [(1, 37, 5), (1, 37, 6), (1, 38, 0), (2, 0, 0)])
+@pytest.mark.parametrize("release", [(1, 38, 0), (1, 38, 1), (1, 39, 0), (2, 0, 0)])
 def test_no_warning_at_the_tested_version_or_later(release: tuple[int, int, int]):
     assert warning(ServerVersion(vaultwarden=True, release=release)) is None
 
@@ -80,7 +80,7 @@ def test_no_warning_at_the_tested_version_or_later(release: tuple[int, int, int]
 @pytest.mark.parametrize(("release", "spelled"), [((1, 37, 4), "1.37.4"), ((1, 32, 0), "1.32.0")])
 def test_a_warning_below_the_tested_version(release: tuple[int, int, int], spelled: str):
     assert warning(ServerVersion(vaultwarden=True, release=release)) == (
-        f"Your Vaultwarden server runs {spelled}, older than 1.37.5, the version bwtidy is "
+        f"Your Vaultwarden server runs {spelled}, older than 1.38.0, the version bwtidy is "
         "tested with. Changes may fail. Update the server to be safe."
     )
 
@@ -89,7 +89,7 @@ def test_a_warning_for_a_version_that_cannot_be_read():
     text = warning(ServerVersion(vaultwarden=True))
     assert text is not None
     assert text.startswith("bwtidy could not read the version of your Vaultwarden server.")
-    assert "1.37.5" in text
+    assert "1.38.0" in text
 
 
 @pytest.mark.parametrize("server", [None, NOT_VAULTWARDEN])
@@ -139,7 +139,7 @@ def read(url: str | None, http: httpx.AsyncClient) -> ServerVersion | None:
 
 
 def mock_server(
-    config: object, version: object = "1.37.5", status: int = 200
+    config: object, version: object = "1.38.0", status: int = 200
 ) -> tuple[httpx.AsyncClient, list[str]]:
     asked: list[str] = []
 
@@ -157,8 +157,8 @@ def mock_server(
 
 
 def test_reads_the_release_of_a_vaultwarden():
-    http, asked = mock_server(VAULTWARDEN_CONFIG, "1.37.5")
-    assert read(SERVER + "/", http) == ServerVersion(True, (1, 37, 5))
+    http, asked = mock_server(VAULTWARDEN_CONFIG, "1.38.0")
+    assert read(SERVER + "/", http) == ServerVersion(True, (1, 38, 0))
     assert asked == [f"{SERVER}/api/config", f"{SERVER}/api/version"]
 
 
