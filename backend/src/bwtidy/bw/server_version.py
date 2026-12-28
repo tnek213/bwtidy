@@ -30,7 +30,7 @@ type Release = tuple[int, int, int]
 ## use. Below it bwtidy warns and still writes. A bump of that pin may raise it
 ## (tests/repo/test_vaultwarden_tested.py fails while a pin is older).
 MINIMUM: Release | None = None
-TESTED: Release = (1, 37, 5)
+TESTED: Release = (1, 38, 0)
 
 ## how long each request to the server may take before the check gives up on it
 TIMEOUT = 5.0

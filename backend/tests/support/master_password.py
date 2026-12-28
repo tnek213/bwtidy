@@ -4,11 +4,12 @@ The integration tests of a changed master password call this inside the dev stac
 container, which reaches Vaultwarden at https://vaultwarden and trusts its certificate at
 /tls/cert.pem (compose.dev.yaml). The e2e tests call it on the host.
 
-The steps, as in Vaultwarden 1.37 (src/api/identity.rs and src/api/core/accounts.rs):
+The steps, as in Vaultwarden 1.38 (src/api/identity.rs and src/api/core/accounts.rs):
 
 - `POST /identity/accounts/prelogin` answers the account's PBKDF2 iterations.
 - `POST /identity/connect/token` (grant password) with the master password hash answers the
-  access token and `Key`, the user key wrapped with the stretched master key.
+  access token and `Key`, the user key wrapped with the stretched master key. Its
+  `Bitwarden-Client-Version` header is required since Vaultwarden 1.38.
 - `POST /api/accounts/password` takes the old and the new master password hash and the user key
   wrapped with the new stretched master key. Vaultwarden then refuses the other devices' tokens,
   so the CLI in the container has to log in again.
@@ -35,6 +36,8 @@ CA_FILE = "/tls/cert.pem"
 KDF_PBKDF2 = 0
 ## the clients' DeviceType.LinuxCLI
 DEVICE_TYPE = 25
+## the Bitwarden CLI of the dev image
+CLIENT_VERSION = "2026.11.1"
 TIMEOUT = httpx.Timeout(60.0, connect=5.0)
 
 
@@ -104,6 +107,7 @@ def change_master_password(
         old_hash = _hash(old_key, old)
         token = client.post(
             "/identity/connect/token",
+            headers={"Bitwarden-Client-Version": CLIENT_VERSION},
             data={
                 "grant_type": "password",
                 "username": email,

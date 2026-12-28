@@ -1435,7 +1435,7 @@ def test_no_server_warning_at_the_tested_version_or_later_or_on_another_server(
 def test_the_session_warns_about_a_vaultwarden_older_than_the_tested_one(env: AppEnv):
     env.server_version = ServerVersion(vaultwarden=True, release=(1, 37, 4))
     expected = (
-        "Your Vaultwarden server runs 1.37.4, older than 1.37.5, the version bwtidy is tested"
+        "Your Vaultwarden server runs 1.37.4, older than 1.38.0, the version bwtidy is tested"
         " with. Changes may fail. Update the server to be safe."
     )
     assert env.login().json()["serverWarning"] == expected
