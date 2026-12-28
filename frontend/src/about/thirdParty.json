@@ -267,7 +267,7 @@
   },
   {
     "name": "@mui/x-date-pickers",
-    "version": "9.19.0",
+    "version": "9.20.0",
     "ecosystem": "npm",
     "license": "MIT",
     "direct": true
@@ -288,14 +288,14 @@
   },
   {
     "name": "@tanstack/query-core",
-    "version": "5.108.7",
+    "version": "5.108.9",
     "ecosystem": "npm",
     "license": "MIT",
     "direct": false
   },
   {
     "name": "@tanstack/react-query",
-    "version": "5.108.7",
+    "version": "5.108.9",
     "ecosystem": "npm",
     "license": "MIT",
     "direct": true
