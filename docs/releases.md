@@ -8,6 +8,13 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.19
+
+2026-12-28 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.19)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.18...v1.0.0-beta.19)
+
 - Tell the pinned and field columns in the vault grid apart by the names
   Item and Item fields
   ([#679](https://github.com/tnek213/bwtidy/pull/679))
