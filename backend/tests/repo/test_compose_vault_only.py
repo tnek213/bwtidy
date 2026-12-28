@@ -65,7 +65,7 @@ def merged() -> dict[str, Any]:
 
 
 def test_the_override_adds_two_sidecars(merged):
-    assert sorted(merged["services"]) == ["bwtidy", *SIDECARS]
+    assert sorted(merged["services"]) == ["bwtidy", "vault-config", *SIDECARS]
 
 
 def test_bwtidy_is_only_on_internal_networks(merged):
@@ -102,6 +102,13 @@ def test_the_sidecars_run_read_only_without_capabilities(merged):
     assert "cap_add" not in merged["services"]["vault-gate"]
     assert merged["services"]["vault-dns"]["cap_add"] == ["NET_BIND_SERVICE"]
     assert merged["services"]["vault-gate"]["user"] == "101:101"
+
+
+def test_the_sidecars_receive_configs_through_readable_named_volumes(merged):
+    assert merged["services"]["vault-dns"]["volumes"][0]["target"] == "/etc/coredns"
+    assert merged["services"]["vault-gate"]["volumes"][0]["target"] == "/config"
+    assert merged["services"]["vault-config"]["network_mode"] == "none"
+    assert merged["services"]["vault-config"]["read_only"] is True
 
 
 def test_vault_gate_has_a_health_check_like_bwtidy(merged):

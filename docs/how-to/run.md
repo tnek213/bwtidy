@@ -220,6 +220,9 @@ flowchart LR
 The override needs the folder `vault-only/` beside it, so run it from a clone
 (see [Start it](#start-it)). Then start bwtidy with both files.
 
+An init container writes the two configs into named volumes with readable
+modes, so a restrictive checkout umask cannot block the sidecars.
+
 ```sh
 docker compose -f compose.yaml -f compose.vault-only.yaml up -d
 ```
