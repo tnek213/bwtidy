@@ -889,10 +889,15 @@ test carries the marker `tutorial` with its page, and
 the docs' nav and that only that fixture puts the vault back. Times, backup
 names and backup sizes differ from run to run, and a hidden cell
 (`data-shot-hide`) keeps its width, so the table still sizes its column by
-the real text. A shot that shows them routes the API through `FixedValues`
-(`docs_shots.py`, through `page.route`) instead of hiding the cells: it maps
-them onto fixed ones, times in their order. `test_tutorials.py` does so for
-its Queue and Change log shots, `test_explanation.py` for its Change log row.
+the real text. The Change log shots in `test_tutorials.py` and
+`test_explanation.py` use `page.route` with `FixedValues` in `docs_shots.py`
+to replace those values and keep the times in order.
+
+The grid loads pending edits into the same cache as the Queue page. Your
+first cleanup routes pending requests through `fixed_queue` before the first
+edit. Each edit gets its time in queue order even if both arrive in the same
+second. The test waits for both lines to show their fixed times in order
+before it takes the Queue screenshot.
 
 The full run deletes every image in `docs/images` first, so an image no test
 takes any more is gone. A run of some tests (`-k NAME` or a test path)

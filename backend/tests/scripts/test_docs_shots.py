@@ -11,6 +11,7 @@ from tests.support.docs_shots import (
     ShotError,
     check_name,
     clip,
+    fixed_queue,
     images_dir,
     shot,
 )
@@ -162,3 +163,16 @@ def test_a_shot_scrolls_every_switch_back_before_it_measures(monkeypatch, tmp_pa
 def test_the_switches_script_scrolls_each_switch_root_to_its_start():
     assert "document.querySelectorAll('.MuiSwitch-root')" in UNSCROLL_SWITCHES
     assert "scrollTo(0, 0)" in UNSCROLL_SWITCHES
+
+
+def test_pending_edits_keep_their_times_as_the_queue_grows_even_in_one_second():
+    times = ["2026-11-17T09:41:12Z", "2026-11-17T09:41:35Z"]
+    entries = [
+        {"id": 1, "createdAt": "2026-12-01T12:00:00Z", "summary": "Rename"},
+        {"id": 2, "createdAt": "2026-12-01T12:00:00Z", "summary": "Merge"},
+    ]
+    first = {"id": 1, "createdAt": times[0], "summary": "Rename"}
+    second = {"id": 2, "createdAt": times[1], "summary": "Merge"}
+    assert fixed_queue([], times) == []
+    assert fixed_queue(entries[:1], times) == [first]
+    assert fixed_queue(entries, times) == [first, second]
