@@ -99,7 +99,7 @@ COPY --from=bitwarden-cli-source /src/clients/apps/cli/build node_modules/@bitwa
 COPY --from=bitwarden-cli-source /src/SOURCE /src/clients/LICENSE_GPL.txt node_modules/@bitwarden/cli/
 COPY --from=bitwarden-cli-source /src/sdk-internal node_modules/@bitwarden/cli/sdk-internal
 
-FROM python:3.15-slim-trixie@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f AS python
+FROM python:3.15-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS python
 
 ## the documentation site the gateway serves at /docs/, built strictly with the Zensical that
 ## backend/uv.lock pins (the backend's group docs, without bwtidy and its dependencies)
