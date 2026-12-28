@@ -367,6 +367,7 @@ SLOWEST = [
 SLOWEST_BOUND_SECONDS = 0.4
 
 
+@pytest.mark.timing
 @pytest.mark.parametrize("whole_value", [True, False], ids=["whole", "part"])
 @pytest.mark.parametrize("pattern,value", SLOWEST)
 def test_the_slowest_pattern_stays_within_the_bound(
@@ -383,6 +384,7 @@ def test_the_slowest_pattern_stays_within_the_bound(
     assert result.steps <= 3 * compiled.states * (LIMITS.max_value_len + 1)
 
 
+@pytest.mark.timing
 def test_an_evil_pattern_is_no_slower_than_any_other() -> None:
     compiled = compile_pattern("(a+)+(a*)*(a|a)*b")
     best = float("inf")

@@ -24,11 +24,11 @@ and e2e tests run on is in [The dev vault](dev-vault.md).
 `scripts/ci` defaults to the normal tier. Choose a tier explicitly when you
 want the quick or deep checks.
 
-| Tier   | Command                    | What it runs                                                             |
-| ------ | -------------------------- | ------------------------------------------------------------------------ |
-| Quick  | `scripts/ci --tier quick`  | Only the groups and steps the change touches                             |
-| Normal | `scripts/ci --tier normal` | Every fast check and the integration and e2e files that cover the change |
-| Deep   | `scripts/ci --tier deep`   | Every fast check, all dev suites and the demo stack test                 |
+| Tier   | Command                    | What it runs                                                                                  |
+| ------ | -------------------------- | --------------------------------------------------------------------------------------------- |
+| Quick  | `scripts/ci --tier quick`  | Only the groups and steps the change touches                                                  |
+| Normal | `scripts/ci --tier normal` | Every fast check and the integration and e2e files that cover the change                      |
+| Deep   | `scripts/ci --tier deep`   | Every fast check, [the test coverage](#test-coverage), all dev suites and the demo stack test |
 
 Use the quick tier while preparing a branch push. Use the normal tier before a
 commit and before a push to main or a tag. Use the deep tier to run every
@@ -51,7 +51,8 @@ the other groups.
 
 After the fast checks the normal tier runs the [selected dev
 tests](#how-the-normal-tier-scopes-the-dev-tests). Both tiers reset the dev
-stacks they use before running any dev tests. The deep tier runs
+stacks they use before running any dev tests. The deep tier first measures
+[the test coverage](#test-coverage) with `scripts/coverage`. Then it runs
 `scripts/integration`, `scripts/e2e` and `scripts/docs-shots` on one pool of
 the worktree's dev stacks. When memory and cores allow several stacks, the
 e2e suite runs while another stack takes the screenshots and then runs
@@ -352,6 +353,34 @@ for a second of real time. `scripts/ci` sizes the vitest workers
 for the free cores and memory beside pytest
 ([The check tiers](#the-check-tiers)). A `VITEST_MAX_WORKERS` you set yourself
 wins.
+
+## Test coverage
+
+`scripts/coverage` measures how much of the code the host suites run:
+
+- the backend's `tests/unit`, `tests/scripts` and `tests/repo` over the
+  package `bwtidy`, with coverage.py through pytest-cov
+- the demo's pytest suite over the package `bwtidy_demo`, with the same tools
+- the frontend's vitest suite over `frontend/src`, with V8 through
+  `@vitest/coverage-v8` (the section `coverage` of `frontend/vite.config.ts`)
+
+Each part must cover at least 90% of its statements. The script prints the
+percentages of statements and branches of each part. Branches are reported
+and not enforced. It fails when a part is below the floor or a test fails.
+It writes its data and reports to a temporary directory under `TMPDIR`, so
+nothing lands in the repo.
+
+The workflow `coverage.yml` runs it on every push to main and every pull
+request. It is not a required check. The deep tier of `scripts/ci` runs it
+after the fast checks, and the quick and normal tiers leave it out. To measure
+locally, run `scripts/coverage`. Name parts to measure only those, as in
+`scripts/coverage backend frontend`.
+
+The integration and e2e tests are not measured, since the app then runs in
+the dev stack's container. Tracing slows the code, so a test that asserts how
+long code takes carries the marker `timing`
+(`@pytest.mark.timing`). `scripts/coverage` skips those tests and every other
+run keeps them.
 
 ## Vault values in a failure
 

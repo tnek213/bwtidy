@@ -3,7 +3,7 @@
 
   scripts/ci                              run the normal tier (fast checks and relevant dev tests)
   scripts/ci --tier quick                 check only what the change from origin/main touches
-  scripts/ci --tier deep                  fast checks, all dev suites and the demo stack test
+  scripts/ci --tier deep                  fast checks, coverage, all dev suites, demo stack test
   scripts/ci --fix                        let markdownlint and ruff fix what they can first
   scripts/ci --group backend              run one normal tier group
   scripts/ci --changed-groups [REF]       list groups touched since the merge base with REF
@@ -12,8 +12,9 @@ The normal tier checks the version and its copies, the lock files, the third-par
 the docs and their links, the generated MCP reference and the docs site. It checks backend lint,
 format, types and import contracts, and runs its unit, script and repo tests. It checks demo lint,
 format, types and tests, and frontend lint, dependencies, exports, build and tests. It also runs
-integration and e2e files that cover the change. The deep tier runs the full integration, e2e,
-docs screenshot and demo stack suites.
+integration and e2e files that cover the change. The deep tier measures the test coverage after
+the fast checks (scripts/coverage) and runs the full integration, e2e, docs screenshot and demo
+stack suites.
 
 The quick tier compares the working tree with the merge base of HEAD and origin/main. A changed
 area selects its group. Backend source also selects the unit test directory that mirrors its
@@ -254,6 +255,8 @@ CHECKS = [
     Check("npm build", FRONTEND, npm("build"), group="frontend"),
     Check("npm test", FRONTEND, npm("test"), env=vitest_env, group="frontend"),
 ]
+
+COVERAGE_CHECK = Check("coverage", ROOT, [str(SCRIPTS / "coverage")], group="coverage")
 
 DEMO_STACK_CHECK = Check(
     "demo-stack", ROOT, [str(SCRIPTS / "demo-stack"), "test"], group="demo-stack"
@@ -643,6 +646,8 @@ def main(args: list[str]) -> int:
     if not run_groups(groups, options.fix):
         return 1
     deep = options.tier == "deep"
+    if deep and not run_groups([("coverage", [COVERAGE_CHECK])], options.fix):
+        return 1
     if options.group is None and (deep or options.tier == "normal"):
         selection = suite_scope.select(None if deep else changed_files())
         for phase in dev_phases(selection, deep, stacks.default_stacks()):

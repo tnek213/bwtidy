@@ -37,6 +37,10 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # vitest and its coverage provider (scripts/coverage) only work at the same version, so they
+      # move in one pull request, a new major version too
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
       npm-minor-and-patch:
         patterns: ["*"]
         update-types: [minor, patch]

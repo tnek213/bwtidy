@@ -453,6 +453,7 @@ def refused_log(env: GatewayEnv, path: Path) -> None:
     assert path.is_dir()
 
 
+@pytest.mark.timing
 def test_a_fifo_at_worker_log_is_refused_at_once(tmp_path: Path):
     path = existing_account(tmp_path)
     os.mkfifo(path / WORKER_LOG)
