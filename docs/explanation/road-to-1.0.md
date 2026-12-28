@@ -34,8 +34,9 @@ gate that is already done.
   vault data. The same weeks have no release with a security fix of bwtidy
   itself or of a dependency that affects bwtidy in practice. The weeks start
   again with each such release. For now they count from
-  [1.0.0-beta.16](../releases.md#100-beta16), which fixed a vault restore that
-  left out an attachment.
+  [1.0.0-beta.16](../releases.md#100-beta16) of 2026-12-21, which fixed a vault
+  restore that left out an attachment. If no such release comes before, the
+  gate holds on 2027-01-18.
 - On the day the beta is to become a release candidate:
 
     - no open security advisory of bwtidy
@@ -58,3 +59,14 @@ The release candidate becomes 1.0.0 after 4 weeks with no serious bug,
 counted from the first release candidate. The
 [Works for me discussion](https://github.com/tnek213/bwtidy/discussions/16)
 stays a place for feedback, and no gate depends on it.
+
+The release notes of 1.0.0 repeat every bullet of the betas and release
+candidates with their thanks to contributors. Once 1.0.0 is out, each beta and
+release candidate is removed when it is 60 days old. One that is already older
+is removed at once. Removing a version deletes:
+
+- its git tag
+- its tag and image on Docker Hub
+- its section in the release notes
+
+Until then its bullets appear twice in the release notes.
