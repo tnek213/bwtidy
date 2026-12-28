@@ -29,7 +29,7 @@ bwtidy is for people who want their Bitwarden or Vaultwarden vault to follow
 standards they define themselves. It helps them apply those standards
 consistently across the vault. The rest of the docs call it "your vault" and
 the Bitwarden or Vaultwarden server it is on "your server". bwtidy is tested
-with Vaultwarden 1.37.5 and shows a warning when your server is an older
+with Vaultwarden 1.38.0 and shows a warning when your server is an older
 Vaultwarden.
 
 <!-- end of intro -->

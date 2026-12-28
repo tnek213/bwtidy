@@ -2,7 +2,7 @@
 
 bwtidy runs as one Docker container with the official Bitwarden CLI inside. It
 works with a vault on a Bitwarden or Vaultwarden server. bwtidy is tested with
-Vaultwarden 1.37.5. When your server is an older Vaultwarden or bwtidy cannot
+Vaultwarden 1.38.0. When your server is an older Vaultwarden or bwtidy cannot
 read its version, the web UI shows a warning once per session. Changes still go
 through but may fail. You need Docker with Compose. The usual way is the
 ready-made image `docker.io/tnek213/bwtidy` from Docker Hub. `compose.yaml`

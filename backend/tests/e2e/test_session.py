@@ -6,7 +6,7 @@ from support.login import EMAIL, SERVER, log_out, log_out_dialog, unlock, web_lo
 from support.pages import UNLOCK_TIMEOUT, grid
 
 WARNING = (
-    "Your Vaultwarden server runs 1.36.0, older than 1.37.5, the version bwtidy is tested with."
+    "Your Vaultwarden server runs 1.36.0, older than 1.38.0, the version bwtidy is tested with."
     " Changes may fail. Update the server to be safe."
 )
 

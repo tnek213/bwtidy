@@ -41,7 +41,7 @@ bwtidy asks your server itself which Vaultwarden version it runs. It reads
 `/api/config` and `/api/version` with the certificates the CLI trusts. Both
 answer without a login. Bitwarden's own servers are never asked.
 
-bwtidy is tested with Vaultwarden 1.37.5. An older Vaultwarden gets a warning
+bwtidy is tested with Vaultwarden 1.38.0. An older Vaultwarden gets a warning
 once per session in the web UI and in the answer of the MCP tool
 `list_proposals`. So does a Vaultwarden whose version bwtidy cannot read.
 Changes still go through but may fail.

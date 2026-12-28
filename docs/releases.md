@@ -11,6 +11,9 @@ Changes on main that are not yet in a versioned Docker image.
 - Tell the pinned and field columns in the vault grid apart by the names
   Item and Item fields
   ([#679](https://github.com/tnek213/bwtidy/pull/679))
+- See the warning about an older Vaultwarden on servers older than 1.38.0, the
+  release bwtidy is now tested with
+  ([#692](https://github.com/tnek213/bwtidy/pull/692))
 
 ## 1.0.0-beta.18
 

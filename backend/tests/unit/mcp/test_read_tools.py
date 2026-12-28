@@ -439,7 +439,7 @@ def test_list_proposals_passes_on_the_warning_about_an_old_vaultwarden(env: AppE
     env.session.server = ServerVersion(vaultwarden=True, release=(1, 36, 0))
     answer = data(env, "list_proposals")
     assert answer["serverWarning"] == (
-        "Your Vaultwarden server runs 1.36.0, older than 1.37.5, the version bwtidy is tested"
+        "Your Vaultwarden server runs 1.36.0, older than 1.38.0, the version bwtidy is tested"
         " with. Changes may fail. Update the server to be safe."
     )
     assert answer["proposals"] == []
