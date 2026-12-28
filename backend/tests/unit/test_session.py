@@ -1175,6 +1175,7 @@ def test_a_session_end_waits_for_the_background_backups_bw_and_sends_it_no_sigte
     assert env.exits == [True]
 
 
+@pytest.mark.timing
 def test_a_session_end_cancels_a_background_backup_still_running_after_the_limit(
     with_login: CliEnv,
     tmp_path: Path,

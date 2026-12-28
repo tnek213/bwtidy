@@ -300,7 +300,9 @@ def test_only_the_needed_stack_is_prepared_for_one_browser_file(ci, monkeypatch)
 
 
 @pytest.mark.parametrize("count", [1, 3])
-def test_the_deep_tier_prepares_one_pool_and_runs_all_four_suites(ci, monkeypatch, count):
+def test_the_deep_tier_measures_coverage_and_runs_all_four_suites_on_one_pool(
+    ci, monkeypatch, count
+):
     calls = []
     resets = []
     monkeypatch.setattr(ci, "ensure_deps", lambda checks: None)
@@ -312,10 +314,12 @@ def test_the_deep_tier_prepares_one_pool_and_runs_all_four_suites(ci, monkeypatc
     assert ci.main(["--tier", "deep"]) == 0
 
     assert list(calls[0]) == list(ci.GROUP_NAMES)
-    [prepare] = calls[1]["prepare dev stacks"]
+    [coverage] = calls[1]["coverage"]
+    assert coverage.argv == [str(ci.SCRIPTS / "coverage")]
+    [prepare] = calls[2]["prepare dev stacks"]
     prepare.argv()
     assert resets == [list(range(1, count + 1))]
-    groups = calls[2]
+    groups = calls[3]
     if count == 1:
         [shots, reset, integration, reset_again, e2e] = groups["dev stacks"]
         reset_again.argv()
@@ -328,7 +332,7 @@ def test_the_deep_tier_prepares_one_pool_and_runs_all_four_suites(ci, monkeypatc
     assert integration.argv[1:] == ["--stacks", "1"]
     assert shots.env(False)["BWTIDY_STACK"] == integration.env(False)["BWTIDY_STACK"] == str(count)
     assert e2e.argv[1:] == ["--prepared", "--stacks", str(max(1, count - 1))]
-    [demo] = calls[3]["demo-stack"]
+    [demo] = calls[4]["demo-stack"]
     assert demo.argv[1:] == ["test"]
 
 
@@ -460,6 +464,7 @@ def test_each_groups_output_is_buffered_and_printed_together(ci, capfd):
     assert "ci: backend group\n--> two\ntwo output\n" in out
 
 
+@pytest.mark.timing
 def test_a_failed_group_stops_the_other_groups(ci, capfd):
     groups = [
         ("repo", [ci.Check("failure", ci.ROOT, [sys.executable, "-c", "raise SystemExit(1)"])]),

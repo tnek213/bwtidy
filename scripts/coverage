@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""coverage: measure the test coverage of the backend, the demo and the frontend.
+
+  scripts/coverage              measure all three parts
+  scripts/coverage PART ...     measure only the parts named (backend, demo, frontend)
+
+The backend runs tests/unit, tests/scripts and tests/repo under coverage.py through pytest-cov,
+with pytest-xdist workers sized as scripts/ci sizes them. The demo runs its pytest suite the same
+way. The frontend runs vitest with its V8 coverage (the test section of frontend/vite.config.ts).
+Tests with the marker timing are left out, as tracing slows the code they time. Every run starts
+from a clean measurement and writes its data and reports to a temporary directory (TMPDIR),
+never into the repo.
+
+It prints the percentages of statements and branches of each part and exits 1 when a test fails
+or a part covers less than 90% of its statements. Branches are reported, not enforced.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+from typing import NamedTuple
+
+from devlib.paths import ROOT, load_script
+
+ci = load_script("ci")
+
+FLOOR = 90.0
+USAGE = "usage: coverage [backend|demo|frontend ...]"
+
+
+class Percent(NamedTuple):
+    statements: float
+    branches: float
+
+
+class Part(NamedTuple):
+    """One part: where it runs, its command in a scratch directory and how to read its result."""
+
+    name: str
+    cwd: Path
+    argv: Callable[[Path], list[str]]
+    env: Callable[[Path], dict[str, str]]
+    read: Callable[[Path, str], Percent | None]
+
+
+class Result(NamedTuple):
+    name: str
+    returncode: int
+    percent: Percent | None
+
+
+def share(covered: int, total: int) -> float:
+    return 100.0 if total == 0 else 100.0 * covered / total
+
+
+def read_coverage_json(path: Path) -> Percent | None:
+    """The totals of a JSON report of coverage.py, None when it is missing or unreadable."""
+    try:
+        totals = json.loads(path.read_text())["totals"]
+        return Percent(
+            share(totals["covered_lines"], totals["num_statements"]),
+            share(totals["covered_branches"], totals["num_branches"]),
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def read_vitest_summary(output: str) -> Percent | None:
+    """The totals of vitest's text-summary reporter, None when it printed none."""
+    found = {}
+    for kind in ("Statements", "Branches"):
+        match = re.search(rf"^{kind}\s*:\s*([\d.]+)%", output, re.MULTILINE)
+        if match is None:
+            return None
+        found[kind] = float(match.group(1))
+    return Percent(found["Statements"], found["Branches"])
+
+
+def python_part(name: str, project: Path, package: str, paths: tuple[str, ...]) -> Part:
+    def argv(scratch: Path) -> list[str]:
+        return ci.uv(
+            "pytest",
+            *paths,
+            *backend_args(project),
+            f"--cov={package}",
+            "--cov-branch",
+            "--cov-report=term",
+            f"--cov-report=json:{scratch / f'{name}.json'}",
+        )
+
+    def env(scratch: Path) -> dict[str, str]:
+        base = ci.pytest_env(None) if project == ci.BACKEND else dict(os.environ)
+        ## coverage.py writes its data file into the working directory unless told otherwise
+        return {**base, "COVERAGE_FILE": str(scratch / f"{name}.coverage")}
+
+    def read(scratch: Path, output: str) -> Percent | None:
+        return read_coverage_json(scratch / f"{name}.json")
+
+    return Part(name, project, argv, env, read)
+
+
+def backend_args(project: Path) -> list[str]:
+    """The backend's options: no timing tests, no testmon and the workers scripts/ci gives it."""
+    if project != ci.BACKEND:
+        return []
+    workers = os.environ.get("PYTEST_WORKERS", "auto")
+    ## testmon would leave out tests it thinks unchanged and lower the number
+    return ["-m", "not timing", "-p", "no:testmon", "-n", workers, "--dist", "worksteal"]
+
+
+def frontend_part() -> Part:
+    def argv(scratch: Path) -> list[str]:
+        return [
+            "npx",
+            "vitest",
+            "run",
+            "--coverage.enabled",
+            f"--coverage.reportsDirectory={scratch / 'frontend'}",
+        ]
+
+    def env(scratch: Path) -> dict[str, str]:
+        return ci.vitest_env(None)
+
+    def read(scratch: Path, output: str) -> Percent | None:
+        return read_vitest_summary(output)
+
+    return Part("frontend", ci.FRONTEND, argv, env, read)
+
+
+PARTS = {
+    "backend": python_part("backend", ci.BACKEND, "bwtidy", ci.TEST_PATHS),
+    "demo": python_part("demo", ci.DEMO, "bwtidy_demo", ()),
+    "frontend": frontend_part(),
+}
+## the ci group whose dependencies each part needs (ci.ensure_deps)
+GROUPS = {"backend": "pytest", "demo": "demo", "frontend": "frontend"}
+
+
+def run_command(argv: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:
+    """Run argv, show its output as it comes and return its exit code and output."""
+    with subprocess.Popen(
+        argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+    ) as process:
+        assert process.stdout is not None
+        lines = []
+        for line in process.stdout:
+            sys.stdout.write(line)
+            sys.stdout.flush()
+            lines.append(line)
+    return process.returncode, "".join(lines)
+
+
+def run_part(part: Part, scratch: Path) -> Result:
+    print(f"--> coverage of the {part.name}", flush=True)
+    returncode, output = run_command(part.argv(scratch), part.cwd, part.env(scratch))
+    return Result(part.name, returncode, part.read(scratch, output))
+
+
+def report(results: list[Result]) -> int:
+    """Print a line per part, 1 when a test failed or a part is below the floor, else 0."""
+    status = 0
+    for result in results:
+        if result.percent is None:
+            print(f"coverage: {result.name}: no coverage report", file=sys.stderr)
+            status = 1
+            continue
+        statements, branches = result.percent
+        print(
+            f"coverage: {result.name}: {statements:.1f}% of statements, {branches:.1f}% of branches"
+        )
+        if statements < FLOOR:
+            print(
+                f"coverage: {result.name} covers less than {FLOOR:.0f}% of its statements",
+                file=sys.stderr,
+            )
+            status = 1
+        if result.returncode != 0:
+            print(
+                f"coverage: {result.name}: its run failed with exit code {result.returncode}",
+                file=sys.stderr,
+            )
+            status = 1
+    return status
+
+
+def main(args: list[str]) -> int:
+    names = args or list(PARTS)
+    if any(name not in PARTS for name in names) or len(set(names)) != len(names):
+        print(USAGE, file=sys.stderr)
+        return 2
+    ci.ensure_deps([ci.Check(name, ROOT, [], group=GROUPS[name]) for name in names])
+    with tempfile.TemporaryDirectory(prefix="bwtidy-coverage-") as scratch:
+        results = [run_part(PARTS[name], Path(scratch)) for name in names]
+    return report(results)
+
+
+if __name__ == "__main__":
+    os.chdir(ROOT)
+    sys.exit(main(sys.argv[1:]))

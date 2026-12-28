@@ -1,0 +1,49 @@
+# Measures the test coverage of the backend, the demo and the frontend (scripts/coverage) on every
+# push to main, every pull request and on demand. It fails when a part covers less than 90% of its
+# statements. It is not a required check.
+name: Coverage
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        # the whole history with its tags, as the backend pytest job of ci.yml checks out
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # setup-uv publishes no major version tag, only full versions
+      # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            backend/uv.lock
+            demo/uv.lock
+      # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # The docs script tests render diagrams with the same font as the docs build.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+      # the browser tests of the demo's pages (demo/tests/browser.py)
+      - run: uv run --locked playwright install --with-deps chromium
+        working-directory: demo
+      - run: scripts/coverage

@@ -30,6 +30,7 @@ dev = [
     "import-linter>=2.17,<3",
     "playwright>=1.64.1,<2",
     "pytest>=9.0,<10",
+    "pytest-cov>=7.1.0,<8",
     "pytest-testmon>=2.3.0,<3",
     "pytest-xdist>=3.8.0,<4",
     "pyyaml>=6.0.4,<7",
@@ -96,6 +97,8 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "S"]
 "../docs/restore.py" = ["S101", "S603"]
 ## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
 "../scripts/ci" = ["S603", "S607"]
+## S101 asserts only narrow a type for the checker, none validates outside input. S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
+"../scripts/coverage" = ["S101", "S603", "S607"]
 ## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
 "../scripts/debian-patches" = ["S603", "S607"]
 ## S603 runs fixed commands as an argument list without a shell, arguments come from the repo or the developer own command line. S607 starts a tool by name from PATH on purpose, as the developer own shell would
@@ -169,6 +172,7 @@ markers = [
     "bw_cli: runs a fake bw executable of its own, so conftest leaves the CLI calls alone",
     "real_scrypt: uses the real scrypt of pyrage, no stand-in",
     "tutorial(page): the docs test of the tutorial on that docs page, run in the docs order on one vault",
+    "timing: asserts how long code takes, a bound the tracing of scripts/coverage would break, which leaves it out",
 ]
 
 [tool.importlinter]

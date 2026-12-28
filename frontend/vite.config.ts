@@ -1,4 +1,6 @@
 /// <reference types="vitest/config" />
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -22,5 +24,20 @@ export default defineConfig({
     // own message first.
     testTimeout: 10_000,
     setupFiles: ['./src/test-setup.ts'],
+    // Only scripts/coverage turns it on (--coverage.enabled). Its reports go to a temporary
+    // directory, never into the repo.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: [
+        'src/**/*.test.{ts,tsx}',
+        'src/test-setup.ts',
+        'src/test-utils.tsx',
+        'src/grid/testSupport.tsx',
+      ],
+      reporter: ['text-summary', 'text'],
+      reportsDirectory: join(tmpdir(), 'bwtidy-frontend-coverage'),
+      thresholds: { statements: 90 },
+    },
   },
 })
