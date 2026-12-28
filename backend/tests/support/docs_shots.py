@@ -265,8 +265,8 @@ def shot(
 
 
 ## Times, backup names and sizes differ from run to run: a test whose shot shows them routes the
-## page's API requests through a FixedValues (a hidden cell keeps its width, so the table would
-## still size its column by the real text).
+## page's API requests through fixed_queue or FixedValues (a hidden cell keeps its width, so the
+## table would still size its column by the real text).
 ## the time of a change or a queue entry, and the time of a backup
 CHANGE_KEYS = {"at", "createdAt", "decidedAt"}
 BACKUP_KEYS = {"time"}
@@ -299,6 +299,11 @@ def backup_time(name: str) -> datetime | None:
     if found is None:
         return None
     return datetime.strptime(found.group(1), BACKUP_FORMAT).replace(tzinfo=UTC)
+
+
+def fixed_queue(entries: list[dict[str, Any]], times: Sequence[str]) -> list[dict[str, Any]]:
+    """Give pending edits their times in queue order, even when two arrive in one second."""
+    return [{**entry, "createdAt": times[i]} for i, entry in enumerate(entries)]
 
 
 class FixedValues:

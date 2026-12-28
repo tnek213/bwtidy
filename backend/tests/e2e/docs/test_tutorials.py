@@ -19,8 +19,8 @@ shows real proposals. The token is never printed.
 
 The auto-commit waits the product's 180 s while a tutorial runs, so the edits wait for Commit
 now as in the tutorial, and is set back after. Times, backup names and backup sizes differ from
-run to run, so the Queue and the Change log show fixed ones (FixedValues), the times in their
-order. The Change log of Your first template names the trashed notes by their ids, which the
+run to run, so the Queue and the Change log show fixed ones with the times in their order.
+The Change log of Your first template names the trashed notes by their ids, which the
 seeding makes anew, so it shows made-up ones. The MCP token's expiry and the port of the MCP URL
 differ too, so its dialog shows fixed ones.
 """
@@ -54,6 +54,7 @@ from support.queue_page import APPROVE_TIMEOUT, approve_result, mcp_switch
 from tests.support.docs_shots import (
     GROUP,
     FixedValues,
+    fixed_queue,
     hide_revision_dates,
     shot,
     wait_for_grid,
@@ -137,8 +138,7 @@ NEW_NAME = "City library"
 FIELD_ITEM = "Old webshop"
 FIELD = "fields.Password"
 NEW_FIELD = "password"
-## the newest instant the Queue and the Change log show
-CLEANUP_QUEUE_NEWEST = datetime(2026, 11, 17, 9, 41, 35, tzinfo=UTC)
+CLEANUP_QUEUE_TIMES = ["2026-11-17T09:41:12Z", "2026-11-17T09:41:35Z"]
 CLEANUP_CHANGE_LOG_NEWEST = datetime(2026, 11, 17, 9, 42, 44, tzinfo=UTC)
 
 
@@ -207,6 +207,13 @@ def clean_up(page: Page, api: Api) -> None:
         around=[search, header, name],
         highlight=[name],
     )
+
+    def pending(route: Route) -> None:
+        response = route.fetch()
+        route.fulfill(response=response, json=fixed_queue(response.json(), CLEANUP_QUEUE_TIMES))
+
+    ## The grid fills the Queue page's cache as soon as the first edit goes in.
+    page.route("**/api/queue?status=pending", pending)
     page.keyboard.press("Enter")
     commit = page.get_by_role("button", name="Commit now", exact=True)
     expect(commit).to_be_visible()
@@ -250,9 +257,6 @@ def clean_up(page: Page, api: Api) -> None:
     hide_empty.uncheck()
     search.fill("")
 
-    fixed = FixedValues(CLEANUP_QUEUE_NEWEST)
-    fixed.learn(api.get("/api/queue"))
-    page.route(re.compile(r"/api/queue\?status="), fixed.route)
     queue = page.get_by_role("button", name=re.compile(r"^Queue, 2 unsaved edits"))
     expect(queue).to_be_visible()
     queue.click()
@@ -261,14 +265,20 @@ def clean_up(page: Page, api: Api) -> None:
     expect(page.get_by_role("tooltip")).to_have_count(0)
     entries = page.locator("[data-testid^='queue-entry-']")
     expect(entries).to_have_count(2)
+    first, second = page.evaluate(
+        "times => times.map(time => new Date(time).toLocaleString())", CLEANUP_QUEUE_TIMES
+    )
+    summaries = entries.locator("p").filter(has_text="from ui")
+    expect(summaries).to_have_text(
+        [f"#1 · from ui · {first} · setLeaf", f"#2 · from ui · {second} · mergeColumns"]
+    )
     ## down to the second entry's summary and its line below, the table under it is long
-    second = entries.nth(1).locator("p").filter(has_text="from ui")
     app_bar = page.locator("header").first
     shot(
         page,
         "tutorial-queue",
         frame="band",
-        around=[app_bar, second],
+        around=[app_bar, summaries.last],
         margin=(16, 12),
         highlight=[commit],
     )
