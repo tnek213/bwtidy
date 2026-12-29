@@ -141,19 +141,50 @@ def test_integration_exports_the_parent_spool_and_stack(integration, parent_run,
     calls = []
 
     def run(command, **kwargs):
-        calls.append(command)
+        calls.append((command, kwargs.get("env")))
         return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setenv("BWTIDY_STACK", "2")
     monkeypatch.setattr(subprocess, "run", run)
     assert integration.main(["tests/integration/test_grid.py"]) == 0
-    command = calls[-1][4]
-    assert "export BWTIDY_TEST_HISTORY_SPOOL=/src/backend/.test-history/parent " in command
-    assert "BWTIDY_TEST_HISTORY_SUITE=integration " in command
-    assert "BWTIDY_STACK=2 " in command
-    assert "/src/backend/tests/support/recorder" in command
-    assert "-p bwtidy_test_history" in command
+    argv, env = calls[-1]
+    assert argv[1:5] == ["exec", "--test-history", "sh", "-c"]
+    assert env[test_history.SPOOL] == "/src/backend/.test-history/parent"
+    assert env[test_history.SUITE] == "integration"
+    assert env[stacks.STACK_VAR] == "2"
+    assert env[test_history.SPOOL] not in " ".join(argv)
+    assert "BWTIDY_" not in argv[5]
+    assert "/src/backend/tests/support/recorder" in argv[5]
+    assert "-p bwtidy_test_history" in argv[5]
     assert not Path(os.environ[test_history.DATABASE]).exists()
+
+
+@pytest.mark.parametrize("root", [False, True])
+@pytest.mark.parametrize("recording", [False, True])
+def test_dev_vault_forwards_only_the_recorder_variable_names(
+    load_script, monkeypatch, parent_run, root, recording
+):
+    vault = load_script("dev-vault")
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(vault.sys.stdin, "isatty", lambda: False)
+    args = ["exec"]
+    flags = ["-T"]
+    if root:
+        args.append("--root")
+        flags.extend(["--user", "0"])
+    if recording:
+        args.append("--test-history")
+        flags.extend(["-e", test_history.SPOOL, "-e", test_history.SUITE, "-e", stacks.STACK_VAR])
+    assert vault.main(args) == 2
+    assert vault.main([*args, "pytest"]) == 0
+    [command] = calls
+    assert command[command.index("exec") + 1 :] == [*flags, "app", "pytest"]
 
 
 @pytest.mark.parametrize("copy_fails", [False, True])
@@ -162,9 +193,12 @@ def test_root_history_is_copied_out_even_after_failure(
 ):
     calls = []
     directory = "/tmp/private"
+    environments = []
 
     def run(command, **kwargs):
         calls.append(command[1:])
+        if "--test-history" in command:
+            environments.append(kwargs["env"])
         if command[3:4] == ["find"]:
             if copy_fails:
                 raise subprocess.CalledProcessError(1, command)
@@ -177,11 +211,14 @@ def test_root_history_is_copied_out_even_after_failure(
     assert integration.main(["--root", "tests/integration/test_gateway.py"]) == 3
     create, pytest_call, copy, remove = calls[-4:]
     assert create == ["exec", "--root", "mktemp", "-d"]
-    assert pytest_call[:4] == ["exec", "--root", "sh", "-c"]
-    command = pytest_call[4]
-    assert f"BWTIDY_TEST_HISTORY_SPOOL={directory} " in command
-    assert "BWTIDY_TEST_HISTORY_SUITE=integration-root " in command
-    assert "BWTIDY_STACK=1 " in command
+    assert pytest_call[:5] == ["exec", "--root", "--test-history", "sh", "-c"]
+    [env] = environments
+    assert env[test_history.SPOOL] == directory
+    assert env[test_history.SUITE] == "integration-root"
+    assert env[stacks.STACK_VAR] == "1"
+    assert directory not in " ".join(pytest_call)
+    command = pytest_call[5]
+    assert "BWTIDY_" not in command
     assert f"PYTHONPATH={gateway.SOURCE_COPY}" in command
     assert "/src/backend/tests/support/recorder${PYTHONPATH:+:$PYTHONPATH}" in command
     assert "-p no:cacheprovider -p bwtidy_test_history" in command

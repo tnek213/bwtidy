@@ -28,7 +28,6 @@ It refuses to run on a stack without its venv: run a plain scripts/integration t
 
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -427,16 +426,13 @@ def collect_root_spool(directory: str, spool: Path) -> None:
         test_history.warn(error)
 
 
-def pytest_command(root: bool, spool: str | None) -> str:
+def pytest_command(root: bool, *, recording: bool) -> str:
     options = (AS_ROOT if root else PLAIN).copy()
-    if spool:
-        suite = "integration-root" if root else "integration"
+    if recording:
         options["env"] += (
-            f"export {test_history.SPOOL}={shlex.quote(spool)} {test_history.SUITE}={suite}"
-            f" {stacks.STACK_VAR}={stacks.stack_number()}"
-            ' PYTHONPATH="/src/backend/tests/support/recorder${PYTHONPATH:+:$PYTHONPATH}" && '
+            'export PYTHONPATH="/src/backend/tests/support/recorder${PYTHONPATH:+:$PYTHONPATH}" && '
         )
-        options["cache"] += "-p bwtidy_test_history "
+        options["cache"] += " ".join(test_history.PYTEST_PLUGIN) + " "
     return PYTEST.format(**options)
 
 
@@ -479,13 +475,24 @@ def run(args: list[str]) -> int:
         check=True,
     )
     spool = None
+    env = None
     host = os.environ.get(test_history.SPOOL)
     if host and test_history.enabled(os.environ):
         spool = root_spool() if root else f"/src/backend/.test-history/{Path(host).name}"
+    if spool:
+        command = pytest_command(root, recording=True)
+        exec_args.append("--test-history")
+        env = {
+            **os.environ,
+            test_history.SPOOL: spool,
+            test_history.SUITE: "integration-root" if root else "integration",
+            stacks.STACK_VAR: str(stacks.stack_number()),
+        }
+    else:
+        command = pytest_command(root, recording=False)
     try:
-        command = pytest_command(root, spool)
         return subprocess.run(
-            [str(DEV_VAULT), *exec_args, "sh", "-c", command, "sh", *pytest]
+            [str(DEV_VAULT), *exec_args, "sh", "-c", command, "sh", *pytest], env=env
         ).returncode
     finally:
         if root and spool and host:

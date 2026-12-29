@@ -292,11 +292,11 @@ def run(check: Check, fix: bool, workers: Workers | None = None) -> str | None:
         why = check.argv()
         return None if why is None else f"{check.label}: {why}"
     env = check.env(workers) if check.env else None
-    argv = check.argv
+    argv = check.argv.copy()
     if check.suite:
-        argv, env = test_history.recorder(
-            argv, env if env is not None else dict(os.environ), check.suite
-        )
+        if env is None:
+            env = dict(os.environ)
+        test_history.attach_recorder(argv, env, check.suite)
     if subprocess.run(argv, cwd=check.cwd, env=env).returncode == 0:
         return None
     hint = "(try scripts/ci --fix)" if check.fixable and not fix else check.hint

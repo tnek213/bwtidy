@@ -27,6 +27,7 @@ SPOOL = "BWTIDY_TEST_HISTORY_SPOOL"
 SUITE = "BWTIDY_TEST_HISTORY_SUITE"
 SPOOLS = ROOT / "backend/.test-history"
 RECORDER = ROOT / "backend/tests/support/recorder"
+PYTEST_PLUGIN = ("-p", "bwtidy_test_history")
 SCHEMA = """
 BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS runs (
@@ -363,11 +364,11 @@ def recorded(command: list[str], tier: str | None, action: Callable[[], int]) ->
         finish_run(code, interrupted)
 
 
-def recorder(argv: list[str], env: dict[str, str], suite: str) -> tuple[list[str], dict[str, str]]:
+def attach_recorder(argv: list[str], env: dict[str, str], suite: str) -> None:
+    """Configure a fresh command and environment in place for one test process."""
     if not enabled(env) or not env.get(SPOOL):
-        return argv, env
-    env = {**env, SUITE: suite}
+        return
+    env[SUITE] = suite
     if "pytest" in argv:
         env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(RECORDER), env.get("PYTHONPATH"))))
-        argv = [*argv, "-p", "bwtidy_test_history"]
-    return argv, env
+        argv.extend(PYTEST_PLUGIN)

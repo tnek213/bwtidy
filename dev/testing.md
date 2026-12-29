@@ -429,6 +429,11 @@ After a killed script the next run in this worktree recovers the finished
 tests and marks the old run interrupted. A recording error prints a warning
 and leaves the exit code alone.
 
+The recorder gets the spool path and suite name through the test process
+environment. For integration tests `scripts/dev-vault exec --test-history`
+asks Compose to forward those variables and the stack number by name.
+Their values stay out of the shell command.
+
 The root integration tests write to a private directory under `/tmp` in the
 app container. After pytest exits the host user copies the results into the
 run's spool and the script removes the private directory. Even a killed root

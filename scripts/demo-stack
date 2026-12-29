@@ -44,7 +44,7 @@ def test(args: list[str]) -> int:
     port = demo.up(ROOT)
     env = test_environment(port, dict(os.environ))
     runner = ["uv", "run", "--locked", "--quiet", "pytest"]
-    runner, env = test_history.recorder(runner, env, "demo-stack")
+    test_history.attach_recorder(runner, env, "demo-stack")
     command = [*runner, SUITE, *args]
     return subprocess.run(command, cwd=ROOT / "demo", env=env, check=False).returncode
 

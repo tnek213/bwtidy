@@ -120,7 +120,10 @@ def test_disabled_leaves_the_command_and_environment_alone(database, monkeypatch
     assert not history.start_run(["scripts/ci"], "normal", {})
     assert not database.exists()
     env = {key: value, history.SPOOL: "unused"}
-    assert history.recorder(["pytest"], env, "backend") == (["pytest"], env)
+    argv = ["pytest"]
+    history.attach_recorder(argv, env, "backend")
+    assert argv == ["pytest"]
+    assert env == {key: value, history.SPOOL: "unused"}
 
 
 def row(suite="backend", second=1):
@@ -242,7 +245,9 @@ def test_ci_and_coverage_attach_recorders_to_their_test_commands(
     monkeypatch.setattr(ci.subprocess, "run", record)
     for check in ci.CHECKS:
         if check.suite:
+            original = check.argv.copy()
             assert ci.run(check, False, ci.Workers(2, 3)) is None
+            assert check.argv == original
 
     def covered(argv, cwd, env):
         record(argv, cwd, env)
@@ -262,6 +267,8 @@ def test_ci_and_coverage_attach_recorders_to_their_test_commands(
     }
     for suite, (argv, env) in calls.items():
         assert env[history.RUN] == os.environ[history.RUN]
+        assert env[history.SPOOL] == os.environ[history.SPOOL]
+        assert env[history.SPOOL] not in " ".join(argv)
         if suite.startswith("frontend"):
             assert "-p" not in argv
         else:
@@ -316,9 +323,8 @@ def run_pytest(spool, code, workers=0):
         env["PYTHONPATH"] = env["ORIGINAL_PATH"] = str(spool)
     else:
         env.pop("PYTHONPATH", None)
-    argv, env = history.recorder(
-        [sys.executable, "-m", "pytest", "-n", str(workers)], env, "sample"
-    )
+    argv = [sys.executable, "-m", "pytest", "-n", str(workers)]
+    history.attach_recorder(argv, env, "sample")
     result = subprocess.run(argv, env=env, cwd=spool, capture_output=True, text=True, timeout=90)
     lines = [
         line

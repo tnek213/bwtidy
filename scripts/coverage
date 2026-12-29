@@ -158,9 +158,8 @@ def run_command(argv: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, s
 
 def run_part(part: Part, scratch: Path) -> Result:
     print(f"--> coverage of the {part.name}", flush=True)
-    argv, env = test_history.recorder(
-        part.argv(scratch), part.env(scratch), f"{part.name}-coverage"
-    )
+    argv, env = part.argv(scratch), part.env(scratch)
+    test_history.attach_recorder(argv, env, f"{part.name}-coverage")
     if part.name == "backend":
         ci.record_workers("pytest", env.get("PYTEST_WORKERS", env["PYTEST_XDIST_AUTO_NUM_WORKERS"]))
     if part.name == "frontend":

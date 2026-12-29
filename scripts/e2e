@@ -208,7 +208,8 @@ def run(args: list[str]) -> int:
                 stack, url, backends[stack], "e2e", log_path(stack), stop_label(stack)
             )
         env = pytest_env(urls)
-        runner, env = test_history.recorder(PYTEST, env, env.get(test_history.SUITE, "e2e"))
+        runner = PYTEST.copy()
+        test_history.attach_recorder(runner, env, env.get(test_history.SUITE, "e2e"))
         command = [*runner, *xdist_args(count), *pytest]
         code = subprocess.run(command, cwd=BACKEND_DIR, env=env).returncode
     finally:
