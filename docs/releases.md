@@ -8,7 +8,10 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- Run the image's Bitwarden CLI with node-forge 1.5.0, which fixes flaws in
+  how node-forge checks and issues certificates. They do not affect bwtidy, as
+  the CLI never handles a certificate with node-forge
+  ([#716](https://github.com/tnek213/bwtidy/pull/716))
 
 ## 1.0.0-beta.20
 
