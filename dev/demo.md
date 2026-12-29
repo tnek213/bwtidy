@@ -1318,7 +1318,9 @@ with the key as its value. The cookie is HttpOnly and SameSite=Strict with
 
 The answer is a 303 to `/demo` that takes the key out of the address bar. It
 renders no page and counts no view. A wrong key gets the same 303 without the
-cookie, so the answer tells no guess apart.
+cookie, so the answer tells no guess apart. The gateway's access log shows
+`uncounted=REDACTED` for every occurrence of the parameter, even for a wrong
+or empty key.
 
 Nothing that browser does on the demo is recorded:
 

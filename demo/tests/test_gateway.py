@@ -1149,6 +1149,45 @@ def ended_sample(env: Env) -> dict[str, Any]:
 UNCOUNTED_KEY = "operator-key-0123456789abcdef"
 
 
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        (f"uncounted={UNCOUNTED_KEY}", "uncounted=REDACTED"),
+        ("uncounted=wrong", "uncounted=REDACTED"),
+        ("uncounted=", "uncounted=REDACTED"),
+        ("uncounted", "uncounted=REDACTED"),
+        (f"uncounted=%6F{UNCOUNTED_KEY[1:]}", "uncounted=REDACTED"),
+        (
+            f"x=1&uncounted=wrong&uncounted={UNCOUNTED_KEY}",
+            "x=1&uncounted=REDACTED&uncounted=REDACTED",
+        ),
+        (f"%75ncounted={UNCOUNTED_KEY}", "uncounted=REDACTED"),
+        ("other=uncounted&flag", "other=uncounted&flag"),
+    ],
+)
+def test_access_log_hides_the_uncounted_key(query: str, expected: str):
+    ## dictConfig closes existing handlers, so use a process of its own.
+    emit = """
+import logging.config
+import sys
+from bwtidy_demo.gateway import demo_log_config
+
+logging.config.dictConfig(demo_log_config())
+logging.getLogger("uvicorn.access").info(
+    '%s - "%s %s HTTP/%s" %d', "client:1234", "GET", sys.argv[1], "1.1", 303
+)
+"""
+    other = "next=%2fdemo+page"
+    result = subprocess.run(
+        [sys.executable, "-c", emit, f"/demo?{query}&{other}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert UNCOUNTED_KEY not in result.stdout
+    assert f'client:1234 - "GET /demo?{expected}&{other} HTTP/1.1" 303' in result.stdout
+
+
 def views(env: Env) -> int:
     env.call(env.gateway.recorder.flush)
     conn = sqlite3.connect(env.root / "stats.db")

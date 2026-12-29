@@ -39,7 +39,7 @@ from http.cookies import CookieError, SimpleCookie
 from importlib import resources
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, unquote_plus
 
 import httpx2 as httpx
 import uvicorn
@@ -1324,6 +1324,29 @@ def create_demo_app(
     return app
 
 
+class RedactUncounted(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if not isinstance(args, tuple) or len(args) != 5 or not isinstance(args[2], str):
+            return True
+        path, _, query = args[2].partition("?")
+        if query:
+            ## Decode only names so every other field keeps its original spelling.
+            fields = query.split("&")
+            for index, param in enumerate(fields):
+                if unquote_plus(param.partition("=")[0]) == "uncounted":
+                    fields[index] = "uncounted=REDACTED"
+            record.args = (*args[:2], path + "?" + "&".join(fields), *args[3:])
+        return True
+
+
+def demo_log_config() -> dict[str, Any]:
+    config = uvicorn_log_config()
+    config["filters"] = {"uncounted": {"()": RedactUncounted}}
+    config["loggers"]["uvicorn.access"]["filters"] = ["uncounted"]
+    return config
+
+
 def run() -> None:
     setup_logging()
     logging.getLogger("bwtidy_demo").setLevel(logging.INFO)
@@ -1336,6 +1359,6 @@ def run() -> None:
         app,
         host=gateway_settings.host,
         port=gateway_settings.port,
-        log_config=uvicorn_log_config(),
+        log_config=demo_log_config(),
         timeout_graceful_shutdown=REQUEST_DRAIN,
     )

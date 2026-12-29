@@ -11,6 +11,8 @@ Changes on main that are not yet in a versioned Docker image.
 - Start the vault-only Compose deployment from a checkout whose config files
   only their owner can read
   ([#693](https://github.com/tnek213/bwtidy/pull/693))
+- Keep the demo operator's uncounted key out of the demo's access log
+  ([#696](https://github.com/tnek213/bwtidy/pull/696))
 
 ## 1.0.0-beta.19
 
