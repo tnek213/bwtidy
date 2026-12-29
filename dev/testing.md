@@ -801,6 +801,10 @@ ring (`colorMode.test.tsx`).
 
 ### Playwright gotchas
 
+- The account and Bitwarden login forms both have Server and Email fields.
+  Scope a Bitwarden login locator to `web_login_form`, which finds the form by
+  its Log in button. Locate Server as a textbox, since `get_by_label` can also
+  resolve to its label while the form appears.
 - The Queue button's label is `Queue, N unsaved edits`, `Queue, N MCP
   proposals to review` or with both `Queue, N pending: ...` (N their sum), and
   it polls every 10 seconds, so wait at least 12 seconds for an MCP proposal
