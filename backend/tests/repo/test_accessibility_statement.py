@@ -43,7 +43,7 @@ def test_the_statement_and_the_contributing_page_link_the_form():
 
 def test_the_form_is_named_and_labelled_for_a_barrier():
     assert FORM["name"] == "Accessibility barrier"
-    assert FORM["labels"] == ["accessibility"]
+    assert FORM["labels"] == ["accessibility", "needs-triage"]
 
 
 def test_the_form_warns_about_vault_contents_like_the_bug_report():

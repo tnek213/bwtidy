@@ -1,6 +1,6 @@
 name: Accessibility barrier
 description: Something in bwtidy, its demo or its docs is hard or impossible to use with a disability or with assistive technology.
-labels: ["accessibility"]
+labels: ["accessibility", "needs-triage"]
 body:
   - type: markdown
     attributes:
