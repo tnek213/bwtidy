@@ -24,7 +24,7 @@ import os
 import subprocess
 import sys
 
-from devlib import demo
+from devlib import demo, test_history
 from devlib.paths import ROOT
 
 SUITE = "tests/stack"
@@ -42,8 +42,10 @@ def test_environment(port: int, environ: dict[str, str]) -> dict[str, str]:
 
 def test(args: list[str]) -> int:
     port = demo.up(ROOT)
-    command = ["uv", "run", "--locked", "--quiet", "pytest", SUITE, *args]
     env = test_environment(port, dict(os.environ))
+    runner = ["uv", "run", "--locked", "--quiet", "pytest"]
+    test_history.attach_recorder(runner, env, "demo-stack")
+    command = [*runner, SUITE, *args]
     return subprocess.run(command, cwd=ROOT / "demo", env=env, check=False).returncode
 
 
@@ -51,6 +53,12 @@ def main(args: list[str]) -> int:
     if not args or args[0] in ("-h", "--help"):
         print(__doc__, file=sys.stdout if args else sys.stderr)
         return 0 if args else 2
+    if args[0] == "test":
+        return test_history.recorded(["scripts/demo-stack", *args], None, lambda: run(args))
+    return run(args)
+
+
+def run(args: list[str]) -> int:
     command, rest = args[0], args[1:]
     try:
         if command == "up" and rest in ([], ["--no-build"]):

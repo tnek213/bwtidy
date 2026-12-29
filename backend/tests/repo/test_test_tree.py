@@ -48,6 +48,8 @@ def test_no_file_imports_a_test_module():
         f"{path.relative_to(TESTS)} imports {module}"
         for path in python_files()
         for module in imported_modules(path)
+        ## The recorder in scripts/devlib is a helper whose name starts with test_.
+        if module != "devlib.test_history"
         if any(part.startswith("test_") for part in module.split("."))
     ]
     assert not found, f"shared helpers belong in a support module, not in a test: {found}"

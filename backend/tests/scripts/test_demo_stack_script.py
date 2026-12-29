@@ -1,6 +1,12 @@
 import subprocess
 
 import pytest
+from devlib import test_history
+
+
+@pytest.fixture(autouse=True)
+def disable_history(monkeypatch):
+    monkeypatch.setenv("BWTIDY_TEST_HISTORY", "0")
 
 
 @pytest.fixture
@@ -50,6 +56,23 @@ def test_test_runs_the_stack_tests_of_the_demo_project_against_the_stack(script)
     assert env["DEMO_STACK"] == "1"
     assert env["DEMO_STACK_URL"] == "http://127.0.0.1:81"
     assert env["DEMO_STACK_PROJECT"] == script.demo.project_name(script.ROOT)
+
+
+def test_stack_pytest_joins_the_parent_run(script, tmp_path, monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setenv("BWTIDY_TEST_HISTORY", "1")
+    monkeypatch.setenv(test_history.RUN, "parent")
+    monkeypatch.setenv(test_history.SPOOL, str(tmp_path))
+    monkeypatch.setenv(test_history.DATABASE, str(tmp_path / "history.sqlite"))
+    assert script.main(["test", "-x"]) == 3
+    _, command, kwargs = script.calls[1]
+    assert command[4:] == ["pytest", "-p", "bwtidy_test_history", "tests/stack", "-x"]
+    assert kwargs["cwd"] == script.ROOT / "demo"
+    env = kwargs["env"]
+    assert env[test_history.SUITE] == "demo-stack"
+    assert env[test_history.RUN] == "parent"
+    assert env[test_history.SPOOL] == str(tmp_path)
+    assert not (tmp_path / "history.sqlite").exists()
 
 
 def test_test_builds_the_demo_on_the_normal_image_built_from_the_worktree(load_script, monkeypatch):

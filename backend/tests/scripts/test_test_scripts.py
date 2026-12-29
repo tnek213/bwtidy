@@ -2,14 +2,33 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import sqlite3
 import subprocess
 import time
-from datetime import datetime
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from devlib import gateway, health, stacks, suites
+from devlib import gateway, health, stacks, suites, test_history
+
+
+@pytest.fixture(autouse=True)
+def disable_history(monkeypatch):
+    monkeypatch.setenv("BWTIDY_TEST_HISTORY", "0")
+
+
+@pytest.fixture
+def parent_run(monkeypatch, tmp_path, disable_history):
+    spool = tmp_path / "parent"
+    spool.mkdir()
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setenv("BWTIDY_TEST_HISTORY", "1")
+    monkeypatch.setenv(test_history.DATABASE, str(tmp_path / "history.sqlite"))
+    monkeypatch.setenv(test_history.RUN, spool.name)
+    monkeypatch.setenv(test_history.SPOOL, str(spool))
+    monkeypatch.delenv(test_history.SUITE, raising=False)
+    return spool
 
 
 @pytest.fixture(scope="module")
@@ -105,6 +124,7 @@ def test_root_still_comes_first(monkeypatch, integration):
     assert integration.main(["--root", path]) == 0
     exec_call = calls[-1]
     assert exec_call[1:3] == ["exec", "--root"]
+    assert exec_call[5] == integration.PYTEST.format(**integration.AS_ROOT)
     assert "no:cacheprovider" in exec_call[5]
     assert "--no-sync --no-cache " in exec_call[5]
     assert f"PYTHONPATH={gateway.SOURCE_COPY}" in exec_call[5]
@@ -112,8 +132,153 @@ def test_root_still_comes_first(monkeypatch, integration):
     assert calls[-2][1:] == ["exec", "--root", "sh", "-c", gateway.COPY_SOURCE]
     assert integration.main([path]) == 0
     assert calls[-1][1:3] == ["exec", "sh"]
+    assert calls[-1][4] == integration.PYTEST.format(**integration.PLAIN)
     assert calls[-1][5:] == ["sh", path]
     assert calls[-2][1:] == ["exec", "--root", "sh", "-c", gateway.RESTORE_COPY]
+
+
+def test_integration_exports_the_parent_spool_and_stack(integration, parent_run, monkeypatch):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append((command, kwargs.get("env")))
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setenv("BWTIDY_STACK", "2")
+    monkeypatch.setattr(subprocess, "run", run)
+    assert integration.main(["tests/integration/test_grid.py"]) == 0
+    argv, env = calls[-1]
+    assert argv[1:5] == ["exec", "--test-history", "sh", "-c"]
+    assert env[test_history.SPOOL] == "/src/backend/.test-history/parent"
+    assert env[test_history.SUITE] == "integration"
+    assert env[stacks.STACK_VAR] == "2"
+    assert env[test_history.SPOOL] not in " ".join(argv)
+    assert "BWTIDY_" not in argv[5]
+    assert "/src/backend/tests/support/recorder" in argv[5]
+    assert "-p bwtidy_test_history" in argv[5]
+    assert not Path(os.environ[test_history.DATABASE]).exists()
+
+
+@pytest.mark.parametrize("root", [False, True])
+@pytest.mark.parametrize("recording", [False, True])
+def test_dev_vault_forwards_only_the_recorder_variable_names(
+    load_script, monkeypatch, parent_run, root, recording
+):
+    vault = load_script("dev-vault")
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(vault.sys.stdin, "isatty", lambda: False)
+    args = ["exec"]
+    flags = ["-T"]
+    if root:
+        args.append("--root")
+        flags.extend(["--user", "0"])
+    if recording:
+        args.append("--test-history")
+        flags.extend(["-e", test_history.SPOOL, "-e", test_history.SUITE, "-e", stacks.STACK_VAR])
+    assert vault.main(args) == 2
+    assert vault.main([*args, "pytest"]) == 0
+    [command] = calls
+    assert command[command.index("exec") + 1 :] == [*flags, "app", "pytest"]
+
+
+@pytest.mark.parametrize("copy_fails", [False, True])
+def test_root_history_is_copied_out_even_after_failure(
+    integration, parent_run, monkeypatch, capsys, copy_fails
+):
+    calls = []
+    directory = "/tmp/private"
+    environments = []
+
+    def run(command, **kwargs):
+        calls.append(command[1:])
+        if "--test-history" in command:
+            environments.append(kwargs["env"])
+        if command[3:4] == ["find"]:
+            if copy_fails:
+                raise subprocess.CalledProcessError(1, command)
+            kwargs["stdout"].write(b"record\n")
+        code = 3 if "pytest --tb" in " ".join(command) else 0
+        return subprocess.CompletedProcess(command, code, stdout=directory + "\n")
+
+    monkeypatch.delenv("BWTIDY_STACK", raising=False)
+    monkeypatch.setattr(subprocess, "run", run)
+    assert integration.main(["--root", "tests/integration/test_gateway.py"]) == 3
+    create, pytest_call, copy, remove = calls[-4:]
+    assert create == ["exec", "--root", "mktemp", "-d"]
+    assert pytest_call[:5] == ["exec", "--root", "--test-history", "sh", "-c"]
+    [env] = environments
+    assert env[test_history.SPOOL] == directory
+    assert env[test_history.SUITE] == "integration-root"
+    assert env[stacks.STACK_VAR] == "1"
+    assert directory not in " ".join(pytest_call)
+    command = pytest_call[5]
+    assert "BWTIDY_" not in command
+    assert f"PYTHONPATH={gateway.SOURCE_COPY}" in command
+    assert "/src/backend/tests/support/recorder${PYTHONPATH:+:$PYTHONPATH}" in command
+    assert "-p no:cacheprovider -p bwtidy_test_history" in command
+    assert copy[:4] == ["exec", "--root", "find", directory]
+    assert "cat" in copy
+    assert remove == ["exec", "--root", "rm", "-r", directory]
+    if copy_fails:
+        assert capsys.readouterr().err.count("test-history:") == 1
+    else:
+        [file] = parent_run.glob("*.jsonl")
+        assert file.read_bytes() == b"record\n"
+
+
+def test_a_root_spool_failure_leaves_pytest_alone(integration, parent_run, monkeypatch, capsys):
+    calls = []
+
+    def run(command, **kwargs):
+        if command[3:] == ["mktemp", "-d"]:
+            raise subprocess.CalledProcessError(1, command)
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert integration.main(["--root", "tests/integration/test_gateway.py"]) == 0
+    assert calls[-1][5] == integration.PYTEST.format(**integration.AS_ROOT)
+    assert capsys.readouterr().err.count("test-history:") == 1
+    assert not list(parent_run.iterdir())
+
+
+def test_scheduled_jobs_share_one_run_with_its_stack_count(integration, monkeypatch, tmp_path):
+    db = tmp_path / "history.sqlite"
+    monkeypatch.setenv("BWTIDY_TEST_HISTORY", "1")
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv(test_history.RUN, raising=False)
+    monkeypatch.delenv(test_history.SPOOL, raising=False)
+    monkeypatch.setenv(test_history.DATABASE, str(db))
+    monkeypatch.setattr(test_history, "SPOOLS", tmp_path / "spools")
+    monkeypatch.setattr(integration, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.setattr(stacks, "stack_up", lambda stack: True)
+    jobs = []
+
+    def run(command, **kwargs):
+        env = kwargs["env"]
+        jobs.append((env[test_history.RUN], env[test_history.SPOOL], env[stacks.STACK_VAR]))
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(test_history.git, "git", lambda *args: SimpleNamespace(stdout=""))
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(integration, "ROOT", tmp_path)
+    monkeypatch.setattr(integration, "suite_files", lambda: ["test_x.py", "test_y.py"])
+    assert integration.main(["--stacks", "2"]) == 0
+    with closing(sqlite3.connect(db)) as connection:
+        [(run_id, settings)] = connection.execute("SELECT id, settings FROM runs")
+    assert json.loads(settings) == {"stacks": 2}
+    assert len(jobs) == 2
+    for job_run, spool, stack in jobs:
+        assert job_run == run_id
+        assert spool == str(test_history.SPOOLS / run_id)
+        assert stack in {"1", "2"}
+    assert not list(test_history.SPOOLS.iterdir())
 
 
 def test_a_root_run_refuses_a_stack_without_its_venv(monkeypatch, capsys, integration):
@@ -204,7 +369,6 @@ def test_reexec_falls_back_when_the_lock_is_refused(monkeypatch, capsys):
             {"--no-reset": None, "--stacks": "4"},
             ["-k", "x"],
         ),
-        (["-x", "--profile", "--stacks", "2"], {"--profile": None, "--stacks": "2"}, ["-x"]),
     ],
 )
 def test_e2e_options_go_anywhere(args, options, rest, e2e):
@@ -270,32 +434,69 @@ def test_e2e_reports_a_prepared_stack_that_is_down(monkeypatch, e2e):
         e2e.main(["--prepared", "tests/e2e/test_grid.py"])
 
 
+@pytest.fixture
+def prepared_stacks(monkeypatch, e2e, tmp_path):
+    monkeypatch.setattr(e2e, "ROOT", tmp_path)
+    monkeypatch.setattr(stacks, "stack_up", lambda stack: True)
+    monkeypatch.setattr(stacks, "app_port", lambda stack, name: "81")
+    monkeypatch.setattr(health, "healthy", lambda url: False)
+    monkeypatch.setattr(health, "wait_healthy", lambda *args: None)
+    monkeypatch.setattr(gateway, "sync_venv", lambda stack: None)
+    monkeypatch.setattr(e2e, "stop_backends", lambda backends: None)
+
+    def start(stack, log):
+        log.write("2026-12-08 21:00:00,000 INFO POST /api/session for dev starts\n")
+        log.write(
+            f"2026-12-08 21:00:02,000 INFO POST /api/session for dev answered {200 + stack}\n"
+        )
+
+    monkeypatch.setattr(gateway, "start_backend", start)
+
+
+@pytest.mark.parametrize("suite", ["e2e", "docs", None])
+def test_e2e_records_the_selected_suite_on_the_default_stack(
+    e2e, monkeypatch, parent_run, suite, prepared_stacks
+):
+    if suite == "docs":
+        monkeypatch.setenv(test_history.SUITE, suite)
+    if suite is None:
+        monkeypatch.setenv("BWTIDY_TEST_HISTORY", "0")
+    monkeypatch.delenv(stacks.STACK_VAR, raising=False)
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append((command, kwargs["env"]))
+        return subprocess.CompletedProcess(command, 4)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    path = "tests/e2e/test_grid.py"
+    assert e2e.main(["--prepared", path]) == 4
+    [(command, env)] = calls
+    if suite:
+        [file] = parent_run.glob(f"unlocks-{suite}-*.jsonl")
+        assert json.loads(file.read_text())["suite"] == suite
+        assert env[test_history.SUITE] == suite
+        assert env[test_history.SPOOL] == str(parent_run)
+        assert env[stacks.STACK_VAR] == "1"
+        assert env["PYTHONPATH"].split(os.pathsep)[0] == str(test_history.RECORDER)
+        assert command == [*e2e.PYTEST, "-p", "bwtidy_test_history", path]
+    else:
+        assert not list(parent_run.iterdir())
+        assert command == [*e2e.PYTEST, path]
+        assert test_history.SUITE not in env
+        assert stacks.STACK_VAR not in env
+
+
 def test_e2e_passes_one_url_or_all_of_them(monkeypatch, e2e):
     monkeypatch.setenv(e2e.URLS_VAR, "stale")
     one = e2e.pytest_env(["http://127.0.0.1:1"])
     assert one[e2e.URL_VAR] == "http://127.0.0.1:1"
     assert e2e.URLS_VAR not in one
+    assert one.keys() - os.environ.keys() <= {e2e.URL_VAR, stacks.STACK_VAR}
     monkeypatch.setenv(e2e.URL_VAR, "stale")
     several = e2e.pytest_env(["http://127.0.0.1:1", "http://127.0.0.1:2"])
     assert several[e2e.URLS_VAR] == "http://127.0.0.1:1,http://127.0.0.1:2"
     assert e2e.URL_VAR not in several
-
-
-def test_e2e_profile_never_reaches_pytest_and_names_a_directory_for_it(monkeypatch, e2e):
-    assert e2e.pytest_args(["--profile", "-x"]) == ["tests/e2e", "-x"]
-    assert e2e.pytest_args(["tests/e2e/test_x.py", "--profile"]) == ["tests/e2e/test_x.py"]
-    options, _ = suites.split_options(["-x", "--profile"], e2e.OPTIONS)
-    profile = e2e.profile_dir(options, datetime(2026, 12, 8, 9, 5, 7))
-    assert profile == e2e.ROOT / ".cache" / "e2e-profile" / "20261208-090507"
-    assert e2e.pytest_env(["http://127.0.0.1:1"], profile)["BWTIDY_E2E_PROFILE"] == str(profile)
-
-
-def test_e2e_without_profile_leaves_its_variable_unset(monkeypatch, e2e):
-    monkeypatch.setenv("BWTIDY_E2E_PROFILE", "stale")
-    options, _ = suites.split_options(["-x"], e2e.OPTIONS)
-    assert e2e.profile_dir(options, datetime(2026, 12, 8)) is None
-    assert "BWTIDY_E2E_PROFILE" not in e2e.pytest_env(["http://127.0.0.1:1"], None)
-    assert "BWTIDY_E2E_PROFILE" not in e2e.pytest_env(["http://127.0.0.1:1", "http://127.0.0.1:2"])
 
 
 def test_e2e_gives_the_browser_the_canonical_tmpdir(monkeypatch, tmp_path, e2e):
@@ -312,6 +513,61 @@ def test_e2e_sets_no_tmpdir_when_none_is_set(monkeypatch, e2e):
 def test_e2e_logs_each_gateway_in_its_stack_directory(e2e):
     assert e2e.log_path(1) == e2e.ROOT / ".dev-vault" / "backend.log"
     assert e2e.log_path(2) == e2e.ROOT / ".dev-vault-2" / "backend.log"
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_e2e_writes_the_unlocks_of_each_stack(
+    monkeypatch, e2e, parent_run, prepared_stacks, interrupted
+):
+    def run(command, **kwargs):
+        if interrupted:
+            raise KeyboardInterrupt
+        return subprocess.CompletedProcess(command, 4)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    args = ["--stacks", "2", "--prepared", "tests/e2e/test_grid.py"]
+    if interrupted:
+        with pytest.raises(KeyboardInterrupt):
+            e2e.main(args)
+    else:
+        assert e2e.main(args) == 4
+    path = parent_run / f"unlocks-e2e-{os.getpid()}.jsonl"
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    assert [(row["stack"], row["suite"], row["status"]) for row in rows] == [
+        (1, "e2e", 201),
+        (2, "e2e", 202),
+    ]
+    assert all(row["duration_s"] == 2.0 for row in rows)
+    assert all(row["started_at"] == "2026-12-08T21:00:00.000+00:00" for row in rows)
+
+
+def test_failed_preparation_cannot_record_a_previous_runs_unlocks(
+    e2e, monkeypatch, parent_run, prepared_stacks
+):
+    e2e.start_backend(2)
+
+    def fail(stack):
+        raise SystemExit("setup failed")
+
+    monkeypatch.setattr(gateway, "sync_venv", fail)
+    with pytest.raises(SystemExit, match="setup failed"):
+        e2e.main(["--prepared", "--stacks", "2"])
+    assert not list(parent_run.iterdir())
+
+
+def test_a_bad_log_warns_without_changing_the_pytest_result(
+    e2e, monkeypatch, parent_run, prepared_stacks, capsys
+):
+    def run(command, **kwargs):
+        with e2e.log_path(1).open("a") as log:
+            log.write("2026-12-08 99:00:00,000 INFO POST /api/session for dev starts\n")
+        return subprocess.CompletedProcess(command, 5)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setenv(stacks.STACK_VAR, "1")
+    assert e2e.main(["--prepared", "--stacks", "1"]) == 5
+    [warning] = capsys.readouterr().err.splitlines()
+    assert warning.startswith("test-history:")
 
 
 def load_e2e_conftest(monkeypatch: pytest.MonkeyPatch):
@@ -346,47 +602,6 @@ def test_each_xdist_worker_takes_its_own_stack(monkeypatch: pytest.MonkeyPatch):
     ## a worker xdist started in place of a crashed one has no stack
     with pytest.raises(pytest.UsageError):
         conftest.pick_stack({"BWTIDY_E2E_URLS": urls, "PYTEST_XDIST_WORKER": "gw3"})
-
-
-def report(**fields):
-    return SimpleNamespace(
-        nodeid="tests/e2e/test_x.py::test_y",
-        when="call",
-        duration=1.5,
-        outcome="failed",
-        longrepr="a vault value",
-        **fields,
-    )
-
-
-def test_a_profiled_worker_writes_each_phase_without_its_text(monkeypatch, tmp_path):
-    conftest = load_e2e_conftest(monkeypatch)
-    monkeypatch.setenv("BWTIDY_E2E_PROFILE", str(tmp_path))
-    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw1")
-    conftest.pytest_runtest_logreport(report())
-    ## the controller of xdist gets the report again, with the worker as its node
-    conftest.pytest_runtest_logreport(report(node="gw1"))
-    lines = (tmp_path / "phases-gw1.jsonl").read_text().splitlines()
-    assert [json.loads(line) for line in lines] == [
-        {
-            "nodeid": "tests/e2e/test_x.py::test_y",
-            "when": "call",
-            "duration": 1.5,
-            "outcome": "failed",
-            "worker": "gw1",
-        }
-    ]
-    monkeypatch.delenv("PYTEST_XDIST_WORKER")
-    conftest.pytest_runtest_logreport(report())
-    assert (tmp_path / "phases-main.jsonl").exists()
-
-
-def test_an_unprofiled_run_writes_no_phases(monkeypatch, tmp_path):
-    conftest = load_e2e_conftest(monkeypatch)
-    monkeypatch.delenv("BWTIDY_E2E_PROFILE", raising=False)
-    monkeypatch.chdir(tmp_path)
-    conftest.pytest_runtest_logreport(report())
-    assert list(tmp_path.iterdir()) == []
 
 
 def test_the_scheduler_starts_the_longest_file_first_and_unknown_ones_last(integration):

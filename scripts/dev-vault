@@ -10,6 +10,7 @@
                                 (without BWTIDY_STACK: stack 1 and every other stack that is up)
   scripts/dev-vault exec ARGS   run ARGS in the app container, e.g. exec bw status
                                 (exec --root ARGS runs them as root)
+                                (exec --test-history forwards the integration recorder variables)
 
 Ports and the compose project name are picked per worktree (.dev-vault.env), so
 several worktrees run their own stacks side by side. Vaultwarden serves HTTPS with
@@ -42,11 +43,11 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-from devlib import compose, git, seed, snapshot, stacks
+from devlib import compose, git, seed, snapshot, stacks, test_history
 from devlib.paths import ROOT
 from devlib.stacks import STACK_VAR, Stack
 
-USAGE = "usage: dev-vault up | setup | seed | down | reset | exec [--root] ARGS"
+USAGE = "usage: dev-vault up | setup | seed | down | reset | exec [--root] [--test-history] ARGS"
 
 
 def up(stack: Stack) -> int:
@@ -193,6 +194,12 @@ def exec_app(stack: Stack, args: list[str]) -> int:
     if args[:1] == ["--root"]:
         flags += ["--user", "0"]
         args = args[1:]
+    if args[:1] == ["--test-history"]:
+        flags += ["-e", test_history.SPOOL, "-e", test_history.SUITE, "-e", STACK_VAR]
+        args = args[1:]
+    if not args:
+        print(USAGE, file=sys.stderr)
+        return 2
     return subprocess.run(compose.compose(stack, "exec", *flags, "app", *args), cwd=ROOT).returncode
 
 
@@ -211,7 +218,7 @@ def main(args: list[str], environ: Mapping[str, str] = os.environ) -> int:
             return down(ROOT, picked)
         case ["reset"]:
             return reset(ROOT, picked)
-        case ["exec", *rest] if rest and rest != ["--root"]:
+        case ["exec", *rest]:
             return exec_app(stack, rest)
     print(USAGE, file=sys.stderr)
     return 2

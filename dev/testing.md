@@ -22,7 +22,8 @@ and e2e tests run on is in [The dev vault](dev-vault.md).
 ## The check tiers
 
 `scripts/ci` defaults to the normal tier. Choose a tier explicitly when you
-want the quick or deep checks.
+want the quick or deep checks. All three tiers keep a local
+[test history](#test-history).
 
 | Tier   | Command                    | What it runs                                                                                  |
 | ------ | -------------------------- | --------------------------------------------------------------------------------------------- |
@@ -386,6 +387,168 @@ long code takes carries the marker `timing`
 (`@pytest.mark.timing`). `scripts/coverage` skips those tests and every other
 run keeps them.
 
+## Test history
+
+Every tier of `scripts/ci` records the tests it runs on this machine. That
+includes runs from the pre-push hook. The backend, demo and frontend groups use
+the suite names `backend`, `demo` and `frontend` respectively.
+
+`scripts/coverage` records the same tests under separate names because tracing
+slows them down. Its suites are `backend-coverage`, `demo-coverage` and
+`frontend-coverage`.
+
+The stack scripts record their tests too.
+
+| Command | Suite |
+| --- | --- |
+| `scripts/integration` | `integration` |
+| `scripts/integration --root` | `integration-root` |
+| `scripts/e2e` | `e2e` |
+| `scripts/docs-shots` | `docs` |
+| `scripts/demo-stack test` | `demo-stack` |
+
+A script joins the run of the script that started it. A deep check keeps
+the fast tests and coverage in the same run as all the stack tests. The
+integration scheduler's per-file jobs share one run too.
+
+The `stack` column gives the dev stack number for each integration and
+browser test, including the docs screenshots. With several browser workers
+`gw0` uses stack 1 and `gw1` uses stack 2. The demo has its own unnumbered
+stack.
+
+All checkouts share `$XDG_DATA_HOME/bwtidy/test-history.sqlite`. The data
+directory defaults to `~/.local/share`. Set `BWTIDY_TEST_HISTORY_DB` to choose
+another database file or `BWTIDY_TEST_HISTORY=0` to turn recording off.
+GitHub Actions records nothing. Neither do `uv run pytest` and `npx vitest`
+when you run them yourself.
+
+Each worker writes one JSON line per test under
+`backend/.test-history/RUN_ID/` in this worktree. The script that started the
+run copies the rows to SQLite in one transaction and removes that directory.
+After a killed script the next run in this worktree recovers the finished
+tests and marks the old run interrupted. A recording error prints a warning
+and leaves the exit code alone.
+
+The recorder gets the spool path and suite name through the test process
+environment. For integration tests `scripts/dev-vault exec --test-history`
+asks Compose to forward those variables and the stack number by name.
+Their values stay out of the shell command.
+
+The root integration tests write to a private directory under `/tmp` in the
+app container. After pytest exits the host user copies the results into the
+run's spool and the script removes the private directory. Even a killed root
+run leaves no root-owned file in the worktree.
+
+The `runs` table has one row per top-level invocation.
+
+| Columns | Meaning |
+| --- | --- |
+| `id`, `command`, `tier` | Run ID, command and arguments as a JSON list, check tier for CI |
+| `started_at`, `stopped_at`, `duration_s` | UTC times to the millisecond and elapsed seconds from a monotonic clock |
+| `result`, `exit_code` | `passed`, `failed` or `interrupted` and the script's exit code. The result is null while running |
+| `commit_sha`, `branch`, `dirty` | HEAD, branch (null when detached) and whether the checkout had changes at the start |
+| `host`, `cores`, `mem_total_mb`, `mem_available_mb` | Machine name, CPU count and total and available memory at the start |
+| `settings` | JSON with the chosen worker and stack counts where applicable |
+
+The `tests` table has one row per test that ran. A test deselected by testmon
+has no row.
+
+| Columns | Meaning |
+| --- | --- |
+| `id`, `run_id`, `suite`, `attempt` | Row ID, link to `runs.id`, suite and occurrence of this test in the suite and run (from 1) |
+| `file`, `test_id` | Test file and pytest node ID or the path from `frontend/` and Vitest names joined with a spaced `>` |
+| `started_at`, `stopped_at`, `duration_s` | UTC times to the millisecond and seconds spent in test phases or reported by Vitest |
+| `setup_s`, `call_s`, `teardown_s` | Seconds per pytest phase, null for Vitest |
+| `status`, `skip_reason` | `passed`, `failed`, `error`, `skipped`, `xfailed`, `xpassed`, `timeout` or `interrupted` and the reason for a skip when given |
+| `worker`, `stack` | xdist worker and dev stack number when present |
+| `fail_info` | Failure output for a failure, fixture error or timeout |
+
+Pytest saves the long report and captured output including stderr and logs.
+Vitest saves messages, stacks and diffs. The limit is 64 KiB per test.
+Longer reports keep about 32 KiB at each end with a line counting the bytes
+cut. The rules in [Vault values in a failure](#vault-values-in-a-failure)
+keep secrets out of test output. The dev stacks use a fake vault.
+
+Schema version 2 adds the `unlocks` table. The first run upgrades a version 1
+database in place and keeps the earlier runs and tests.
+
+The e2e and docs suites record the unlocks that the e2e profile used to count.
+Each row represents one `POST /api/session` start in a stack's `backend.log`
+after the last start marker. The marker gives the UTC offset of the gateway
+in the app container. The recorder pairs each start with the next answer for
+the same account and discards the account name.
+
+| Columns | Meaning |
+| --- | --- |
+| `id`, `run_id`, `suite`, `stack` | Row ID, link to `runs.id`, suite (`e2e` or `docs`) and dev stack number |
+| `started_at`, `stopped_at` | UTC times to the millisecond. Only the stop time is null for an unanswered request |
+| `duration_s` | Seconds from start to answer, null when unanswered |
+| `status` | HTTP status of the answer, null when unanswered |
+
+To see unlocks per stack in the latest completed e2e run, use `sqlite3`.
+The median includes only answered requests.
+
+```sh
+db=${BWTIDY_TEST_HISTORY_DB:-${XDG_DATA_HOME:-$HOME/.local/share}/bwtidy/test-history.sqlite}
+sqlite3 -header -column "$db" <<'SQL'
+WITH latest AS (
+  SELECT id FROM runs
+  WHERE stopped_at IS NOT NULL AND id IN (
+    SELECT run_id FROM tests WHERE suite = 'e2e'
+    UNION SELECT run_id FROM unlocks WHERE suite = 'e2e'
+  )
+  ORDER BY stopped_at DESC LIMIT 1
+), ranked AS (
+  SELECT stack, duration_s, status,
+         row_number() OVER (PARTITION BY stack ORDER BY duration_s NULLS LAST) AS pos,
+         count(duration_s) OVER (PARTITION BY stack) AS n
+  FROM unlocks
+  WHERE run_id = (SELECT id FROM latest) AND suite = 'e2e'
+)
+SELECT stack, count(*) AS unlocks, count(status) AS answered,
+       avg(duration_s) FILTER (WHERE pos IN ((n + 1) / 2, (n + 2) / 2)) AS median_s
+FROM ranked
+GROUP BY stack
+ORDER BY stack
+SQL
+```
+
+To see the ten slowest tests by median time in the last 90 days, run this
+in the same shell. The query averages the middle two times for an even number
+of samples.
+
+```sh
+sqlite3 -header -column "$db" <<'SQL'
+WITH ranked AS (
+  SELECT suite, test_id, duration_s,
+         row_number() OVER (PARTITION BY suite, test_id ORDER BY duration_s) AS pos,
+         count(*) OVER (PARTITION BY suite, test_id) AS n
+  FROM tests
+  WHERE started_at >= strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now', '-90 days')
+)
+SELECT suite, test_id, avg(duration_s) AS median_s
+FROM ranked
+WHERE pos IN ((n + 1) / 2, (n + 2) / 2)
+GROUP BY suite, test_id
+ORDER BY median_s DESC
+LIMIT 10
+SQL
+```
+
+To read the tests of the last failed run with their failure output, use the
+same `db` variable.
+
+```sh
+sqlite3 -header "$db" <<'SQL'
+SELECT suite, test_id, status, fail_info
+FROM tests
+WHERE run_id = (
+  SELECT id FROM runs WHERE result = 'failed' ORDER BY stopped_at DESC LIMIT 1
+)
+ORDER BY started_at
+SQL
+```
+
 ## Vault values in a failure
 
 A test that compares a vault value, a password or a console with a text uses
@@ -536,7 +699,6 @@ happens in `test_reencrypt.py` and in an e2e run on the same stack.
 scripts/e2e                       # reset three dev stacks, run backend/tests/e2e on them
 scripts/e2e --no-reset -k logout  # keep the vault, extra arguments go to pytest
 scripts/e2e --stacks 2 -vv        # on two stacks, -vv shows each test's xdist worker
-scripts/e2e --profile             # also write where the time goes into .cache/
 scripts/e2e --help                # the usage, starts no stack
 ```
 
@@ -600,25 +762,6 @@ compose project of its own. The stack's Vaultwarden is the only vault host.
 It logs the dev account in through that bwtidy and checks that no other host
 is reachable from its container. It removes the project and the image at the
 end.
-
-### Profiling the suite
-
-`scripts/e2e --profile` measures where the run spends its time. It takes the
-other options and test paths as usual, so `scripts/e2e --profile` profiles the
-whole suite on the default stacks. The run ends by naming its directory.
-
-The directory is `.cache/e2e-profile/STAMP`, where STAMP is the start time as
-`YYYYMMDD-HHMMSS`. Each xdist worker writes `phases-WORKER.jsonl` there with
-one line per test phase (node id, phase, seconds, outcome and worker). The
-summary goes into `summary.json` and `summary.md` beside them, also when tests
-fail. It sums the setup, call and teardown time of each test file and lists the
-slowest phases. It also counts the unlocks (`POST /api/session`) in each
-stack's `backend.log` of this run with their total, median and longest time.
-The code is in `scripts/devlib/e2e_profile.py`.
-
-`.cache/` is in `.gitignore`, so the profiles stay out of git. The files hold
-node ids, numbers and outcomes only, never a test's output or vault values.
-Run the profile again after a speed-up and compare the two summaries.
 
 ### Writing an e2e test
 
@@ -1301,8 +1444,8 @@ visitor's whole demo, every refused route, that no bwtidy container reaches
 the internet, the cleanup at the end and the limits. What it checks and how
 to run a part of it is in [The demo](demo.md#the-stack-test). It takes
 about three minutes and about 1 GB of RAM, on a stack of its own beside the
-dev stacks. `scripts/demo-stack down` removes it. `scripts/ci` never runs
-it, so run it after a change to `demo/`, `compose.demo.yaml` or the gateway.
+dev stacks. `scripts/demo-stack down` removes it. The deep tier runs it.
+Run it after a change to `demo/`, `compose.demo.yaml` or the gateway.
 
 `backend/tests/repo/test_demo_stack_files.py` reads `compose.demo.yaml`,
 `demo/Dockerfile` and `demo/edge/Dockerfile` alone, in `scripts/ci`: the

@@ -959,8 +959,9 @@ beside it and not with the last release) and the edge's image,
 starts the stack on a free port of 127.0.0.1 (in a compose project, with
 images and a public bridge named after the worktree, so several worktrees
 never share one) and
-runs `demo/tests/stack/test_demo_stack.py` against it. `scripts/ci` never
-runs it: the file skips without `DEMO_STACK=1`. The normal image's build
+runs `demo/tests/stack/test_demo_stack.py` against it. The deep tier of
+`scripts/ci` runs this stack test. The fast demo tests skip the file without
+`DEMO_STACK=1`. The normal image's build
 renders the docs' diagrams on the Kroki server that `BWTIDY_KROKI_URL` of the
 environment names, the Dockerfile's default when it is unset or empty
 ([Diagrams](release.md#diagrams)).

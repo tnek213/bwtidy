@@ -6,6 +6,7 @@ import pytest
 
 @pytest.fixture
 def coverage(load_script, monkeypatch):
+    monkeypatch.setenv("BWTIDY_TEST_HISTORY", "0")
     module = load_script("coverage")
     monkeypatch.setattr(module.ci, "ensure_deps", lambda checks: None)
     return module
