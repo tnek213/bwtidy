@@ -389,14 +389,32 @@ run keeps them.
 
 ## Test history
 
-Every tier of `scripts/ci` records the fast tests on this machine. That includes
-runs from the pre-push hook. The backend, demo and frontend groups use the
-suite names `backend`, `demo` and `frontend` respectively.
+Every tier of `scripts/ci` records the tests it runs on this machine. That
+includes runs from the pre-push hook. The backend, demo and frontend groups use
+the suite names `backend`, `demo` and `frontend` respectively.
 
 `scripts/coverage` records the same tests under separate names because tracing
 slows them down. Its suites are `backend-coverage`, `demo-coverage` and
-`frontend-coverage`. Coverage in the deep tier belongs to the same run as the
-fast checks.
+`frontend-coverage`.
+
+The stack scripts record their tests too.
+
+| Command | Suite |
+| --- | --- |
+| `scripts/integration` | `integration` |
+| `scripts/integration --root` | `integration-root` |
+| `scripts/e2e` | `e2e` |
+| `scripts/docs-shots` | `docs` |
+| `scripts/demo-stack test` | `demo-stack` |
+
+A script joins the run of the script that started it. A deep check keeps
+the fast tests and coverage in the same run as all the stack tests. The
+integration scheduler's per-file jobs share one run too.
+
+The `stack` column gives the dev stack number for each integration and
+browser test, including the docs screenshots. With several browser workers
+`gw0` uses stack 1 and `gw1` uses stack 2. The demo has its own unnumbered
+stack.
 
 All checkouts share `$XDG_DATA_HOME/bwtidy/test-history.sqlite`. The data
 directory defaults to `~/.local/share`. Set `BWTIDY_TEST_HISTORY_DB` to choose
@@ -410,6 +428,11 @@ run copies the rows to SQLite in one transaction and removes that directory.
 After a killed script the next run in this worktree recovers the finished
 tests and marks the old run interrupted. A recording error prints a warning
 and leaves the exit code alone.
+
+The root integration tests write to a private directory under `/tmp` in the
+app container. After pytest exits the host user copies the results into the
+run's spool and the script removes the private directory. Even a killed root
+run leaves no root-owned file in the worktree.
 
 The `runs` table has one row per top-level invocation.
 
@@ -1389,8 +1412,8 @@ visitor's whole demo, every refused route, that no bwtidy container reaches
 the internet, the cleanup at the end and the limits. What it checks and how
 to run a part of it is in [The demo](demo.md#the-stack-test). It takes
 about three minutes and about 1 GB of RAM, on a stack of its own beside the
-dev stacks. `scripts/demo-stack down` removes it. `scripts/ci` never runs
-it, so run it after a change to `demo/`, `compose.demo.yaml` or the gateway.
+dev stacks. `scripts/demo-stack down` removes it. The deep tier runs it.
+Run it after a change to `demo/`, `compose.demo.yaml` or the gateway.
 
 `backend/tests/repo/test_demo_stack_files.py` reads `compose.demo.yaml`,
 `demo/Dockerfile` and `demo/edge/Dockerfile` alone, in `scripts/ci`: the

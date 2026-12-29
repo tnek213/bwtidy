@@ -1,6 +1,8 @@
+import subprocess
 from typing import Any
 
 import pytest
+from devlib import test_history
 
 from tests.support import docs_shots
 from tests.support.docs_shots import (
@@ -20,6 +22,33 @@ VIEW = {"width": 1600, "height": 900}
 BAR = {"x": 0, "y": 0, "width": 1600, "height": 64}
 BUTTON = {"x": 100.4, "y": 200.6, "width": 50, "height": 30}
 OTHER = {"x": 300, "y": 250, "width": 40, "height": 20}
+
+
+@pytest.mark.parametrize("record", [True, False])
+def test_docs_shots_passes_its_suite_to_e2e(load_script, tmp_path, monkeypatch, record):
+    script = load_script("docs-shots")
+    monkeypatch.setattr(script, "IMAGES", tmp_path / "images")
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setenv("BWTIDY_TEST_HISTORY", "1" if record else "0")
+    monkeypatch.setenv(test_history.RUN, "parent")
+    monkeypatch.setenv(test_history.SPOOL, str(tmp_path))
+    monkeypatch.delenv(test_history.SUITE, raising=False)
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append((command, kwargs["env"]))
+        return subprocess.CompletedProcess(command, 3)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert script.main(["-k", "more_menu"]) == 3
+    [(command, env)] = calls
+    assert command == [str(script.SCRIPTS / "e2e"), "tests/e2e/docs", "-k", "more_menu"]
+    assert env[test_history.RUN] == "parent"
+    assert env[test_history.SPOOL] == str(tmp_path)
+    if record:
+        assert env[test_history.SUITE] == "docs"
+    else:
+        assert test_history.SUITE not in env
 
 
 def test_the_images_go_to_docs_images():

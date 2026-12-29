@@ -25,8 +25,9 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS = ROOT / "scripts"
+from devlib import test_history
+from devlib.paths import ROOT, SCRIPTS
+
 IMAGES = ROOT / "docs" / "images"
 SUITE = "tests/e2e/docs"
 LINT = SCRIPTS / "docs-lint"
@@ -91,12 +92,18 @@ def main(args: list[str]) -> int:
     if args[:1] in (["-h"], ["--help"]):
         print(__doc__)
         return 0
+    return test_history.recorded(["scripts/docs-shots", *args], None, lambda: take_shots(args))
+
+
+def take_shots(args: list[str]) -> int:
     full = not partial(args)
     started = time.time()
     IMAGES.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=IMAGES))
     try:
         env = dict(os.environ, **{ENABLE_VAR: "1", DIR_VAR: str(staging)})
+        if test_history.enabled(env) and env.get(test_history.SPOOL):
+            env[test_history.SUITE] = "docs"
         command = [str(SCRIPTS / "e2e"), *e2e_args(args)]
         code = subprocess.run(command, env=env).returncode
         if code != 0:

@@ -2,14 +2,34 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import sqlite3
 import subprocess
 import time
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from devlib import gateway, health, stacks, suites
+from devlib import gateway, health, stacks, suites, test_history
+
+
+@pytest.fixture(autouse=True)
+def disable_history(monkeypatch):
+    monkeypatch.setenv("BWTIDY_TEST_HISTORY", "0")
+
+
+@pytest.fixture
+def parent_run(monkeypatch, tmp_path, disable_history):
+    spool = tmp_path / "parent"
+    spool.mkdir()
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setenv("BWTIDY_TEST_HISTORY", "1")
+    monkeypatch.setenv(test_history.DATABASE, str(tmp_path / "history.sqlite"))
+    monkeypatch.setenv(test_history.RUN, spool.name)
+    monkeypatch.setenv(test_history.SPOOL, str(spool))
+    monkeypatch.delenv(test_history.SUITE, raising=False)
+    return spool
 
 
 @pytest.fixture(scope="module")
@@ -105,6 +125,7 @@ def test_root_still_comes_first(monkeypatch, integration):
     assert integration.main(["--root", path]) == 0
     exec_call = calls[-1]
     assert exec_call[1:3] == ["exec", "--root"]
+    assert exec_call[5] == integration.PYTEST.format(**integration.AS_ROOT)
     assert "no:cacheprovider" in exec_call[5]
     assert "--no-sync --no-cache " in exec_call[5]
     assert f"PYTHONPATH={gateway.SOURCE_COPY}" in exec_call[5]
@@ -112,8 +133,116 @@ def test_root_still_comes_first(monkeypatch, integration):
     assert calls[-2][1:] == ["exec", "--root", "sh", "-c", gateway.COPY_SOURCE]
     assert integration.main([path]) == 0
     assert calls[-1][1:3] == ["exec", "sh"]
+    assert calls[-1][4] == integration.PYTEST.format(**integration.PLAIN)
     assert calls[-1][5:] == ["sh", path]
     assert calls[-2][1:] == ["exec", "--root", "sh", "-c", gateway.RESTORE_COPY]
+
+
+def test_integration_exports_the_parent_spool_and_stack(integration, parent_run, monkeypatch):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setenv("BWTIDY_STACK", "2")
+    monkeypatch.setattr(subprocess, "run", run)
+    assert integration.main(["tests/integration/test_grid.py"]) == 0
+    command = calls[-1][4]
+    assert "export BWTIDY_TEST_HISTORY_SPOOL=/src/backend/.test-history/parent " in command
+    assert "BWTIDY_TEST_HISTORY_SUITE=integration " in command
+    assert "BWTIDY_STACK=2 " in command
+    assert "/src/backend/tests/support/recorder" in command
+    assert "-p bwtidy_test_history" in command
+    assert not Path(os.environ[test_history.DATABASE]).exists()
+
+
+@pytest.mark.parametrize("copy_fails", [False, True])
+def test_root_history_is_copied_out_even_after_failure(
+    integration, parent_run, monkeypatch, capsys, copy_fails
+):
+    calls = []
+    directory = "/tmp/private"
+
+    def run(command, **kwargs):
+        calls.append(command[1:])
+        if command[3:4] == ["find"]:
+            if copy_fails:
+                raise subprocess.CalledProcessError(1, command)
+            kwargs["stdout"].write(b"record\n")
+        code = 3 if "pytest --tb" in " ".join(command) else 0
+        return subprocess.CompletedProcess(command, code, stdout=directory + "\n")
+
+    monkeypatch.delenv("BWTIDY_STACK", raising=False)
+    monkeypatch.setattr(subprocess, "run", run)
+    assert integration.main(["--root", "tests/integration/test_gateway.py"]) == 3
+    create, pytest_call, copy, remove = calls[-4:]
+    assert create == ["exec", "--root", "mktemp", "-d"]
+    assert pytest_call[:4] == ["exec", "--root", "sh", "-c"]
+    command = pytest_call[4]
+    assert f"BWTIDY_TEST_HISTORY_SPOOL={directory} " in command
+    assert "BWTIDY_TEST_HISTORY_SUITE=integration-root " in command
+    assert "BWTIDY_STACK=1 " in command
+    assert f"PYTHONPATH={gateway.SOURCE_COPY}" in command
+    assert "/src/backend/tests/support/recorder${PYTHONPATH:+:$PYTHONPATH}" in command
+    assert "-p no:cacheprovider -p bwtidy_test_history" in command
+    assert copy[:4] == ["exec", "--root", "find", directory]
+    assert "cat" in copy
+    assert remove == ["exec", "--root", "rm", "-r", directory]
+    if copy_fails:
+        assert capsys.readouterr().err.count("test-history:") == 1
+    else:
+        [file] = parent_run.glob("*.jsonl")
+        assert file.read_bytes() == b"record\n"
+
+
+def test_a_root_spool_failure_leaves_pytest_alone(integration, parent_run, monkeypatch, capsys):
+    calls = []
+
+    def run(command, **kwargs):
+        if command[3:] == ["mktemp", "-d"]:
+            raise subprocess.CalledProcessError(1, command)
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert integration.main(["--root", "tests/integration/test_gateway.py"]) == 0
+    assert calls[-1][5] == integration.PYTEST.format(**integration.AS_ROOT)
+    assert capsys.readouterr().err.count("test-history:") == 1
+    assert not list(parent_run.iterdir())
+
+
+def test_scheduled_jobs_share_one_run_with_its_stack_count(integration, monkeypatch, tmp_path):
+    db = tmp_path / "history.sqlite"
+    monkeypatch.setenv("BWTIDY_TEST_HISTORY", "1")
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv(test_history.RUN, raising=False)
+    monkeypatch.delenv(test_history.SPOOL, raising=False)
+    monkeypatch.setenv(test_history.DATABASE, str(db))
+    monkeypatch.setattr(test_history, "SPOOLS", tmp_path / "spools")
+    monkeypatch.setattr(integration, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.setattr(stacks, "stack_up", lambda stack: True)
+    jobs = []
+
+    def run(command, **kwargs):
+        env = kwargs["env"]
+        jobs.append((env[test_history.RUN], env[test_history.SPOOL], env[stacks.STACK_VAR]))
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(test_history.git, "git", lambda *args: SimpleNamespace(stdout=""))
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(integration, "ROOT", tmp_path)
+    monkeypatch.setattr(integration, "suite_files", lambda: ["test_x.py", "test_y.py"])
+    assert integration.main(["--stacks", "2"]) == 0
+    with closing(sqlite3.connect(db)) as connection:
+        [(run_id, settings)] = connection.execute("SELECT id, settings FROM runs")
+    assert json.loads(settings) == {"stacks": 2}
+    assert len(jobs) == 2
+    for job_run, spool, stack in jobs:
+        assert job_run == run_id
+        assert spool == str(test_history.SPOOLS / run_id)
+        assert stack in {"1", "2"}
+    assert not list(test_history.SPOOLS.iterdir())
 
 
 def test_a_root_run_refuses_a_stack_without_its_venv(monkeypatch, capsys, integration):
@@ -268,6 +397,42 @@ def test_e2e_reports_a_prepared_stack_that_is_down(monkeypatch, e2e):
     monkeypatch.setattr(stacks, "stack_up", lambda stack: False)
     with pytest.raises(SystemExit, match="prepared stack 2 is down"):
         e2e.main(["--prepared", "tests/e2e/test_grid.py"])
+
+
+@pytest.mark.parametrize("suite", ["e2e", "docs", None])
+def test_e2e_records_the_selected_suite_on_the_default_stack(e2e, monkeypatch, parent_run, suite):
+    if suite == "docs":
+        monkeypatch.setenv(test_history.SUITE, suite)
+    if suite is None:
+        monkeypatch.setenv("BWTIDY_TEST_HISTORY", "0")
+    monkeypatch.delenv(stacks.STACK_VAR, raising=False)
+    monkeypatch.setattr(stacks, "stack_up", lambda stack: True)
+    monkeypatch.setattr(stacks, "app_port", lambda stack, name: "81")
+    monkeypatch.setattr(health, "healthy", lambda url: False)
+    monkeypatch.setattr(health, "wait_healthy", lambda *args: None)
+    monkeypatch.setattr(gateway, "sync_venv", lambda stack: None)
+    monkeypatch.setattr(e2e, "start_backend", lambda stack: None)
+    monkeypatch.setattr(e2e, "stop_backends", lambda backends: None)
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append((command, kwargs["env"]))
+        return subprocess.CompletedProcess(command, 4)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    path = "tests/e2e/test_grid.py"
+    assert e2e.main(["--prepared", path]) == 4
+    [(command, env)] = calls
+    if suite:
+        assert env[test_history.SUITE] == suite
+        assert env[test_history.SPOOL] == str(parent_run)
+        assert env[stacks.STACK_VAR] == "1"
+        assert env["PYTHONPATH"].split(os.pathsep)[0] == str(test_history.RECORDER)
+        assert command == [*e2e.PYTEST, "-p", "bwtidy_test_history", path]
+    else:
+        assert command == [*e2e.PYTEST, path]
+        assert test_history.SUITE not in env
+        assert stacks.STACK_VAR not in env
 
 
 def test_e2e_passes_one_url_or_all_of_them(monkeypatch, e2e):

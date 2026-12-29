@@ -39,7 +39,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from devlib import e2e_profile, gateway, health, stacks, suites
+from devlib import e2e_profile, gateway, health, stacks, suites, test_history
 from devlib.paths import ROOT
 
 BACKEND_DIR = ROOT / "backend"
@@ -130,6 +130,8 @@ def pytest_env(urls: list[str], profile: Path | None = None) -> dict[str, str]:
         env["TMPDIR"] = os.path.realpath(env["TMPDIR"])
     if len(urls) == 1:
         env[URL_VAR] = urls[0]
+        if test_history.enabled(env) and env.get(test_history.SPOOL):
+            env[stacks.STACK_VAR] = str(stacks.stack_number())
     else:
         env[URLS_VAR] = ",".join(urls)
     if profile is not None:
@@ -161,11 +163,16 @@ def main(args: list[str]) -> int:
     if suites.wants_help(args):
         print(__doc__)
         return 0
+    return test_history.recorded(["scripts/e2e", *args], None, lambda: run(args))
+
+
+def run(args: list[str]) -> int:
     options, _ = suites.split_options(args, OPTIONS)
     if "--prepared" in options and "--no-reset" in options:
         raise SystemExit("e2e: use either --prepared or --no-reset")
     pytest = pytest_args(args)
     count = stack_count(options.get("--stacks"), pytest)
+    test_history.record_settings(stacks=count)
     numbers = stacks_for(count)
     started = time.monotonic()
     profile = profile_dir(options, datetime.now())
@@ -197,8 +204,9 @@ def main(args: list[str]) -> int:
             health.wait_healthy(
                 stack, url, backends[stack], "e2e", log_path(stack), stop_label(stack)
             )
-        command = [*PYTEST, *xdist_args(count), *pytest]
         env = pytest_env(urls, profile)
+        runner, env = test_history.recorder(PYTEST, env, env.get(test_history.SUITE, "e2e"))
+        command = [*runner, *xdist_args(count), *pytest]
         code = subprocess.run(command, cwd=BACKEND_DIR, env=env).returncode
     finally:
         stop_backends(backends)
