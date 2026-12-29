@@ -30,4 +30,4 @@ def test_the_suggestion_is_required():
 def test_the_form_is_titled_and_labelled_for_docs():
     assert FORM["name"] == "Docs improvement"
     assert FORM["title"] == "Docs: "
-    assert FORM["labels"] == ["documentation"]
+    assert FORM["labels"] == ["documentation", "needs-triage"]

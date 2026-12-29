@@ -114,6 +114,10 @@ architecture. That change updates these pages and the contract in one
 commit with the reason beside the rule. It lands before the change that needs
 it or together with it.
 
+An ADR in `dev/adr/` records each such decision with the options turned
+down. The ADRs never contradict these pages. A change that overturns one
+replaces it in the same commit.
+
 A contract is never loosened to let a change pass. That means no new ignore or
 exception in a contract and no modules merged to break a cycle. It also means
 no import moved into a function or under `TYPE_CHECKING` to hide it.

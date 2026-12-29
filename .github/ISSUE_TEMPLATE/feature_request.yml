@@ -1,6 +1,6 @@
 name: Feature request
 description: Suggest a change or an addition to bwtidy.
-labels: ["enhancement"]
+labels: ["enhancement", "needs-triage"]
 body:
   - type: markdown
     attributes:

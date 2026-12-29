@@ -47,6 +47,10 @@ ask for docs changes.
       its release notes, releasing with `scripts/release` and the workflow
       `release.yml`, the docs site and the image
     - `dev/demo.md`: the design of the public demo
+    - `dev/agents/`: the settings of the engineering skills (see
+      [Agent skills](#agent-skills))
+    - `dev/adr/`: the decision records, which never contradict
+      [the architecture](docs/architecture.md)
 
 ## Checks
 
@@ -356,6 +360,10 @@ in `docs/index.md`.
       modules, loosening a contract or adding an exception.
     - A change to the architecture updates the document and the contract in
       the same commit.
+    - The ADRs in `dev/adr/` record the decisions one by one, with the
+      options turned down. Taken together they never contradict the
+      architecture pages, so a commit that changes one brings the other
+      along (`dev/agents/domain.md`).
 - Treat the GitHub repo (<https://github.com/tnek213/bwtidy>) as public. Every
   link to the source, the license or another repo file points into this repo,
   never elsewhere (gnu.org, fsf.org, a copy of the text).
@@ -376,5 +384,23 @@ in `docs/index.md`.
   check of `ci.yml` fails without it (`scripts/release check-pr`), unless the
   pull request has the label `no release note` or adds the entry of the
   version it releases.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub issues in `tnek213/bwtidy`, apart from release, deploy and sensitive
+security work. Issues wait in the backlog until a sprint plans them. See
+`dev/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels (`needs-triage`, `needs-info`, `ready-for-agent`,
+`ready-for-human`, `wontfix`). See `dev/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` at the root and ADRs in `dev/adr/`, which
+never contradict the architecture pages. See `dev/agents/domain.md`.
 
 <!-- markdownlint-enable MD038 -->
