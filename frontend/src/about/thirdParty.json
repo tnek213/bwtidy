@@ -505,7 +505,7 @@
   },
   {
     "name": "fastapi",
-    "version": "0.168.3",
+    "version": "0.168.4",
     "ecosystem": "PyPI",
     "license": "MIT",
     "direct": true

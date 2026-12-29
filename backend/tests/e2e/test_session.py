@@ -62,6 +62,46 @@ def test_log_out_with_the_box_checked_shows_the_bitwarden_login(unlocked_page: P
     assert web_login_done(page), "the web login failed"
 
 
+def test_web_login_waits_for_the_server_input(page: Page):
+    page.set_content(
+        """
+        <form>
+          <label for="account-server">Server</label>
+          <input id="account-server" value="https://vault.bitwarden.com">
+          <button type="button">Continue</button>
+        </form>
+        <form id="bitwarden-login">
+          <label>Server</label>
+          <button type="button" onclick="this.dataset.clicked = 'true'">Log in</button>
+        </form>
+        <script>
+          setTimeout(() => {
+            for (const [name, label] of [
+              ['server', 'Server'],
+              ['email', 'Email'],
+              ['password', 'Master password'],
+            ]) {
+              const input = document.createElement('input')
+              input.name = name
+              input.setAttribute('aria-label', label)
+              if (name === 'server') {
+                input.value = 'https://vaultwarden'
+              }
+              document.getElementById('bitwarden-login').prepend(input)
+            }
+          }, 100)
+        </script>
+        """
+    )
+
+    web_login(page)
+
+    expect(page.get_by_label("Email")).to_have_value(EMAIL)
+    expect(page.get_by_role("button", name="Log in", exact=True)).to_have_attribute(
+        "data-clicked", "true"
+    )
+
+
 def test_about_page_shows_the_version(unlocked_page: Page, api: Api):
     version = api.get("/api/health")["version"]
     assert version
