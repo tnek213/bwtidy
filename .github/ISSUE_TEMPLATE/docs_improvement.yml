@@ -1,7 +1,7 @@
 name: Docs improvement
 description: Report anything in the docs that is wrong, unclear or missing, or a typo.
 title: "Docs: "
-labels: ["documentation"]
+labels: ["documentation", "needs-triage"]
 body:
   - type: markdown
     attributes:
