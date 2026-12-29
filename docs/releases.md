@@ -8,6 +8,13 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
+Nothing yet.
+
+## 1.0.0-beta.20
+
+2026-12-29 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.20)
+· [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.19...v1.0.0-beta.20)
+
 - Start the vault-only Compose deployment from a checkout whose config files
   only their owner can read
   ([#693](https://github.com/tnek213/bwtidy/pull/693))

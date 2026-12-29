@@ -330,8 +330,24 @@ The entry of a version:
   image and starts it and stored data migrates itself. So a change avoids a
   breaking change. One that cannot be avoided is rare and its bullet says what
   to do.
-- Security: only a fixed vulnerability or exposure, where readers should
-  update. A new protection (a scan, a provenance attestation, hardening) is an
+- Security: only a fix for a concrete threat. Tell readers to update. The
+  bullet names who could use the flaw and what access they could actually
+  start with. Say what the flaw let them do that they could not do otherwise.
+  For example, someone who could edit a shared item could write files on your
+  machine outside the restore folder
+  ([#483](https://github.com/tnek213/bwtidy/pull/483)).
+
+  The flaw must let them bypass authentication or authorization or threaten
+  confidentiality, integrity or availability. This applies to vault data and
+  personal data, to accounts and their credentials and to the host. A flaw in
+  a dependency counts only if it meets the same test for the way bwtidy uses
+  it.
+
+  Access the attacker already has does not count. Neither does a change to
+  observability alone (usage stats, logs or metrics). That holds even if the
+  value is called a key, token or secret.
+
+  A new protection (a scan, a provenance attestation or hardening) is an
   ordinary bullet.
 - Deprecated: something that still works but will go away.
 

@@ -62,9 +62,15 @@ def enter_account(page: Page, email: str = EMAIL) -> None:
         open_account(page, email)
 
 
+def web_login_form(page: Page) -> Locator:
+    """The Bitwarden login form, not the account form with the same field labels."""
+    button = page.get_by_role("button", name="Log in", exact=True)
+    return page.locator("form").filter(has=button)
+
+
 def log_in(page: Page) -> None:
     """Unlock, or log in to Bitwarden when the account's CLI is not logged in."""
-    if page.get_by_label("Server").count():
+    if web_login_form(page).count():
         web_login(page)
     else:
         unlock(page)
@@ -72,13 +78,14 @@ def log_in(page: Page) -> None:
 
 def web_login(page: Page, password: str = PASSWORD) -> None:
     """Fill the Bitwarden login form and press Log in, without waiting for the result."""
-    expect(page.get_by_label("Server")).to_have_value(SERVER)
-    email = page.get_by_label("Email")
+    form = web_login_form(page)
+    expect(form.get_by_role("textbox", name="Server", exact=True)).to_have_value(SERVER)
+    email = form.get_by_label("Email")
     ## the email is empty until a web login or a log out of Bitwarden saved it
     if not email.input_value():
         email.fill(EMAIL)
-    page.get_by_role("textbox", name="Master password", exact=True).fill(password)
-    page.get_by_role("button", name="Log in", exact=True).click()
+    form.get_by_role("textbox", name="Master password", exact=True).fill(password)
+    form.get_by_role("button", name="Log in", exact=True).click()
 
 
 def web_login_done(page: Page) -> bool:
@@ -113,8 +120,10 @@ def log_out(page: Page) -> None:
 def log_out_of_bitwarden(page: Page) -> None:
     """Log out with the Bitwarden box checked and wait for the Bitwarden login form."""
     log_out_dialog(page, bitwarden=True).get_by_role("button", name="Log out", exact=True).click()
-    expect(page.get_by_label("Server")).to_have_value(SERVER, timeout=UNLOCK_TIMEOUT)
-    expect(page.get_by_role("button", name="Log in", exact=True)).to_be_visible()
+    form = web_login_form(page)
+    server = form.get_by_role("textbox", name="Server", exact=True)
+    expect(server).to_have_value(SERVER, timeout=UNLOCK_TIMEOUT)
+    expect(form.get_by_role("button", name="Log in", exact=True)).to_be_visible()
 
 
 def unlock(page: Page, password: str = PASSWORD) -> None:

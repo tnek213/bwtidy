@@ -32,11 +32,17 @@ gate that is already done.
 
 - 4 weeks in a row with no release that fixes a bug which lost or damaged
   vault data. The same weeks have no release with a security fix of bwtidy
-  itself or of a dependency that affects bwtidy in practice. The weeks start
-  again with each such release. For now they count from
-  [1.0.0-beta.16](../releases.md#100-beta16) of 2026-12-21, which fixed a vault
-  restore that left out an attachment. If no such release comes before, the
-  gate holds on 2027-01-18.
+  itself or of a dependency that affects bwtidy in practice. A security fix
+  closes a flaw that let someone reach or harm your vault or account, your
+  credentials or personal data or the host when they otherwise could not
+  (the full rule in `dev/release.md` excludes changes to logs or usage stats
+  alone).
+
+    The weeks start again with each such release. For now they count from
+    [1.0.0-beta.16](../releases.md#100-beta16) of 2026-12-21, which fixed a
+    vault restore that left out an attachment. If no such release comes before,
+    the gate holds on 2027-01-18.
+
 - On the day the beta is to become a release candidate:
 
     - no open security advisory of bwtidy

@@ -336,6 +336,10 @@ shutdown. The gateway tests wait up to 60 s for a worker to exit.
 A frontend test is a `*.test.tsx` next to the code it covers, and takes its
 render and fetch helpers from `src/test-utils.tsx`.
 
+React Query notifies React on a timer. After `switchAccount` resolves, wait
+for the account form with `findByRole` before checking that the previous
+account's alerts are gone.
+
 In the merge dialog each Target item option shows the type beside the name.
 Whether jsdom puts a space between them in the accessible name depends on how
 it computes the display of a flex item. The frontend test accepts either
@@ -797,6 +801,10 @@ ring (`colorMode.test.tsx`).
 
 ### Playwright gotchas
 
+- The account and Bitwarden login forms both have Server and Email fields.
+  Scope a Bitwarden login locator to `web_login_form`, which finds the form by
+  its Log in button. Locate Server as a textbox, since `get_by_label` can also
+  resolve to its label while the form appears.
 - The Queue button's label is `Queue, N unsaved edits`, `Queue, N MCP
   proposals to review` or with both `Queue, N pending: ...` (N their sum), and
   it polls every 10 seconds, so wait at least 12 seconds for an MCP proposal

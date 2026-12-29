@@ -16,3 +16,4 @@ dist/
 /.cache/
 /_site/
 /.zensical-serve.toml
+/.scratch/
