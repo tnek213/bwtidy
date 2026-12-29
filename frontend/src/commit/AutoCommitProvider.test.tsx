@@ -397,6 +397,7 @@ test('a failed entry is reported again for another account that has an entry wit
 
   // The account switch unmounts the app, the next account's login mounts it again.
   await act(() => switchAccount(queryClient, true))
+  await screen.findByRole('button', { name: 'Continue' })
   expect(screen.queryByText(/Could not save a change/)).toBeNull()
   act(() => showAccount(queryClient, { kind: 'ready', account: accountB }))
 
