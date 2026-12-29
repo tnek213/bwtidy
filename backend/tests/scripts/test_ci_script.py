@@ -12,7 +12,8 @@ from tests.support.git_repo import cloned, commit, git
 
 
 @pytest.fixture
-def ci(load_script):
+def ci(load_script, monkeypatch):
+    monkeypatch.setenv("BWTIDY_TEST_HISTORY", "0")
     return load_script("ci")
 
 

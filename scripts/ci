@@ -44,7 +44,7 @@ from multiprocessing.connection import wait
 from pathlib import Path
 from typing import NamedTuple
 
-from devlib import locks, markdownlint, stacks, suite_scope, versions
+from devlib import locks, markdownlint, stacks, suite_scope, test_history, versions
 from devlib.git import merge_base
 from devlib.paths import ROOT, SCRIPTS
 
@@ -90,6 +90,7 @@ class Check(NamedTuple):
     hint: str = ""
     fixable: bool = False
     group: str = "repo"
+    suite: str | None = None
 
 
 class Options(NamedTuple):
@@ -178,6 +179,12 @@ def vitest_env(workers: Workers | None) -> dict[str, str]:
     return env
 
 
+def record_workers(runner: str, count: str) -> None:
+    test_history.record_settings(
+        **{f"{runner}_workers": int(count) if count.isdecimal() else count}
+    )
+
+
 def describe_workers(names: set[str], workers: Workers) -> str:
     """The line that tells which worker counts the test groups get, overrides included."""
     parts = []
@@ -195,6 +202,7 @@ def pytest_check(paths: Iterable[str] = TEST_PATHS) -> Check:
         uv("pytest", *paths, "-n", os.environ.get("PYTEST_WORKERS", "auto"), "--dist", "worksteal"),
         env=pytest_env,
         group="pytest",
+        suite="backend",
     )
 
 
@@ -248,12 +256,12 @@ CHECKS = [
         "demo ruff format", DEMO, uv("ruff", "format", "--check", "."), fixable=True, group="demo"
     ),
     Check("demo ty check", DEMO, uv("ty", "check", "."), group="demo"),
-    Check("demo pytest", DEMO, uv("pytest"), group="demo"),
+    Check("demo pytest", DEMO, uv("pytest"), group="demo", suite="demo"),
     Check("npm lint", FRONTEND, npm("lint"), group="frontend"),
     Check("npm lint:deps", FRONTEND, npm("lint:deps"), group="frontend"),
     Check("npm lint:exports", FRONTEND, npm("lint:exports"), group="frontend"),
     Check("npm build", FRONTEND, npm("build"), group="frontend"),
-    Check("npm test", FRONTEND, npm("test"), env=vitest_env, group="frontend"),
+    Check("npm test", FRONTEND, npm("test"), env=vitest_env, group="frontend", suite="frontend"),
 ]
 
 COVERAGE_CHECK = Check("coverage", ROOT, [str(SCRIPTS / "coverage")], group="coverage")
@@ -284,7 +292,12 @@ def run(check: Check, fix: bool, workers: Workers | None = None) -> str | None:
         why = check.argv()
         return None if why is None else f"{check.label}: {why}"
     env = check.env(workers) if check.env else None
-    if subprocess.run(check.argv, cwd=check.cwd, env=env).returncode == 0:
+    argv = check.argv
+    if check.suite:
+        argv, env = test_history.recorder(
+            argv, env if env is not None else dict(os.environ), check.suite
+        )
+    if subprocess.run(argv, cwd=check.cwd, env=env).returncode == 0:
         return None
     hint = "(try scripts/ci --fix)" if check.fixable and not fix else check.hint
     return f"{check.label} {hint}".rstrip()
@@ -465,6 +478,7 @@ def dev_phases(
     integration_count = 1 if runs_e2e else min(available, len(integration) or available)
     integration_stack = e2e_count + 1 if runs_e2e and available > 1 else 1
     count = integration_stack + integration_count - 1 if runs_integration else e2e_count
+    test_history.record_settings(stacks=count)
     prepare = [("prepare dev stacks", [reset_check(*range(1, count + 1))])]
     integration_steps = integration_checks(integration, integration_count, integration_stack)
     e2e_steps = [stack_check("e2e", ["--prepared", "--stacks", str(e2e_count), *e2e])]
@@ -545,6 +559,10 @@ def run_groups(groups: list[tuple[str, list[Check]]], fix: bool) -> bool:
     if names & TEST_GROUP_MEMORY.keys():
         workers = machine_workers(names)
         print(describe_workers(names, workers), flush=True)
+        if "pytest" in names:
+            record_workers("pytest", os.environ.get("PYTEST_WORKERS", str(workers.pytest)))
+        if "frontend" in names:
+            record_workers("vitest", os.environ.get("VITEST_MAX_WORKERS", str(workers.vitest)))
     running: dict[int, tuple[str, multiprocessing.Process, Path]] = {}
     with tempfile.TemporaryDirectory(prefix="bwtidy-ci-") as temporary:
         try:
@@ -626,6 +644,10 @@ def main(args: list[str]) -> int:
     if options is None:
         print(USAGE, file=sys.stderr)
         return 2
+    return test_history.recorded(["scripts/ci", *args], options.tier, lambda: check_tier(options))
+
+
+def check_tier(options: Options) -> int:
     checks = quick_checks() if options.tier == "quick" else list(CHECKS)
     if options.group is not None:
         checks = [check for check in checks if check.group == options.group]

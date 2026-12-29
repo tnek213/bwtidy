@@ -17,3 +17,4 @@ dist/
 /_site/
 /.zensical-serve.toml
 /.scratch/
+.test-history/

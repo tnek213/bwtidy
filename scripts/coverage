@@ -25,6 +25,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
+from devlib import test_history
 from devlib.paths import ROOT, load_script
 
 ci = load_script("ci")
@@ -157,7 +158,14 @@ def run_command(argv: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, s
 
 def run_part(part: Part, scratch: Path) -> Result:
     print(f"--> coverage of the {part.name}", flush=True)
-    returncode, output = run_command(part.argv(scratch), part.cwd, part.env(scratch))
+    argv, env = test_history.recorder(
+        part.argv(scratch), part.env(scratch), f"{part.name}-coverage"
+    )
+    if part.name == "backend":
+        ci.record_workers("pytest", env.get("PYTEST_WORKERS", env["PYTEST_XDIST_AUTO_NUM_WORKERS"]))
+    if part.name == "frontend":
+        ci.record_workers("vitest", env["VITEST_MAX_WORKERS"])
+    returncode, output = run_command(argv, part.cwd, env)
     return Result(part.name, returncode, part.read(scratch, output))
 
 
@@ -193,6 +201,10 @@ def main(args: list[str]) -> int:
     if any(name not in PARTS for name in names) or len(set(names)) != len(names):
         print(USAGE, file=sys.stderr)
         return 2
+    return test_history.recorded(["scripts/coverage", *args], None, lambda: measure(names))
+
+
+def measure(names: list[str]) -> int:
     ci.ensure_deps([ci.Check(name, ROOT, [], group=GROUPS[name]) for name in names])
     with tempfile.TemporaryDirectory(prefix="bwtidy-coverage-") as scratch:
         results = [run_part(PARTS[name], Path(scratch)) for name in names]

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import TestHistoryReporter from './test-history-reporter.ts'
 
 export default defineConfig({
   plugins: [react()],
@@ -18,6 +19,9 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    ...(process.env.BWTIDY_TEST_HISTORY_SPOOL
+      ? { reporters: ['default', new TestHistoryReporter()] }
+      : {}),
     // The tests that wait on a poll or a delay move a fake clock (waitForPolls in test-utils.tsx),
     // but a test that renders AG Grid still takes up to about 4 s while every core runs a test file.
     // Testing Library's asyncUtilTimeout (test-setup.ts) stays below it, so a findBy fails with its

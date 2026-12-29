@@ -22,7 +22,8 @@ and e2e tests run on is in [The dev vault](dev-vault.md).
 ## The check tiers
 
 `scripts/ci` defaults to the normal tier. Choose a tier explicitly when you
-want the quick or deep checks.
+want the quick or deep checks. All three tiers keep a local
+[test history](#test-history).
 
 | Tier   | Command                    | What it runs                                                                                  |
 | ------ | -------------------------- | --------------------------------------------------------------------------------------------- |
@@ -385,6 +386,97 @@ the dev stack's container. Tracing slows the code, so a test that asserts how
 long code takes carries the marker `timing`
 (`@pytest.mark.timing`). `scripts/coverage` skips those tests and every other
 run keeps them.
+
+## Test history
+
+Every tier of `scripts/ci` records the fast tests on this machine. That includes
+runs from the pre-push hook. The backend, demo and frontend groups use the
+suite names `backend`, `demo` and `frontend` respectively.
+
+`scripts/coverage` records the same tests under separate names because tracing
+slows them down. Its suites are `backend-coverage`, `demo-coverage` and
+`frontend-coverage`. Coverage in the deep tier belongs to the same run as the
+fast checks.
+
+All checkouts share `$XDG_DATA_HOME/bwtidy/test-history.sqlite`. The data
+directory defaults to `~/.local/share`. Set `BWTIDY_TEST_HISTORY_DB` to choose
+another database file or `BWTIDY_TEST_HISTORY=0` to turn recording off.
+GitHub Actions records nothing. Neither do `uv run pytest` and `npx vitest`
+when you run them yourself.
+
+Each worker writes one JSON line per test under
+`backend/.test-history/RUN_ID/` in this worktree. The script that started the
+run copies the rows to SQLite in one transaction and removes that directory.
+After a killed script the next run in this worktree recovers the finished
+tests and marks the old run interrupted. A recording error prints a warning
+and leaves the exit code alone.
+
+The `runs` table has one row per top-level invocation.
+
+| Columns | Meaning |
+| --- | --- |
+| `id`, `command`, `tier` | Run ID, command and arguments as a JSON list, check tier for CI |
+| `started_at`, `stopped_at`, `duration_s` | UTC times to the millisecond and elapsed seconds from a monotonic clock |
+| `result`, `exit_code` | `passed`, `failed` or `interrupted` and the script's exit code. The result is null while running |
+| `commit_sha`, `branch`, `dirty` | HEAD, branch (null when detached) and whether the checkout had changes at the start |
+| `host`, `cores`, `mem_total_mb`, `mem_available_mb` | Machine name, CPU count and total and available memory at the start |
+| `settings` | JSON with the chosen worker and stack counts where applicable |
+
+The `tests` table has one row per test that ran. A test deselected by testmon
+has no row.
+
+| Columns | Meaning |
+| --- | --- |
+| `id`, `run_id`, `suite`, `attempt` | Row ID, link to `runs.id`, suite and occurrence of this test in the suite and run (from 1) |
+| `file`, `test_id` | Test file and pytest node ID or the path from `frontend/` and Vitest names joined with a spaced `>` |
+| `started_at`, `stopped_at`, `duration_s` | UTC times to the millisecond and seconds spent in test phases or reported by Vitest |
+| `setup_s`, `call_s`, `teardown_s` | Seconds per pytest phase, null for Vitest |
+| `status`, `skip_reason` | `passed`, `failed`, `error`, `skipped`, `xfailed`, `xpassed`, `timeout` or `interrupted` and the reason for a skip when given |
+| `worker`, `stack` | xdist worker and dev stack number when present |
+| `fail_info` | Failure output for a failure, fixture error or timeout |
+
+Pytest saves the long report and captured output including stderr and logs.
+Vitest saves messages, stacks and diffs. The limit is 64 KiB per test.
+Longer reports keep about 32 KiB at each end with a line counting the bytes
+cut. The rules in [Vault values in a failure](#vault-values-in-a-failure)
+keep secrets out of test output. The dev stacks use a fake vault.
+
+To see the ten slowest tests by median time in the last 90 days, run this
+from a shell with `sqlite3` installed. The query averages the middle two times
+for an even number of samples.
+
+```sh
+db=${BWTIDY_TEST_HISTORY_DB:-${XDG_DATA_HOME:-$HOME/.local/share}/bwtidy/test-history.sqlite}
+sqlite3 -header -column "$db" <<'SQL'
+WITH ranked AS (
+  SELECT suite, test_id, duration_s,
+         row_number() OVER (PARTITION BY suite, test_id ORDER BY duration_s) AS pos,
+         count(*) OVER (PARTITION BY suite, test_id) AS n
+  FROM tests
+  WHERE started_at >= strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now', '-90 days')
+)
+SELECT suite, test_id, avg(duration_s) AS median_s
+FROM ranked
+WHERE pos IN ((n + 1) / 2, (n + 2) / 2)
+GROUP BY suite, test_id
+ORDER BY median_s DESC
+LIMIT 10
+SQL
+```
+
+To read the tests of the last failed run with their failure output, use the
+same `db` variable.
+
+```sh
+sqlite3 -header "$db" <<'SQL'
+SELECT suite, test_id, status, fail_info
+FROM tests
+WHERE run_id = (
+  SELECT id FROM runs WHERE result = 'failed' ORDER BY stopped_at DESC LIMIT 1
+)
+ORDER BY started_at
+SQL
+```
 
 ## Vault values in a failure
 
