@@ -15,20 +15,11 @@ Nothing yet.
 2026-12-29 · [GitHub release](https://github.com/tnek213/bwtidy/releases/tag/v1.0.0-beta.20)
 · [All changes](https://github.com/tnek213/bwtidy/compare/v1.0.0-beta.19...v1.0.0-beta.20)
 
-If you run the demo, update its image. If you shared access logs from
-1.0.0-beta.19, change `DEMO_UNCOUNTED_KEY` so anyone who saw the old key
-can no longer use it to keep visits out of the usage stats.
-
-### Security
-
-- Keep the demo operator's uncounted key out of the demo's access log
-  ([#696](https://github.com/tnek213/bwtidy/pull/696))
-
-### Other changes
-
 - Start the vault-only Compose deployment from a checkout whose config files
   only their owner can read
   ([#693](https://github.com/tnek213/bwtidy/pull/693))
+- Keep the demo operator's uncounted key out of the demo's access log
+  ([#696](https://github.com/tnek213/bwtidy/pull/696))
 
 ## 1.0.0-beta.19
 
