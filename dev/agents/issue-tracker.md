@@ -15,8 +15,11 @@ through the `specific-todo` skill instead:
 
 The note on this repo's issue project in `specific-todo:projects` says which
 Vikunja project takes each kind. A vulnerability also gets a draft GitHub
-security advisory, private to the maintainers until the fix ships
-(`gh api repos/tnek213/bwtidy/security-advisories`).
+security advisory, private to the maintainers until the fix ships. An agent
+drafts it with a `POST` to `repos/tnek213/bwtidy/security-advisories`
+(`gh api --method POST`, with the fields GitHub's REST reference on
+repository security advisories requires) and leaves publishing it to the
+maintainers.
 
 ## Sprints
 
@@ -29,6 +32,9 @@ command and the `specific-todo-run` skill run a sprint.
 An issue made by `to-tickets`, `to-spec` or `triage` goes into the open
 backlog, never straight into a sprint. The label `ready-for-agent` means
 `specific-todo-plan` may plan it into a sprint. Only a planned issue runs.
+A `/wayfinder` map is the exception: its tickets explore and decide rather
+than change the code. A change that comes out of one goes into the backlog
+like any other issue.
 
 ## Conventions
 
@@ -46,9 +52,13 @@ backlog, never straight into a sprint. The label `ready-for-agent` means
   `gh issue create --blocked-by <n>,<n> ...` or
   `gh issue edit <child> --add-blocked-by <blocker>`. A ticket is unblocked
   when every blocker is closed.
-- **Count open blockers**:
-  `gh api repos/tnek213/bwtidy/issues/<n> --jq .issue_dependencies_summary.blocked_by`
-  (0 means startable).
+- **Count open blockers** (0 means startable):
+
+  ```sh
+  gh api repos/tnek213/bwtidy/issues/<n> \
+    --jq .issue_dependencies_summary.blocked_by
+  ```
+
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply or remove labels**: `gh issue edit <number> --add-label "..."` or
   `--remove-label "..."`

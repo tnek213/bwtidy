@@ -361,9 +361,10 @@ in `docs/index.md`.
     - A change to the architecture updates the document and the contract in
       the same commit.
     - The ADRs in `dev/adr/` record the decisions one by one, with the
-      options turned down. Taken together they never contradict the
-      architecture pages, so a commit that changes one brings the other
-      along (`dev/agents/domain.md`).
+      options turned down that are worth remembering. Taken together they
+      never contradict the architecture pages. An ADR that changes the
+      architecture updates its pages in the same commit, and a change to the
+      pages that overturns an ADR replaces it (`dev/agents/domain.md`).
 - Treat the GitHub repo (<https://github.com/tnek213/bwtidy>) as public. Every
   link to the source, the license or another repo file points into this repo,
   never elsewhere (gnu.org, fsf.org, a copy of the text).
