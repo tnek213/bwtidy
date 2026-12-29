@@ -5,6 +5,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import time
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
@@ -43,7 +44,7 @@ def test_schema_and_newer_database(database, capsys):
     db = history.connect(database)
     assert db is not None
     with closing(db):
-        assert db.execute("PRAGMA user_version").fetchone() == (1,)
+        assert db.execute("PRAGMA user_version").fetchone() == (2,)
         assert db.execute("PRAGMA journal_mode").fetchone() == ("wal",)
         assert db.execute("PRAGMA busy_timeout").fetchone() == (30000,)
         assert db.execute("PRAGMA foreign_key_list(tests)").fetchone()[2:5] == (
@@ -52,13 +53,61 @@ def test_schema_and_newer_database(database, capsys):
             "id",
         )
         indexes = db.execute("SELECT name FROM sqlite_master WHERE type='index'")
-        assert {name for (name,) in indexes} >= {"tests_by_run", "tests_by_test", "runs_by_start"}
-        db.execute("PRAGMA user_version = 2")
+        assert {name for (name,) in indexes} >= {
+            "tests_by_run",
+            "tests_by_test",
+            "runs_by_start",
+            "unlocks_by_run",
+        }
+        tables = db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        assert {name for (name,) in tables} >= {"runs", "tests", "unlocks"}
+        assert db.execute("PRAGMA foreign_key_list(unlocks)").fetchone()[2:5] == (
+            "runs",
+            "run_id",
+            "id",
+        )
+        db.execute("PRAGMA user_version = 3")
         db.execute("PRAGMA journal_mode = DELETE")
     assert history.connect(database) is None
     assert capsys.readouterr().err.startswith("test-history:")
-    assert query(database, "PRAGMA user_version")[0][0] == 2
+    assert query(database, "PRAGMA user_version")[0][0] == 3
     assert query(database, "PRAGMA journal_mode")[0][0] == "delete"
+
+
+def test_a_version_one_database_is_upgraded_to_version_two(database):
+    database.parent.mkdir(parents=True)
+    with closing(sqlite3.connect(database)) as db:
+        db.executescript("""
+            CREATE TABLE runs (
+                id TEXT PRIMARY KEY, command TEXT, tier TEXT, started_at TEXT, stopped_at TEXT,
+                duration_s REAL, result TEXT, exit_code INTEGER, commit_sha TEXT, branch TEXT,
+                dirty INTEGER, host TEXT, cores INTEGER, mem_total_mb INTEGER,
+                mem_available_mb INTEGER, settings TEXT
+            );
+            CREATE TABLE tests (
+                id INTEGER PRIMARY KEY, run_id TEXT REFERENCES runs(id), suite TEXT, test_id TEXT,
+                file TEXT, started_at TEXT, stopped_at TEXT, duration_s REAL, setup_s REAL,
+                call_s REAL, teardown_s REAL, status TEXT, skip_reason TEXT, worker TEXT,
+                stack INTEGER, attempt INTEGER, fail_info TEXT
+            );
+            CREATE INDEX tests_by_test ON tests(test_id, suite);
+            CREATE INDEX tests_by_run ON tests(run_id);
+            CREATE INDEX runs_by_start ON runs(started_at);
+            PRAGMA user_version = 1;
+            INSERT INTO runs (id) VALUES ('run');
+            INSERT INTO tests (run_id, test_id) VALUES ('run', 'one'), ('run', 'two');
+        """)
+    db = history.connect(database)
+    assert db is not None
+    with closing(db):
+        assert db.execute("PRAGMA user_version").fetchone() == (2,)
+        assert db.execute("SELECT id FROM runs").fetchall() == [("run",)]
+        assert db.execute("SELECT run_id, test_id FROM tests ORDER BY id").fetchall() == [
+            ("run", "one"),
+            ("run", "two"),
+        ]
+        assert db.execute("SELECT id FROM unlocks").fetchall() == []
+        assert db.execute("PRAGMA index_info(unlocks_by_run)").fetchone()[2] == "run_id"
 
 
 @pytest.mark.parametrize(
@@ -323,3 +372,106 @@ def test_pytest_records_an_interrupted_test(database, tmp_path):
     [record] = records
     assert record["status"] == "interrupted"
     assert record["fail_info"] is None
+
+
+DEV = "vaultwarden/dev@bwtidy.test"
+OTHER = "vaultwarden/other@bwtidy.test"
+
+
+def session(stamp: str, account: str, what: str, method: str = "POST") -> str:
+    return (
+        f"2026-12-08 {stamp} INFO bwtidy.gateway.proxy {method} /api/session for {account} {what}"
+    )
+
+
+def test_unlocks_after_the_last_marker_are_paired_in_order_per_account(monkeypatch):
+    log = "\n".join(
+        [
+            "=== 2026-12-08 20:00:00 +0000 scripts/e2e",
+            session("20:00:00,000", DEV, "starts"),
+            session("20:00:09,000", DEV, "answered 200"),
+            "=== 2026-12-08 21:00:00 scripts/e2e",
+            session("21:00:00,000", DEV, "starts"),
+            session("21:00:00,500", OTHER, "starts"),
+            session("21:00:01,000", DEV, "starts"),
+            session("21:00:01,500", OTHER, "answered 401"),
+            session("21:00:02,000", DEV, "answered 200"),
+            session("21:00:03,000", DEV, "starts", "DELETE"),
+            session("21:00:04,000", DEV, "answered 204", "DELETE"),
+            session("21:00:05,000", DEV, "answered 200"),
+            session("21:00:06,000", DEV, "starts"),
+        ]
+    )
+    try:
+        with monkeypatch.context() as local:
+            local.setenv("TZ", "UTC-1")
+            time.tzset()
+            records = history.parse_unlocks(log, "e2e", 1)
+    finally:
+        time.tzset()
+    assert [(row["duration_s"], row["status"]) for row in records] == [
+        (2.0, 200),
+        (1.0, 401),
+        (4.0, 200),
+        (None, None),
+    ]
+    assert [row["started_at"] for row in records] == [
+        "2026-12-08T20:00:00.000+00:00",
+        "2026-12-08T20:00:00.500+00:00",
+        "2026-12-08T20:00:01.000+00:00",
+        "2026-12-08T20:00:06.000+00:00",
+    ]
+    assert [row["stopped_at"] for row in records] == [
+        "2026-12-08T20:00:02.000+00:00",
+        "2026-12-08T20:00:01.500+00:00",
+        "2026-12-08T20:00:05.000+00:00",
+        None,
+    ]
+    assert DEV not in json.dumps(records) and OTHER not in json.dumps(records)
+
+
+def test_an_empty_log_has_no_unlocks():
+    assert history.parse_unlocks("", "e2e", 1) == []
+
+
+def test_finish_run_ingests_tests_and_unlocks(database):
+    assert history.start_run(["scripts/docs-shots"], None, {})
+    spool = Path(os.environ[history.SPOOL])
+    (spool / "pytest-docs-1.jsonl").write_text(json.dumps(row("docs")) + "\n")
+    log = "\n".join(
+        [
+            "=== 2026-12-08 21:00:00 +0100 scripts/e2e",
+            session("21:00:00,000", DEV, "starts"),
+            session("21:00:02,000", DEV, "answered 200"),
+            session("21:00:03,000", OTHER, "starts"),
+        ]
+    )
+    records = history.parse_unlocks(log, "docs", 2)
+    (spool / "unlocks-docs-1.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    history.finish_run(0, False)
+    assert query(database, "SELECT run_id FROM tests")[0][0] == spool.name
+    answered, pending = query(database, "SELECT * FROM unlocks ORDER BY id")
+    assert dict(answered) == {
+        "id": 1,
+        "run_id": spool.name,
+        "suite": "docs",
+        "stack": 2,
+        "started_at": "2026-12-08T20:00:00.000+00:00",
+        "stopped_at": "2026-12-08T20:00:02.000+00:00",
+        "duration_s": 2.0,
+        "status": 200,
+    }
+    assert pending["stopped_at"] is pending["duration_s"] is pending["status"] is None
+    assert not spool.exists()
+
+
+def test_a_broken_unlock_file_warns_and_keeps_the_tests(database, capsys):
+    assert history.start_run(["scripts/e2e"], None, {})
+    spool = Path(os.environ[history.SPOOL])
+    (spool / "pytest-e2e-1.jsonl").write_text(json.dumps(row("e2e")) + "\n")
+    (spool / "unlocks-e2e-1.jsonl").write_text('{}\n{"suite": "e2e"\n')
+    history.finish_run(0, False)
+    [warning] = capsys.readouterr().err.splitlines()
+    assert warning.startswith("test-history:")
+    assert query(database, "SELECT count(*) FROM unlocks")[0][0] == 0
+    assert query(database, "SELECT run_id FROM tests")[0][0] == spool.name

@@ -3,6 +3,7 @@
 import fcntl
 import json
 import os
+import re
 import shutil
 import socket
 import sqlite3
@@ -40,10 +41,15 @@ CREATE TABLE IF NOT EXISTS tests (
     teardown_s REAL, status TEXT, skip_reason TEXT, worker TEXT, stack INTEGER,
     attempt INTEGER, fail_info TEXT
 );
+CREATE TABLE IF NOT EXISTS unlocks (
+    id INTEGER PRIMARY KEY, run_id TEXT REFERENCES runs(id), suite TEXT, stack INTEGER,
+    started_at TEXT, stopped_at TEXT, duration_s REAL, status INTEGER
+);
 CREATE INDEX IF NOT EXISTS tests_by_test ON tests(test_id, suite);
 CREATE INDEX IF NOT EXISTS tests_by_run ON tests(run_id);
 CREATE INDEX IF NOT EXISTS runs_by_start ON runs(started_at);
-PRAGMA user_version = 1;
+CREATE INDEX IF NOT EXISTS unlocks_by_run ON unlocks(run_id);
+PRAGMA user_version = 2;
 COMMIT;
 """
 INSERT = """
@@ -54,6 +60,17 @@ VALUES (:run_id, :suite, :test_id, :file, :started_at, :stopped_at, :duration_s,
         :setup_s, :call_s, :teardown_s, :status, :skip_reason, :worker, :stack,
         :attempt, :fail_info)
 """
+INSERT_UNLOCK = """
+INSERT INTO unlocks (run_id, suite, stack, started_at, stopped_at, duration_s, status)
+VALUES (:run_id, :suite, :stack, :started_at, :stopped_at, :duration_s, :status)
+"""
+## the line scripts/e2e writes into backend.log before it starts a stack's gateway
+MARKER = re.compile(r"^=== .*?(?: ([+-]\d{4}))? scripts/e2e$")
+SESSION = re.compile(
+    r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3}) .*\bPOST /api/session for (\S+) "
+    r"(starts|answered \d+)$"
+)
+UNLOCK_KEYS = {"suite", "stack", "started_at", "stopped_at", "duration_s", "status"}
 
 
 def db_path(environ: Mapping[str, str]) -> Path:
@@ -77,11 +94,11 @@ def connect(path: Path) -> sqlite3.Connection | None:
         path.parent.mkdir(parents=True, exist_ok=True)
         db = sqlite3.connect(path, timeout=30)
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version > 1:
-            raise ValueError(f"database version {version} is newer than supported version 1")
+        if version > 2:
+            raise ValueError(f"database version {version} is newer than supported version 2")
         db.execute("PRAGMA journal_mode = WAL")
         db.execute("PRAGMA foreign_keys = ON")
-        if version == 0:
+        if version < 2:
             db.executescript(SCHEMA)
         return db
     except (OSError, sqlite3.Error, ValueError) as error:
@@ -107,29 +124,72 @@ def memory(path: Path = Path("/proc/meminfo")) -> tuple[int | None, int | None]:
     return values.get("MemTotal"), values.get("MemAvailable")
 
 
-def rows(spool: Path) -> list[dict[str, Any]]:
+def rows(spool: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     tests = []
+    unlocks = []
     for path in sorted(spool.glob("*.jsonl")):
+        is_unlock = path.name.startswith("unlocks-")
+        required = UNLOCK_KEYS if is_unlock else {"suite", "test_id", "status", "started_at"}
+        records = unlocks if is_unlock else tests
+        warned = False
         with path.open("rb") as stream:
             for line in stream:
                 try:
                     row = json.loads(line)
-                    if (
-                        not isinstance(row, dict)
-                        or not {"suite", "test_id", "status"} <= row.keys()
-                    ):
-                        raise ValueError("incomplete test record")
-                    tests.append(row)
+                    if not isinstance(row, dict) or not required <= row.keys():
+                        raise ValueError(
+                            "incomplete unlock record" if is_unlock else "incomplete test record"
+                        )
+                    row["run_id"] = spool.name
+                    records.append(row)
                 except ValueError as error:
                     ## A killed writer can leave the last line unfinished.
-                    warn(error)
+                    if not warned:
+                        warn(error)
+                        warned = True
     tests.sort(key=lambda row: row["started_at"])
     attempts = Counter()
     for row in tests:
         key = row["suite"], row["test_id"]
         attempts[key] += 1
-        row.update(run_id=spool.name, attempt=attempts[key])
-    return tests
+        row["attempt"] = attempts[key]
+    return tests, unlocks
+
+
+def parse_unlocks(log: str, suite: str, stack: int) -> list[dict[str, Any]]:
+    """Pair each session POST with the next answer for that account in this run."""
+    lines = log.splitlines()
+    offset = ""
+    for index in reversed(range(len(lines))):
+        if marker := MARKER.match(lines[index]):
+            offset = marker[1] or ""
+            lines = lines[index + 1 :]
+            break
+    fmt = "%Y-%m-%d %H:%M:%S,%f" + ("%z" if offset else "")
+    pending: dict[str, list[tuple[datetime, dict[str, Any]]]] = {}
+    records = []
+    for line in lines:
+        if not (match := SESSION.match(line)):
+            continue
+        stamp, account, what = match.groups()
+        instant = datetime.strptime(stamp + offset, fmt).astimezone(UTC)
+        if what == "starts":
+            record = {
+                "suite": suite,
+                "stack": stack,
+                "started_at": instant.isoformat(timespec="milliseconds"),
+                "stopped_at": None,
+                "duration_s": None,
+                "status": None,
+            }
+            records.append(record)
+            pending.setdefault(account, []).append((instant, record))
+        elif pending.get(account):
+            started, record = pending[account].pop(0)
+            record["stopped_at"] = instant.isoformat(timespec="milliseconds")
+            record["duration_s"] = (instant - started).total_seconds()
+            record["status"] = int(what.split()[1])
+    return records
 
 
 def ingest(
@@ -140,7 +200,7 @@ def ingest(
     duration: float | None = None,
 ) -> None:
     stopped = now()
-    tests = rows(spool)
+    tests, unlocks = rows(spool)
     with db:
         updated = db.execute(
             """UPDATE runs SET stopped_at=?, duration_s=?, result=?, exit_code=?
@@ -149,6 +209,7 @@ def ingest(
         )
         if updated.rowcount:
             db.executemany(INSERT, tests)
+            db.executemany(INSERT_UNLOCK, unlocks)
     shutil.rmtree(spool)
 
 

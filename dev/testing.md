@@ -464,12 +464,55 @@ Longer reports keep about 32 KiB at each end with a line counting the bytes
 cut. The rules in [Vault values in a failure](#vault-values-in-a-failure)
 keep secrets out of test output. The dev stacks use a fake vault.
 
-To see the ten slowest tests by median time in the last 90 days, run this
-from a shell with `sqlite3` installed. The query averages the middle two times
-for an even number of samples.
+Schema version 2 adds the `unlocks` table. The first run upgrades a version 1
+database in place and keeps the earlier runs and tests.
+
+The e2e and docs suites record the unlocks that the e2e profile used to count.
+Each row represents one `POST /api/session` start in a stack's `backend.log`
+after the last start marker. The marker gives the UTC offset of the gateway
+in the app container. The recorder pairs each start with the next answer for
+the same account and discards the account name.
+
+| Columns | Meaning |
+| --- | --- |
+| `id`, `run_id`, `suite`, `stack` | Row ID, link to `runs.id`, suite (`e2e` or `docs`) and dev stack number |
+| `started_at`, `stopped_at` | UTC times to the millisecond. Only the stop time is null for an unanswered request |
+| `duration_s` | Seconds from start to answer, null when unanswered |
+| `status` | HTTP status of the answer, null when unanswered |
+
+To see unlocks per stack in the latest completed e2e run, use `sqlite3`.
+The median includes only answered requests.
 
 ```sh
 db=${BWTIDY_TEST_HISTORY_DB:-${XDG_DATA_HOME:-$HOME/.local/share}/bwtidy/test-history.sqlite}
+sqlite3 -header -column "$db" <<'SQL'
+WITH latest AS (
+  SELECT id FROM runs
+  WHERE stopped_at IS NOT NULL AND id IN (
+    SELECT run_id FROM tests WHERE suite = 'e2e'
+    UNION SELECT run_id FROM unlocks WHERE suite = 'e2e'
+  )
+  ORDER BY stopped_at DESC LIMIT 1
+), ranked AS (
+  SELECT stack, duration_s, status,
+         row_number() OVER (PARTITION BY stack ORDER BY duration_s NULLS LAST) AS pos,
+         count(duration_s) OVER (PARTITION BY stack) AS n
+  FROM unlocks
+  WHERE run_id = (SELECT id FROM latest) AND suite = 'e2e'
+)
+SELECT stack, count(*) AS unlocks, count(status) AS answered,
+       avg(duration_s) FILTER (WHERE pos IN ((n + 1) / 2, (n + 2) / 2)) AS median_s
+FROM ranked
+GROUP BY stack
+ORDER BY stack
+SQL
+```
+
+To see the ten slowest tests by median time in the last 90 days, run this
+in the same shell. The query averages the middle two times for an even number
+of samples.
+
+```sh
 sqlite3 -header -column "$db" <<'SQL'
 WITH ranked AS (
   SELECT suite, test_id, duration_s,
@@ -651,7 +694,6 @@ happens in `test_reencrypt.py` and in an e2e run on the same stack.
 scripts/e2e                       # reset three dev stacks, run backend/tests/e2e on them
 scripts/e2e --no-reset -k logout  # keep the vault, extra arguments go to pytest
 scripts/e2e --stacks 2 -vv        # on two stacks, -vv shows each test's xdist worker
-scripts/e2e --profile             # also write where the time goes into .cache/
 scripts/e2e --help                # the usage, starts no stack
 ```
 
@@ -715,25 +757,6 @@ compose project of its own. The stack's Vaultwarden is the only vault host.
 It logs the dev account in through that bwtidy and checks that no other host
 is reachable from its container. It removes the project and the image at the
 end.
-
-### Profiling the suite
-
-`scripts/e2e --profile` measures where the run spends its time. It takes the
-other options and test paths as usual, so `scripts/e2e --profile` profiles the
-whole suite on the default stacks. The run ends by naming its directory.
-
-The directory is `.cache/e2e-profile/STAMP`, where STAMP is the start time as
-`YYYYMMDD-HHMMSS`. Each xdist worker writes `phases-WORKER.jsonl` there with
-one line per test phase (node id, phase, seconds, outcome and worker). The
-summary goes into `summary.json` and `summary.md` beside them, also when tests
-fail. It sums the setup, call and teardown time of each test file and lists the
-slowest phases. It also counts the unlocks (`POST /api/session`) in each
-stack's `backend.log` of this run with their total, median and longest time.
-The code is in `scripts/devlib/e2e_profile.py`.
-
-`.cache/` is in `.gitignore`, so the profiles stay out of git. The files hold
-node ids, numbers and outcomes only, never a test's output or vault values.
-Run the profile again after a speed-up and compare the two summaries.
 
 ### Writing an e2e test
 
