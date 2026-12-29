@@ -5,8 +5,7 @@
 ## bwtidy sits alone on an internal network without a route out. vault-dns answers every name
 ## bwtidy looks up with the address of vault-gate, and vault-gate passes a TLS connection on to
 ## the host it names (its SNI) only when that host is in BWTIDY_VAULT_HOSTS. vault-gate also
-## publishes the web page, as a container on an internal network cannot publish a port. Their
-## configs are in vault-only/.
+## publishes the web page, as a container on an internal network cannot publish a port.
 services:
   bwtidy:
     networks:
@@ -26,13 +25,73 @@ services:
       vault-gate:
         condition: service_started
 
+  vault-config:
+    image: nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
+    entrypoint:
+      - /bin/sh
+      - -euc
+    command:
+      - |
+        cat > /dns/Corefile <<'EOF'
+        . {
+            template IN A {
+                answer "{{ .Name }} 60 IN A {$$VAULT_GATE_ADDRESS}"
+            }
+            template ANY ANY {
+                rcode NOERROR
+            }
+        }
+        EOF
+        cat > /gate/vault-gate.conf <<'EOF'
+        pid /tmp/nginx.pid;
+        error_log stderr notice;
+
+        events {}
+
+        stream {
+            resolver 127.0.0.11 ipv6=off valid=30s;
+            log_format gate '$$remote_addr $$ssl_preread_server_name $$status $$upstream_addr';
+            access_log /dev/stdout gate;
+
+            map $$ssl_preread_server_name $$vault_upstream {
+                include /tmp/vault-hosts.map;
+                default "";
+            }
+
+            server {
+                listen 443;
+                ssl_preread on;
+                proxy_pass $$vault_upstream;
+            }
+
+            server {
+                listen 8000;
+                set $$bwtidy bwtidy:8000;
+                proxy_pass $$bwtidy;
+            }
+        }
+        EOF
+    volumes:
+      - vault-dns-config:/dns
+      - vault-gate-config:/gate
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
   vault-dns:
     image: coredns/coredns:1.15.0@sha256:0a9d8c8ddf34347eb59aad9a8784f0710de88d6d112726d11d271f9bc6daca26
     restart: unless-stopped
     command: ["-conf", "/etc/coredns/Corefile"]
-    configs:
-      - source: vault-dns
-        target: /etc/coredns/Corefile
+    volumes:
+      - vault-dns-config:/etc/coredns:ro
+    depends_on:
+      vault-config:
+        condition: service_completed_successfully
     environment:
       VAULT_GATE_ADDRESS: ${BWTIDY_VAULT_NET:-10.213.47}.3
     ## on the internal network alone: it answers from its config and asks no other server
@@ -79,10 +138,12 @@ services:
           esac
           echo "$$host $$host:443;"
         done > /tmp/vault-hosts.map
-        exec nginx -e stderr -c /etc/nginx/vault-gate.conf -g 'daemon off;'
-    configs:
-      - source: vault-gate
-        target: /etc/nginx/vault-gate.conf
+        exec nginx -e stderr -c /config/vault-gate.conf -g 'daemon off;'
+    volumes:
+      - vault-gate-config:/config:ro
+    depends_on:
+      vault-config:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:${BWTIDY_HOST_PORT:-8765}:8000"
     networks:
@@ -125,8 +186,6 @@ networks:
       config:
         - subnet: ${BWTIDY_VAULT_NET:-10.213.47}.0/29
 
-configs:
-  vault-dns:
-    file: ./vault-only/Corefile
-  vault-gate:
-    file: ./vault-only/vault-gate.conf
+volumes:
+  vault-dns-config:
+  vault-gate-config:

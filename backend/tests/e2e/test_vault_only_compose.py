@@ -12,6 +12,7 @@ import json
 import os
 import random
 import re
+import stat
 import subprocess
 import tempfile
 from collections.abc import Iterator
@@ -112,6 +113,13 @@ def vault_only() -> Iterator[VaultOnly]:
     assert built.returncode == 0, built.stderr[-4000:]
 
     with tempfile.TemporaryDirectory(prefix="vault-only-") as tmp:
+        config_sources = (
+            ROOT / "vault-only" / "Corefile",
+            ROOT / "vault-only" / "vault-gate.conf",
+        )
+        config_modes = {source: stat.S_IMODE(source.stat().st_mode) for source in config_sources}
+        for source in config_sources:
+            source.chmod(0o600)
         override = Path(tmp) / "stack.yaml"
         override.write_text(
             f"""services:
@@ -150,11 +158,21 @@ networks:
                 if "overlaps" not in started.stderr:
                     break
                 run([*compose, "down", "-v", "--remove-orphans"], COMMAND_TIMEOUT, env=environ)
-            assert started.returncode == 0, started.stderr[-4000:]
+            if started.returncode != 0:
+                logs = run([*compose, "logs", "--no-log-prefix"], COMMAND_TIMEOUT, env=environ)
+                status = run([*compose, "ps", "-a"], COMMAND_TIMEOUT, env=environ)
+                raise AssertionError(
+                    f"{started.stderr[-4000:]}\n"
+                    f"{status.stdout[-4000:]}\n"
+                    f"{logs.stdout[-4000:]}\n"
+                    f"{logs.stderr[-4000:]}"
+                )
             yield VaultOnly(compose, environ, f"http://127.0.0.1:{port}", f"{net}.3")
         finally:
             run([*compose, "down", "-v", "--remove-orphans"], COMMAND_TIMEOUT, env=environ)
             run(["docker", "image", "rm", f"{image}:{tag}"], COMMAND_TIMEOUT)
+            for source, mode in config_modes.items():
+                source.chmod(mode)
 
 
 def test_the_dev_account_logs_in_through_vault_gate(vault_only: VaultOnly, browser: Browser):
