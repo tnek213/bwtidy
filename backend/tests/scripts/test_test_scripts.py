@@ -618,6 +618,20 @@ def test_the_scheduler_starts_the_longest_file_first_and_unknown_ones_last(integ
     ]
 
 
+def test_the_scheduler_prefers_measured_history_over_the_table(integration):
+    files = ["test_restore.py", "test_grid.py", "test_gateway.py", "test_new_a.py", "test_new_b.py"]
+    measured = {"test_grid.py": 999.0, "test_new_a.py": 50.0}
+    order = [job.key for job in integration.jobs(files, measured)]
+    assert order == [
+        "test_grid.py",
+        "test_restore.py",
+        "test_gateway.py --root",
+        "test_new_a.py",
+        "test_gateway.py",
+        "test_new_b.py",
+    ]
+
+
 def test_every_suite_file_has_a_duration(integration):
     ## a new file runs last until its duration is added, which can make the run longer
     keys = {job.key for job in integration.jobs(integration.suite_files())}

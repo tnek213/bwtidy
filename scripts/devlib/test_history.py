@@ -7,6 +7,7 @@ import re
 import shutil
 import socket
 import sqlite3
+import statistics
 import sys
 import time
 import uuid
@@ -372,3 +373,54 @@ def attach_recorder(argv: list[str], env: dict[str, str], suite: str) -> None:
     if "pytest" in argv:
         env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(RECORDER), env.get("PYTHONPATH"))))
         argv.extend(PYTEST_PLUGIN)
+
+
+def measured_integration_durations(environ: Mapping[str, str] | None = None) -> dict[str, float]:
+    """Median seconds per integration file over its last 10 runs on this host.
+
+    The key is the file name for the integration suite and ``FILE --root`` for
+    integration-root, the way the scheduler names its jobs. It opens the
+    database read-only and answers an empty mapping when recording is off, the
+    database is missing or any error happens. A missing database is silent, any
+    other error prints one warning on stderr.
+    """
+    env = os.environ if environ is None else environ
+    if not enabled(env):
+        return {}
+    path = db_path(env)
+    if not path.exists():
+        return {}
+    try:
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30)
+    except (OSError, sqlite3.Error) as error:
+        warn(error)
+        return {}
+    try:
+        with closing(db):
+            host = socket.gethostname()
+            rows = db.execute(
+                """
+                SELECT tests.suite, tests.file, tests.run_id, SUM(tests.duration_s) AS seconds,
+                       MAX(runs.started_at) AS run_started
+                FROM tests JOIN runs ON tests.run_id = runs.id
+                WHERE runs.host = ? AND tests.suite IN ('integration', 'integration-root')
+                  AND tests.duration_s IS NOT NULL
+                GROUP BY tests.run_id, tests.suite, tests.file
+                ORDER BY run_started DESC
+                """,
+                (host,),
+            ).fetchall()
+    except (OSError, sqlite3.Error) as error:
+        warn(error)
+        return {}
+
+    per_file: dict[str, list[float]] = {}
+    for suite, file, _run_id, seconds, _started in rows:
+        if not file or seconds is None:
+            continue
+        name = Path(str(file)).name
+        key = f"{name} --root" if suite == "integration-root" else name
+        runs = per_file.setdefault(key, [])
+        if len(runs) < 10:
+            runs.append(float(seconds))
+    return {key: statistics.median(values) for key, values in per_file.items() if values}
