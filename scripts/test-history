@@ -1,0 +1,805 @@
+#!/usr/bin/env python3
+"""test-history: report the slowest and flaky tests from the local test history.
+
+  scripts/test-history <command> [OPTIONS]
+  scripts/test-history -h | --help   print this and do nothing
+
+Commands:
+  slowest   Slowest tests over passed rows (median, p90, max of a phase).
+  files     Per-file duration summed per run, then median, p90 and max.
+  setup     Per-file fixture cost (summed setup_s per run), largest first.
+  flaky     Tests that passed and failed on one clean commit.
+  runs      Latest runs.
+  show      Latest rows for one test.
+  failures  Failure output of a run (default the latest failed run).
+  unlocks   Per-run and per-stack unlock times from the unlocks table.
+
+Common options:
+  --json          Print machine-readable JSON instead of a table.
+  --host HOST     Machine name, the current host by default. Use "any" for all.
+  --since DAYS    Only runs started within DAYS days (default 90).
+  --suite SUITE   Only this suite (default every suite).
+
+slowest options:
+  --phase PHASE   total, setup, call or teardown (default total).
+  --stat STAT     Sort by median, p90 or max (default median).
+  --min-runs N    Keep tests seen in at least N passed runs (default 1).
+  --limit N       Rows to show (default 30).
+
+files options:
+  --stat STAT     Sort by median, p90 or max (default median).
+  --limit N       Rows to show (default 30).
+
+setup options:
+  --limit N       Rows to show (default 30).
+
+flaky options:
+  --limit N       Rows to show (default 30).
+
+runs options:
+  --limit N       Rows to show (default 20).
+
+show options:
+  TEST_ID         The test id to show.
+  --limit N       Rows to show (default 20).
+
+failures options:
+  RUN_ID          The run id (default the latest failed run).
+
+unlocks options:
+  --limit N       Runs to show (default 20).
+
+The database is $BWTIDY_TEST_HISTORY_DB, else
+$XDG_DATA_HOME/bwtidy/test-history.sqlite (~/.local/share when unset).
+It is opened read-only and never written.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sqlite3
+import statistics
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from devlib import test_history
+
+FAILED = ("failed", "error", "timeout")
+PHASES = {
+    "total": "duration_s",
+    "setup": "setup_s",
+    "call": "call_s",
+    "teardown": "teardown_s",
+}
+
+
+def db_path() -> Path:
+    return test_history.db_path(os.environ)
+
+
+def open_db(path: Path) -> sqlite3.Connection:
+    if not path.exists():
+        print(f"test-history: no database at {path}", file=sys.stderr)
+        raise SystemExit(1)
+    uri = f"file:{path.as_posix()}?mode=ro"
+    db = sqlite3.connect(uri, uri=True, timeout=30)
+    db.row_factory = sqlite3.Row
+    return db
+
+
+def since_cutoff(days: int) -> str:
+    return (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="milliseconds")
+
+
+def host_value(host: str) -> str | None:
+    if host == "any":
+        return None
+    return host
+
+
+def run_filters(since_days: int, host: str, suite: str | None = None) -> tuple[str, list[object]]:
+    clauses = ["runs.started_at >= ?"]
+    params: list[object] = [since_cutoff(since_days)]
+    chosen_host = host_value(host)
+    if chosen_host is not None:
+        clauses.append("runs.host = ?")
+        params.append(chosen_host)
+    if suite is not None:
+        clauses.append("tests.suite = ?")
+        params.append(suite)
+    return " AND ".join(clauses), params
+
+
+def quantile(values: list[float], q: float) -> float:
+    if len(values) == 1:
+        return values[0]
+    deciles = statistics.quantiles(values, n=10, method="inclusive")
+    index = round(q * 10) - 1
+    index = max(0, min(index, len(deciles) - 1))
+    return deciles[index]
+
+
+def stats(values: list[float]) -> dict[str, float]:
+    return {
+        "median": statistics.median(values),
+        "p90": quantile(values, 0.9),
+        "max": max(values),
+    }
+
+
+def fmt_seconds(value: float | int | None) -> str:
+    if value is None:
+        return ""
+    return f"{float(value):.3f}"
+
+
+def fmt_ts(value: str | None) -> str:
+    if not value:
+        return ""
+    return value.replace("T", " ").replace("+00:00", "Z")
+
+
+def short_sha(value: str | None) -> str:
+    if not value:
+        return ""
+    return value[:10]
+
+
+def short_command(value: str | None) -> str:
+    if not value:
+        return ""
+    try:
+        parts = json.loads(value)
+        if isinstance(parts, list):
+            return " ".join(str(part) for part in parts)
+    except (json.JSONDecodeError, TypeError):
+        pass
+    return str(value)
+
+
+def print_table(rows: list[dict[str, object]], columns: list[tuple[str, str]]) -> None:
+    if not rows:
+        print("(no rows)")
+        return
+    widths: dict[str, int] = {}
+    for key, header in columns:
+        width = len(header)
+        for row in rows:
+            width = max(width, len(str(row.get(key, ""))))
+        widths[key] = width
+    print("  ".join(header.ljust(widths[key]) for key, header in columns))
+    print("  ".join("-" * widths[key] for key, _ in columns))
+    for row in rows:
+        line = "  ".join(str(row.get(key, "")).ljust(widths[key]) for key, _ in columns)
+        print(line.rstrip())
+
+
+def emit(rows: list[dict[str, object]], columns: list[tuple[str, str]], as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(rows, indent=2))
+        return
+    print_table(rows, columns)
+
+
+def add_common(parser: argparse.ArgumentParser, *, suite: bool = True) -> None:
+    parser.add_argument("--json", action="store_true", help="print JSON")
+    parser.add_argument("--host", default=socket.gethostname(), help="host name, or any")
+    parser.add_argument("--since", type=int, default=90, help="days to look back (default 90)")
+    if suite:
+        parser.add_argument("--suite", help="only this suite")
+
+
+def add_limit(parser: argparse.ArgumentParser, default: int) -> None:
+    parser.add_argument(
+        "--limit", type=int, default=default, help=f"rows to show (default {default})"
+    )
+
+
+def rows_for_tests(
+    db: sqlite3.Connection, args: argparse.Namespace, *, status: str | None = None
+) -> list[sqlite3.Row]:
+    where, params = run_filters(args.since, args.host, args.suite)
+    clauses = [where]
+    if status is not None:
+        clauses.append("tests.status = ?")
+        params.append(status)
+    where = " AND ".join(clauses)
+    sql = (  # noqa: S608
+        "SELECT tests.*, runs.started_at AS run_started_at, runs.commit_sha, "
+        "runs.dirty, runs.host "
+        "FROM tests JOIN runs ON runs.id = tests.run_id "
+        "WHERE " + where
+    )
+    return db.execute(sql, params).fetchall()
+
+
+def command_slowest(db: sqlite3.Connection, args: argparse.Namespace) -> int:
+    phase = PHASES[args.phase]
+    rows = rows_for_tests(db, args, status="passed")
+    grouped: dict[tuple[str, str], dict[str, object]] = {}
+    for row in rows:
+        value = row[phase]
+        if value is None:
+            continue
+        key = (row["suite"], row["test_id"])
+        entry = grouped.setdefault(
+            key,
+            {"suite": row["suite"], "test_id": row["test_id"], "values": [], "last_started_at": ""},
+        )
+        entry["values"].append(float(value))  # type: ignore[attr-defined]
+        started = row["started_at"] or ""
+        if started > str(entry["last_started_at"]):
+            entry["last_started_at"] = started
+    result: list[dict[str, object]] = []
+    for entry in grouped.values():
+        values = entry["values"]  # type: ignore[assignment]
+        if len(values) < args.min_runs:
+            continue
+        computed = stats(values)
+        result.append(
+            {
+                "suite": entry["suite"],
+                "test_id": entry["test_id"],
+                "runs": len(values),
+                "median_s": round(computed["median"], 6),
+                "p90_s": round(computed["p90"], 6),
+                "max_s": round(computed["max"], 6),
+                "last_started_at": fmt_ts(str(entry["last_started_at"])),
+            }
+        )
+    sort_key = {"median": "median_s", "p90": "p90_s", "max": "max_s"}[args.stat]
+    result.sort(key=lambda row: (-float(row[sort_key]), str(row["suite"]), str(row["test_id"])))
+    result = result[: args.limit]
+    display = [
+        {
+            "suite": row["suite"],
+            "test_id": row["test_id"],
+            "runs": row["runs"],
+            "median_s": fmt_seconds(row["median_s"]),  # type: ignore[arg-type]
+            "p90_s": fmt_seconds(row["p90_s"]),  # type: ignore[arg-type]
+            "max_s": fmt_seconds(row["max_s"]),  # type: ignore[arg-type]
+            "last_started_at": row["last_started_at"],
+        }
+        for row in result
+    ]
+    columns = [
+        ("suite", "suite"),
+        ("test_id", "test_id"),
+        ("runs", "runs"),
+        ("median_s", "median_s"),
+        ("p90_s", "p90_s"),
+        ("max_s", "max_s"),
+        ("last_started_at", "last_started_at"),
+    ]
+    emit(result if args.json else display, columns, args.json)
+    return 0
+
+
+def command_files(db: sqlite3.Connection, args: argparse.Namespace) -> int:
+    rows = rows_for_tests(db, args, status="passed")
+    per_run: dict[tuple[str, str, str], float] = {}
+    for row in rows:
+        value = row["duration_s"]
+        if value is None:
+            continue
+        key = (row["suite"], row["file"] or "", row["run_id"])
+        per_run[key] = per_run.get(key, 0.0) + float(value)
+    grouped: dict[tuple[str, str], list[float]] = {}
+    for (suite, file, _run_id), total in per_run.items():
+        grouped.setdefault((suite, file), []).append(total)
+    result: list[dict[str, object]] = []
+    for (suite, file), values in grouped.items():
+        computed = stats(values)
+        result.append(
+            {
+                "suite": suite,
+                "file": file,
+                "runs": len(values),
+                "median_s": round(computed["median"], 6),
+                "p90_s": round(computed["p90"], 6),
+                "max_s": round(computed["max"], 6),
+            }
+        )
+    sort_key = {"median": "median_s", "p90": "p90_s", "max": "max_s"}[args.stat]
+    result.sort(key=lambda row: (-float(row[sort_key]), str(row["suite"]), str(row["file"])))
+    result = result[: args.limit]
+    display = [
+        {
+            "suite": row["suite"],
+            "file": row["file"],
+            "runs": row["runs"],
+            "median_s": fmt_seconds(row["median_s"]),  # type: ignore[arg-type]
+            "p90_s": fmt_seconds(row["p90_s"]),  # type: ignore[arg-type]
+            "max_s": fmt_seconds(row["max_s"]),  # type: ignore[arg-type]
+        }
+        for row in result
+    ]
+    columns = [
+        ("suite", "suite"),
+        ("file", "file"),
+        ("runs", "runs"),
+        ("median_s", "median_s"),
+        ("p90_s", "p90_s"),
+        ("max_s", "max_s"),
+    ]
+    emit(result if args.json else display, columns, args.json)
+    return 0
+
+
+def command_setup(db: sqlite3.Connection, args: argparse.Namespace) -> int:
+    rows = rows_for_tests(db, args, status="passed")
+    per_run: dict[tuple[str, str, str], float] = {}
+    for row in rows:
+        value = row["setup_s"]
+        if value is None:
+            continue
+        key = (row["suite"], row["file"] or "", row["run_id"])
+        per_run[key] = per_run.get(key, 0.0) + float(value)
+    grouped: dict[tuple[str, str], list[float]] = {}
+    for (suite, file, _run_id), total in per_run.items():
+        grouped.setdefault((suite, file), []).append(total)
+    result: list[dict[str, object]] = []
+    for (suite, file), values in grouped.items():
+        med = statistics.median(values)
+        result.append(
+            {
+                "suite": suite,
+                "file": file,
+                "runs": len(values),
+                "median_setup_s": round(med, 6),
+            }
+        )
+    result.sort(
+        key=lambda row: (-float(row["median_setup_s"]), str(row["suite"]), str(row["file"]))
+    )
+    result = result[: args.limit]
+    display = [
+        {
+            "suite": row["suite"],
+            "file": row["file"],
+            "runs": row["runs"],
+            "median_setup_s": fmt_seconds(row["median_setup_s"]),  # type: ignore[arg-type]
+        }
+        for row in result
+    ]
+    columns = [
+        ("suite", "suite"),
+        ("file", "file"),
+        ("runs", "runs"),
+        ("median_setup_s", "median_setup_s"),
+    ]
+    emit(result if args.json else display, columns, args.json)
+    return 0
+
+
+def command_flaky(db: sqlite3.Connection, args: argparse.Namespace) -> int:
+    where, params = run_filters(args.since, args.host, args.suite)
+    sql = (  # noqa: S608
+        "SELECT tests.suite, tests.test_id, tests.status, tests.run_id, tests.started_at, "
+        "runs.commit_sha, runs.dirty, runs.started_at AS run_started_at "
+        "FROM tests JOIN runs ON runs.id = tests.run_id "
+        "WHERE " + where + " "
+        "AND runs.dirty = 0 AND runs.commit_sha IS NOT NULL AND runs.commit_sha != ''"
+    )
+    rows = db.execute(sql, params).fetchall()
+    # group by (suite, test_id, commit_sha)
+    grouped: dict[tuple[str, str, str], dict[str, object]] = {}
+    for row in rows:
+        key = (row["suite"], row["test_id"], row["commit_sha"])
+        entry = grouped.setdefault(
+            key,
+            {
+                "suite": row["suite"],
+                "test_id": row["test_id"],
+                "commit_sha": row["commit_sha"],
+                "passed": 0,
+                "failed": 0,
+                "last_failed_run_id": "",
+                "last_failed_started_at": "",
+            },
+        )
+        status = row["status"]
+        if status == "passed":
+            entry["passed"] = int(entry["passed"]) + 1
+        elif status in FAILED:
+            entry["failed"] = int(entry["failed"]) + 1
+            started = row["run_started_at"] or row["started_at"] or ""
+            if started >= str(entry["last_failed_started_at"]):
+                entry["last_failed_started_at"] = started
+                entry["last_failed_run_id"] = row["run_id"]
+    result = []
+    for entry in grouped.values():
+        if int(entry["passed"]) > 0 and int(entry["failed"]) > 0:
+            result.append(
+                {
+                    "suite": entry["suite"],
+                    "test_id": entry["test_id"],
+                    "commit": short_sha(str(entry["commit_sha"])),
+                    "passed": entry["passed"],
+                    "failed": entry["failed"],
+                    "last_failed_run_id": entry["last_failed_run_id"],
+                    "last_failed_started_at": fmt_ts(str(entry["last_failed_started_at"])),
+                }
+            )
+    result.sort(
+        key=lambda row: (
+            -int(row["failed"]),
+            -int(row["passed"]),
+            str(row["suite"]),
+            str(row["test_id"]),
+        )
+    )
+    result = result[: args.limit]
+    emit(
+        result,
+        [
+            ("suite", "suite"),
+            ("test_id", "test_id"),
+            ("commit", "commit"),
+            ("passed", "passed"),
+            ("failed", "failed"),
+            ("last_failed_run_id", "last_failed_run_id"),
+            ("last_failed_started_at", "last_failed_started_at"),
+        ],
+        args.json,
+    )
+    return 0
+
+
+def command_runs(db: sqlite3.Connection, args: argparse.Namespace) -> int:
+    clauses = ["runs.started_at >= ?"]
+    params: list[object] = [since_cutoff(args.since)]
+    chosen_host = host_value(args.host)
+    if chosen_host is not None:
+        clauses.append("runs.host = ?")
+        params.append(chosen_host)
+    # suite filter: only runs that have tests in that suite
+    if args.suite:
+        clauses.append(
+            "EXISTS (SELECT 1 FROM tests WHERE tests.run_id = runs.id AND tests.suite = ?)"
+        )
+        params.append(args.suite)
+    where = " AND ".join(clauses)
+    sql = (  # noqa: S608
+        "SELECT id, started_at, command, tier, result, duration_s, commit_sha, host "
+        "FROM runs WHERE " + where + " ORDER BY started_at DESC LIMIT ?"
+    )
+    params.append(args.limit)
+    fetched = db.execute(sql, params).fetchall()
+    result = [
+        {
+            "started_at": fmt_ts(row["started_at"]),
+            "command": short_command(row["command"]),
+            "tier": row["tier"] or "",
+            "result": row["result"] or "",
+            "duration_s": fmt_seconds(row["duration_s"]),
+            "commit": short_sha(row["commit_sha"]),
+            "host": row["host"] or "",
+            "id": row["id"],
+        }
+        for row in fetched
+    ]
+    columns = [
+        ("started_at", "started_at"),
+        ("command", "command"),
+        ("tier", "tier"),
+        ("result", "result"),
+        ("duration_s", "duration_s"),
+        ("commit", "commit"),
+        ("host", "host"),
+        ("id", "id"),
+    ]
+    if args.json:
+        json_rows = [
+            {
+                "started_at": fmt_ts(row["started_at"]),
+                "command": short_command(row["command"]),
+                "tier": row["tier"] or "",
+                "result": row["result"] or "",
+                "duration_s": row["duration_s"],
+                "commit": short_sha(row["commit_sha"]),
+                "host": row["host"] or "",
+                "id": row["id"],
+            }
+            for row in fetched
+        ]
+        print(json.dumps(json_rows, indent=2))
+    else:
+        emit(result, columns, False)
+    return 0
+
+
+def command_show(db: sqlite3.Connection, args: argparse.Namespace) -> int:
+    clauses = ["tests.test_id = ?", "runs.started_at >= ?"]
+    params: list[object] = [args.test_id, since_cutoff(args.since)]
+    chosen_host = host_value(args.host)
+    if chosen_host is not None:
+        clauses.append("runs.host = ?")
+        params.append(chosen_host)
+    if args.suite:
+        clauses.append("tests.suite = ?")
+        params.append(args.suite)
+    where = " AND ".join(clauses)
+    sql = (  # noqa: S608
+        "SELECT tests.suite, tests.test_id, tests.status, tests.duration_s, "
+        "tests.started_at, runs.id AS run_id, runs.started_at AS run_started_at, "
+        "runs.commit_sha "
+        "FROM tests JOIN runs ON runs.id = tests.run_id "
+        "WHERE " + where + " ORDER BY tests.started_at DESC LIMIT ?"
+    )
+    params.append(args.limit)
+    fetched = db.execute(sql, params).fetchall()
+    display = [
+        {
+            "run_started_at": fmt_ts(row["run_started_at"]),
+            "commit": short_sha(row["commit_sha"]),
+            "status": row["status"] or "",
+            "duration_s": fmt_seconds(row["duration_s"]),
+            "suite": row["suite"] or "",
+            "test_id": row["test_id"],
+            "run_id": row["run_id"],
+        }
+        for row in fetched
+    ]
+    json_rows = [
+        {
+            "run_started_at": fmt_ts(row["run_started_at"]),
+            "commit": short_sha(row["commit_sha"]),
+            "status": row["status"] or "",
+            "duration_s": row["duration_s"],
+            "suite": row["suite"] or "",
+            "test_id": row["test_id"],
+            "run_id": row["run_id"],
+        }
+        for row in fetched
+    ]
+    columns = [
+        ("run_started_at", "run_started_at"),
+        ("commit", "commit"),
+        ("status", "status"),
+        ("duration_s", "duration_s"),
+        ("suite", "suite"),
+        ("test_id", "test_id"),
+        ("run_id", "run_id"),
+    ]
+    emit(json_rows if args.json else display, columns, args.json)
+    return 0
+
+
+def command_failures(db: sqlite3.Connection, args: argparse.Namespace) -> int:
+    run_id = args.run_id
+    if not run_id:
+        row = db.execute(
+            """
+            SELECT id FROM runs
+            WHERE result = 'failed'
+            ORDER BY started_at DESC
+            LIMIT 1
+            """
+        ).fetchone()
+        if row is None:
+            if args.json:
+                print("[]")
+            else:
+                print("(no failed run)")
+            return 0
+        run_id = row["id"]
+    clauses = ["run_id = ?", "status IN (?, ?, ?)"]
+    params: list[object] = [run_id, *FAILED]
+    if args.suite:
+        clauses.append("suite = ?")
+        params.append(args.suite)
+    where = " AND ".join(clauses)
+    # fmt: off
+    sql = (
+        "SELECT suite, test_id, status, fail_info FROM tests WHERE "  # noqa: S608
+        + where
+        + " ORDER BY id"
+    )
+    # fmt: on
+    rows = db.execute(sql, params).fetchall()
+    result = [
+        {
+            "suite": row["suite"] or "",
+            "test_id": row["test_id"],
+            "status": row["status"] or "",
+            "fail_info": row["fail_info"] or "",
+        }
+        for row in rows
+    ]
+    if args.json:
+        print(json.dumps(result, indent=2))
+        return 0
+    if not result:
+        print("(no failures)")
+        return 0
+    for index, row in enumerate(result):
+        if index:
+            print()
+        print(f"=== {row['suite']} {row['test_id']} [{row['status']}] ===")
+        info = str(row["fail_info"]).rstrip()
+        print(info if info else "(no fail_info)")
+    return 0
+
+
+def command_unlocks(db: sqlite3.Connection, args: argparse.Namespace) -> int:
+    clauses = ["runs.started_at >= ?"]
+    params: list[object] = [since_cutoff(args.since)]
+    chosen_host = host_value(args.host)
+    if chosen_host is not None:
+        clauses.append("runs.host = ?")
+        params.append(chosen_host)
+    if args.suite:
+        clauses.append("unlocks.suite = ?")
+        params.append(args.suite)
+    where = " AND ".join(clauses)
+    sql = (  # noqa: S608
+        "SELECT runs.id AS run_id, runs.started_at AS run_started_at, "
+        "unlocks.suite, unlocks.stack, unlocks.duration_s, unlocks.status "
+        "FROM unlocks JOIN runs ON runs.id = unlocks.run_id "
+        "WHERE " + where + " ORDER BY runs.started_at DESC, unlocks.stack, unlocks.id"
+    )
+    rows = db.execute(sql, params).fetchall()
+    # group by (run_id, suite, stack) but preserve run order (latest first)
+    grouped: dict[tuple[str, str, int | None], dict[str, object]] = {}
+    order: list[tuple[str, str, int | None]] = []
+    for row in rows:
+        key = (row["run_id"], row["suite"], row["stack"])
+        if key not in grouped:
+            grouped[key] = {
+                "run_started_at": fmt_ts(row["run_started_at"]),
+                "run_id": row["run_id"],
+                "suite": row["suite"] or "",
+                "stack": row["stack"] if row["stack"] is not None else "",
+                "count": 0,
+                "answered": 0,
+                "durations": [],
+            }
+            order.append(key)
+        entry = grouped[key]
+        entry["count"] = int(entry["count"]) + 1
+        duration = row["duration_s"]
+        if duration is not None:
+            entry["answered"] = int(entry["answered"]) + 1
+            entry["durations"].append(float(duration))  # type: ignore[attr-defined]
+    # limit by runs (latest first)
+    seen_runs: list[str] = []
+    for key in order:
+        run_id = key[0]
+        if run_id not in seen_runs:
+            seen_runs.append(run_id)
+    allowed_runs = set(seen_runs[: args.limit])
+    result = []
+    for key in order:
+        if key[0] not in allowed_runs:
+            continue
+        entry = grouped[key]
+        durations = entry["durations"]  # type: ignore[assignment]
+        if durations:
+            computed = stats(durations)
+            total = sum(durations)
+            median_s = round(computed["median"], 6)
+            max_s = round(computed["max"], 6)
+        else:
+            total = 0.0
+            median_s = None
+            max_s = None
+        result.append(
+            {
+                "run_started_at": entry["run_started_at"],
+                "suite": entry["suite"],
+                "stack": entry["stack"],
+                "count": entry["count"],
+                "answered": entry["answered"],
+                "total_s": round(total, 6),
+                "median_s": median_s,
+                "max_s": max_s,
+                "run_id": entry["run_id"],
+            }
+        )
+    display = [
+        {
+            "run_started_at": row["run_started_at"],
+            "suite": row["suite"],
+            "stack": row["stack"],
+            "count": row["count"],
+            "answered": row["answered"],
+            "total_s": fmt_seconds(row["total_s"]),  # type: ignore[arg-type]
+            "median_s": fmt_seconds(row["median_s"]) if row["median_s"] is not None else "",
+            "max_s": fmt_seconds(row["max_s"]) if row["max_s"] is not None else "",
+            "run_id": row["run_id"],
+        }
+        for row in result
+    ]
+    columns = [
+        ("run_started_at", "run_started_at"),
+        ("suite", "suite"),
+        ("stack", "stack"),
+        ("count", "count"),
+        ("answered", "answered"),
+        ("total_s", "total_s"),
+        ("median_s", "median_s"),
+        ("max_s", "max_s"),
+        ("run_id", "run_id"),
+    ]
+    emit(result if args.json else display, columns, args.json)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="test-history",
+        description="Report the slowest and flaky tests from the local test history.",
+        add_help=True,
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    slowest = sub.add_parser("slowest", help="slowest tests over passed rows")
+    add_common(slowest)
+    slowest.add_argument("--phase", choices=sorted(PHASES), default="total")
+    slowest.add_argument("--stat", choices=["median", "p90", "max"], default="median")
+    slowest.add_argument("--min-runs", type=int, default=1)
+    add_limit(slowest, 30)
+    slowest.set_defaults(func=command_slowest)
+
+    files = sub.add_parser("files", help="per-file duration summed per run")
+    add_common(files)
+    files.add_argument("--stat", choices=["median", "p90", "max"], default="median")
+    add_limit(files, 30)
+    files.set_defaults(func=command_files)
+
+    setup = sub.add_parser("setup", help="per-file fixture cost")
+    add_common(setup)
+    add_limit(setup, 30)
+    setup.set_defaults(func=command_setup)
+
+    flaky = sub.add_parser("flaky", help="tests that passed and failed on one clean commit")
+    add_common(flaky)
+    add_limit(flaky, 30)
+    flaky.set_defaults(func=command_flaky)
+
+    runs = sub.add_parser("runs", help="latest runs")
+    add_common(runs)
+    add_limit(runs, 20)
+    runs.set_defaults(func=command_runs)
+
+    show = sub.add_parser("show", help="latest rows for one test")
+    add_common(show)
+    show.add_argument("test_id")
+    add_limit(show, 20)
+    show.set_defaults(func=command_show)
+
+    failures = sub.add_parser("failures", help="failure output of a run")
+    add_common(failures)
+    failures.add_argument("run_id", nargs="?")
+    failures.set_defaults(func=command_failures)
+
+    unlocks = sub.add_parser("unlocks", help="per-run and per-stack unlock times")
+    add_common(unlocks)
+    add_limit(unlocks, 20)
+    unlocks.set_defaults(func=command_unlocks)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] in (["-h"], ["--help"]):
+        print(__doc__)
+        return 0
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    path = db_path()
+    db = open_db(path)
+    try:
+        return args.func(db, args)
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
