@@ -485,67 +485,43 @@ the same account and discards the account name.
 | `duration_s` | Seconds from start to answer, null when unanswered |
 | `status` | HTTP status of the answer, null when unanswered |
 
-To see unlocks per stack in the latest completed e2e run, use `sqlite3`.
-The median includes only answered requests.
+`scripts/test-history` reads the database read-only and prints an aligned
+table. It uses `$BWTIDY_TEST_HISTORY_DB` when set, else
+`$XDG_DATA_HOME/bwtidy/test-history.sqlite` (`~/.local/share` when unset).
+Every command takes `--json`, `--host HOST` (`any` for every machine, the
+current host by default), `--since DAYS` (default 90) and `--suite SUITE`
+where a suite filter makes sense.
+
+```sh
+scripts/test-history runs
+scripts/test-history slowest --limit 10
+scripts/test-history files --suite backend --limit 5
+scripts/test-history setup --limit 5
+scripts/test-history flaky
+scripts/test-history show tests/integration/test_seed.py::test_seed --limit 5
+scripts/test-history failures
+scripts/test-history unlocks --suite e2e --limit 1
+```
+
+`slowest` ranks passed tests by median total time by default. Use `--phase
+setup|call|teardown` for a phase, `--stat p90|max` to change the ranking, and
+`--min-runs N` to ignore tests seen too few times. `files` and `setup` sum the
+tests of a file per run before taking the median. `failures` takes a run id
+and defaults to the latest failed run. `unlocks` shows the count, answered
+count, total, median and max seconds per run and stack. The median and p90 are
+computed in Python, and the p90 of a single value is that value.
+
+For a question the command does not answer, query the database directly.
+This lists the suites in the latest run.
 
 ```sh
 db=${BWTIDY_TEST_HISTORY_DB:-${XDG_DATA_HOME:-$HOME/.local/share}/bwtidy/test-history.sqlite}
 sqlite3 -header -column "$db" <<'SQL'
-WITH latest AS (
-  SELECT id FROM runs
-  WHERE stopped_at IS NOT NULL AND id IN (
-    SELECT run_id FROM tests WHERE suite = 'e2e'
-    UNION SELECT run_id FROM unlocks WHERE suite = 'e2e'
-  )
-  ORDER BY stopped_at DESC LIMIT 1
-), ranked AS (
-  SELECT stack, duration_s, status,
-         row_number() OVER (PARTITION BY stack ORDER BY duration_s NULLS LAST) AS pos,
-         count(duration_s) OVER (PARTITION BY stack) AS n
-  FROM unlocks
-  WHERE run_id = (SELECT id FROM latest) AND suite = 'e2e'
-)
-SELECT stack, count(*) AS unlocks, count(status) AS answered,
-       avg(duration_s) FILTER (WHERE pos IN ((n + 1) / 2, (n + 2) / 2)) AS median_s
-FROM ranked
-GROUP BY stack
-ORDER BY stack
-SQL
-```
-
-To see the ten slowest tests by median time in the last 90 days, run this
-in the same shell. The query averages the middle two times for an even number
-of samples.
-
-```sh
-sqlite3 -header -column "$db" <<'SQL'
-WITH ranked AS (
-  SELECT suite, test_id, duration_s,
-         row_number() OVER (PARTITION BY suite, test_id ORDER BY duration_s) AS pos,
-         count(*) OVER (PARTITION BY suite, test_id) AS n
-  FROM tests
-  WHERE started_at >= strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now', '-90 days')
-)
-SELECT suite, test_id, avg(duration_s) AS median_s
-FROM ranked
-WHERE pos IN ((n + 1) / 2, (n + 2) / 2)
-GROUP BY suite, test_id
-ORDER BY median_s DESC
-LIMIT 10
-SQL
-```
-
-To read the tests of the last failed run with their failure output, use the
-same `db` variable.
-
-```sh
-sqlite3 -header "$db" <<'SQL'
-SELECT suite, test_id, status, fail_info
+SELECT suite, count(*) AS tests
 FROM tests
-WHERE run_id = (
-  SELECT id FROM runs WHERE result = 'failed' ORDER BY stopped_at DESC LIMIT 1
-)
-ORDER BY started_at
+WHERE run_id = (SELECT id FROM runs ORDER BY started_at DESC LIMIT 1)
+GROUP BY suite
+ORDER BY suite
 SQL
 ```
 
