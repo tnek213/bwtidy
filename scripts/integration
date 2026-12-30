@@ -66,9 +66,9 @@ NO_VENV = (
 )
 ## the file that also runs as root, after a plain run on its stack created the venv as uid 1000
 ROOT_FILE = "test_gateway.py"
-## pytest seconds of each run on the dev stack, the scheduler starts the longest first and a
-## file missing here last. They are the times of a run on three stacks with bw exiting at once,
-## update them when a file grows a lot.
+## Fallback seconds per run on the dev stack, used when there is no measured history for a file.
+## The scheduler starts the longest first and a file missing here last. They are the times of a
+## run on three stacks with bw exiting at once, update them when a file grows a lot.
 DURATIONS = {
     "test_restore.py": 903,
     "test_backup_import.py": 266,
@@ -149,23 +149,44 @@ def suite_files() -> list[str]:
     return sorted(p.name for p in (ROOT / "backend" / SUITE).glob("test_*.py"))
 
 
-def jobs(files: list[str]) -> list[Job]:
-    """A plain run of every file and the root run of ROOT_FILE, longest first, unknown ones last."""
+def job_seconds(key: str, measured: dict[str, float]) -> float | None:
+    """The measured seconds for a job key, or the table fallback."""
+    if key in measured:
+        return measured[key]
+    if key in DURATIONS:
+        return float(DURATIONS[key])
+    return None
+
+
+def jobs(files: list[str], measured: dict[str, float] | None = None) -> list[Job]:
+    """A plain run of every file and the root run of ROOT_FILE, longest first, unknown ones last.
+
+    Measured seconds from the test history win over the DURATIONS table. A key with neither goes
+    last.
+    """
+    durations = {} if measured is None else measured
     result = [Job(name) for name in files]
     if ROOT_FILE in files:
         result.append(Job(ROOT_FILE, root=True))
-    known = sorted((j for j in result if j.key in DURATIONS), key=lambda j: -DURATIONS[j.key])
-    return known + sorted((j for j in result if j.key not in DURATIONS), key=lambda j: j.key)
+    known = sorted(
+        (j for j in result if job_seconds(j.key, durations) is not None),
+        key=lambda j: (-float(job_seconds(j.key, durations)), j.key),
+    )
+    return known + sorted(
+        (j for j in result if job_seconds(j.key, durations) is None), key=lambda j: j.key
+    )
 
 
-def plan(files: list[str], count: int, whole: bool) -> list[Job] | None:
+def plan(
+    files: list[str], count: int, whole: bool, measured: dict[str, float] | None = None
+) -> list[Job] | None:
     """The scheduler's runs on count stacks, None for one plain pytest run.
 
     On several stacks the jobs of the files. On one stack a run of the whole suite is one pytest
     of SUITE and then the root run of ROOT_FILE, a list of files is one pytest.
     """
     if count > 1:
-        return jobs(files)
+        return jobs(files, measured)
     if not whole:
         return None
     return [Job(SUITE), *([Job(ROOT_FILE, root=True)] if ROOT_FILE in files else [])]
@@ -363,7 +384,18 @@ def stacks_for(count: int) -> list[int]:
     return [stacks.stack_number()] if count == 1 else list(range(1, count + 1))
 
 
-def run_scheduled(todo: list[Job], numbers: list[int], extra: list[str]) -> int:
+def order_source(job: Job, measured: dict[str, float]) -> str:
+    """Which timing source ordered this job."""
+    if job.key in measured:
+        return "measured"
+    if job.key in DURATIONS:
+        return "table"
+    return "none"
+
+
+def run_scheduled(
+    todo: list[Job], numbers: list[int], extra: list[str], measured: dict[str, float] | None = None
+) -> int:
     started = time.monotonic()
     fresh = [stack for stack in numbers if not stacks.stack_up(stack)]
     if fresh:
@@ -373,6 +405,15 @@ def run_scheduled(todo: list[Job], numbers: list[int], extra: list[str]) -> int:
     LOG_DIR.mkdir()
     runs = f"{counted(len(todo), 'run')} on {counted(len(numbers), 'stack')}"
     print(f"integration: {runs}, longest first", flush=True)
+    durations = test_history.measured_integration_durations() if measured is None else measured
+    counted_jobs = [job for job in todo if job.file != SUITE]
+    by_history = sum(1 for job in counted_jobs if order_source(job, durations) == "measured")
+    by_table = sum(1 for job in counted_jobs if order_source(job, durations) == "table")
+    by_none = sum(1 for job in counted_jobs if order_source(job, durations) == "none")
+    line = f"integration: {by_history} ordered by measured history, {by_table} by the table"
+    if by_none:
+        line += f", {by_none} without either"
+    print(line, flush=True)
     print_lock = threading.Lock()
     stop = threading.Event()
     results: list[Result] = []
@@ -448,7 +489,8 @@ def run(args: list[str]) -> int:
     files = scheduled_files(options, args)
     if files is not None:
         count = stack_count(options.get("--stacks"))
-        todo = plan(files, count, whole_suite(args))
+        measured = test_history.measured_integration_durations()
+        todo = plan(files, count, whole_suite(args), measured)
         if todo is not None:
             extra = [arg for arg in pytest_args(args) if not arg.startswith("tests/")]
             test_history.record_settings(stacks=count)

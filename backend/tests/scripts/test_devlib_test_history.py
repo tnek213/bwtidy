@@ -230,6 +230,62 @@ def test_information_requests_do_not_record(database, load_script, monkeypatch):
     assert not database.exists()
 
 
+def _insert_run(db, run_id, host, started_at):
+    db.execute(
+        """INSERT INTO runs (id, started_at, host) VALUES (?, ?, ?)""",
+        (run_id, started_at, host),
+    )
+
+
+def _insert_test(db, run_id, suite, file, duration_s, started_at="2026-01-01T00:00:00+00:00"):
+    db.execute(
+        """INSERT INTO tests (run_id, suite, test_id, file, started_at, duration_s, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (run_id, suite, f"{file}::test", file, started_at, duration_s, "passed"),
+    )
+
+
+def test_measured_integration_durations_use_last_10_runs_per_file(database, monkeypatch):
+    monkeypatch.setattr(history.socket, "gethostname", lambda: "thishost")
+    db = history.connect(database)
+    assert db is not None
+    with closing(db), db:
+        for n in range(12):
+            run_id = f"run-{n}"
+            _insert_run(db, run_id, "thishost", f"2026-01-{n + 1:02d}T00:00:00+00:00")
+            # Two rows in the same run should be summed.
+            _insert_test(db, run_id, "integration", "tests/integration/test_grid.py", float(n))
+            _insert_test(db, run_id, "integration", "tests/integration/test_grid.py", 1.0)
+        # 11th oldest (n=1) through newest (n=11) are the last 10 runs: sums 2..12
+        _insert_run(db, "other-host", "otherhost", "2026-01-20T00:00:00+00:00")
+        _insert_test(db, "other-host", "integration", "tests/integration/test_grid.py", 999.0)
+        _insert_run(db, "root-run", "thishost", "2026-01-15T00:00:00+00:00")
+        _insert_test(db, "root-run", "integration-root", "tests/integration/test_gateway.py", 10.0)
+        _insert_test(db, "root-run", "integration-root", "tests/integration/test_gateway.py", 30.0)
+    assert history.measured_integration_durations(os.environ) == {
+        "test_grid.py": 7.5,
+        "test_gateway.py --root": 40.0,
+    }
+
+
+def test_measured_integration_durations_empty_when_missing_disabled_or_corrupt(
+    database, monkeypatch, capsys
+):
+    monkeypatch.setattr(history.socket, "gethostname", lambda: "thishost")
+    # Missing database: no warning.
+    assert history.measured_integration_durations(os.environ) == {}
+    assert capsys.readouterr().err == ""
+
+    monkeypatch.setenv("BWTIDY_TEST_HISTORY", "0")
+    assert history.measured_integration_durations(os.environ) == {}
+    monkeypatch.delenv("BWTIDY_TEST_HISTORY", raising=False)
+
+    database.parent.mkdir(parents=True, exist_ok=True)
+    database.write_bytes(b"not sqlite")
+    assert history.measured_integration_durations(os.environ) == {}
+    assert "test-history:" in capsys.readouterr().err
+
+
 def test_ci_and_coverage_attach_recorders_to_their_test_commands(
     database, load_script, monkeypatch
 ):

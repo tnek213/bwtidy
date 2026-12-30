@@ -429,6 +429,9 @@ After a killed script the next run in this worktree recovers the finished
 tests and marks the old run interrupted. A recording error prints a warning
 and leaves the exit code alone.
 
+The integration scheduler reads this history to order files by their measured
+times, and falls back to the table in the script when there is no history.
+
 The recorder gets the spool path and suite name through the test process
 environment. For integration tests `scripts/dev-vault exec --test-history`
 asks Compose to forward those variables and the stack number by name.
@@ -562,9 +565,13 @@ with `--stacks 1`. One pytest ends with pytest's own summary line (for example
 
 The whole suite runs on several stacks (see
 [Several stacks](dev-vault.md#several-stacks)): a scheduler in the script
-hands out one file per stack at a time, the longest first by `DURATIONS` in
-the script (a file missing there goes last, add it), and each run is one
-`scripts/integration FILE` with the other arguments. The `--root` run of
+hands out one file per stack at a time, the longest first. It uses the
+measured median of that file's last 10 runs on this machine from the test
+history (see [Test history](#test-history)), falls back to `DURATIONS` in the
+script for a file with no history, and puts a file with neither last. Keep
+`DURATIONS` as that fallback and add a new file to it. It prints how many runs
+were ordered by measured history and how many by the table, then runs each as
+one `scripts/integration FILE` with the other arguments. The `--root` run of
 `test_gateway.py` goes to a stack that has had a plain run, since a root run
 as a stack's first one leaves a root-owned venv. `--stacks N` with a list of
 the suite's files schedules only those (and the root run when
