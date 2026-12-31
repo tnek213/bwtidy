@@ -8,7 +8,8 @@ The versions of bwtidy follow [Semantic Versioning](https://semver.org) with
 
 Changes on main that are not yet in a versioned Docker image.
 
-Nothing yet.
+- Run the Bitwarden CLI 2026.11.1 in the image
+  ([#720](https://github.com/tnek213/bwtidy/pull/720))
 
 ## 1.0.0-beta.21
 
